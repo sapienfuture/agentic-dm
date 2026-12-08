@@ -34,19 +34,17 @@ def loaded():
         session.run("MATCH (b:Book {slug:$p}) DETACH DELETE b", {"p": DOC.prefix}).consume()
 
 
-@pytest.mark.parametrize("question,heading", [
-    ("How do I get back up after being knocked down?", "Prone [Condition]"),
-    ("Can a terrified creature walk toward the thing it fears?", "Frightened [Condition]"),
-])
-def test_a_plain_question_finds_the_rule_it_means(loaded, question, heading):
-    result = CanonRetriever(book=DOC.prefix, embeddings=True).retrieve(question)
+def test_a_plain_question_finds_the_rule_it_means(loaded):
+    # Shares no word with the rule's text; only meaning links "unseen" to Invisible.
+    result = CanonRetriever(book=DOC.prefix, embeddings=True).retrieve(
+        "What is the effect of being unseen by enemies?")
     assert result.path == PATH_FUSED
-    assert heading in [p.section for p in result.passages[:3]]
+    assert "Invisible [Condition]" in [p.section for p in result.passages[:3]]
 
 
 def test_every_returned_quote_is_a_slice_of_its_section(loaded):
     result = CanonRetriever(book=DOC.prefix, embeddings=True).retrieve(
-        "How do I get back up after being knocked down?")
+        "What is the effect of being unseen by enemies?")
     with neo4j_session() as session:
         for passage in result.passages:
             stored = session.run("MATCH (s:Section {id:$id}) RETURN s.text AS t",
