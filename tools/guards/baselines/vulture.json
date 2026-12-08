@@ -2,7 +2,6 @@
   "backend/agents/conversation.py::TOOL::variable",
   "backend/agents/dm_agent.py::clear_history::method",
   "backend/agents/dm_agent.py::get_conversation_history::method",
-  "backend/agents/dm_agent.py::tool_results::variable",
   "backend/agents/generator.py::kind_of::function",
   "backend/agents/tools.py::Combatant::class",
   "backend/agents/tools.py::add_combatant_mid_combat::method",

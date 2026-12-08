@@ -322,6 +322,9 @@ class TestThePromptIsPerSystem:
         assert get_system("13th-age-2e").DM_PROMPT in fake.requests[-1].system
         assert get_system("dnd5e").DM_PROMPT not in fake.requests[-1].system
 
+    def test_an_unknown_stored_system_falls_back_rather_than_failing(self):
+        assert an_agent(system="no-such-system").system_key == "dnd5e"
+
     def test_no_system_means_dnd5e(self):
         import asyncio
 

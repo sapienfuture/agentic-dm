@@ -120,6 +120,28 @@ class TestLookupRule:
         assert [p["section_id"] for p in out["passages"]] == ["srd52:x"]
         assert out["unreadable"] == ["srd"]
 
+    def test_books_that_cannot_be_read_are_not_reported_as_absent(self):
+        """An outage is not "not in your books": the DM must not rule on a guess
+        that the rule is missing when the books were never read."""
+        def down(book):
+            raise RuntimeError("neo4j is down")
+
+        out = ask(rules_tool.lookup_rule("dnd5e", retriever_for=down))
+        assert out["found"] is False
+        assert "isn't in your books" not in out["message"]
+        assert "could not be read" in out["message"]
+
+    def test_a_partial_outage_with_nothing_found_is_not_absent_either(self):
+        good = Books({})
+
+        def retriever_for(book):
+            if book == "srd":
+                raise RuntimeError("neo4j is down")
+            return good(book)
+
+        out = ask(rules_tool.lookup_rule("dnd5e", retriever_for=retriever_for))
+        assert "could not be read" in out["message"]
+
     def test_a_tool_with_a_name_a_description_and_a_question(self):
         tool = rules_tool.lookup_rule("dnd5e", retriever_for=Books({}))
         assert tool.name == "lookup_rule"
