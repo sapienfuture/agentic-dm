@@ -37,7 +37,7 @@ If the change touches rules quoting, the DM agent, `backend/player/`, access or 
 ## 5. Check
 
 - Backend: `docker compose up -d neo4j-test`, `uv run pytest -q`, `uv run python -m backend.scripts.check_invariants`, `uv run ruff check`.
-- Web (in `web/`): `npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`.
+- Web (in `web/`): `npx next typegen && npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`.
 - Retrieval, rules or DM agent changed: `rules-eval-check`.
 - Then check the diff with `constraint-driven-development`.
 

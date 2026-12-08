@@ -39,5 +39,5 @@ For a bug, reproduce it as a failing test first. In the PR, show the red run (co
 ## Done when
 
 - [ ] Every new behavior has a test that failed before the change.
-- [ ] `uv run pytest -q`, `uv run ruff check` pass; for web changes `npx vitest run`, `npx tsc --noEmit` and `npx eslint src --max-warnings 0` pass.
+- [ ] `uv run pytest -q`, `uv run ruff check` pass; for web changes `npx vitest run`, `npx next typegen && npx tsc --noEmit` and `npx eslint src --max-warnings 0` pass.
 - [ ] The PR's "How it was verified" shows the red and green runs.

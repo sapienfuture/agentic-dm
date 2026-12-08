@@ -30,7 +30,7 @@ If handed the author's conclusion ("this is safe because…"), ignore it and jud
    - a weakened check: skip, xfail, `noqa`, `eslint-disable`, a deleted or loosened test (`CONSTRAINTS.md`)
    - tests pointed at the development Neo4j (7687) instead of the test one (7688)
    - errors caught and swallowed with no record
-3. You may run read-only commands: `git diff`, `git log`, `uv run pytest` on one file, `uv run ruff check`, `npx tsc --noEmit`. Don't edit files, push, or call anything that writes. Never read `.env`.
+3. You may run read-only commands: `git diff`, `git log`, `uv run pytest` on one file, `uv run ruff check`, `npx next typegen && npx tsc --noEmit`. Don't edit files, push, or call anything that writes. Never read `.env`.
 
 ## What you return
 

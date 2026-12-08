@@ -18,7 +18,7 @@ When something unexpected happens, stop adding changes. Keep the evidence (exact
 3. **Reduce.** Get to the smallest failing case: one question, one section, one graph state.
 4. **Fix the root cause**, not the symptom. Ask "why?" until the answer is a line of code or a data fact.
 5. **Guard.** Add a test that fails without the fix and passes with it.
-6. **Verify end to end.** `uv run pytest -q`, `uv run python -m backend.scripts.check_invariants`, `uv run ruff check`; for web, `npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`. For a retrieval or rules change, run the `rules-eval-check` skill.
+6. **Verify end to end.** `uv run pytest -q`, `uv run python -m backend.scripts.check_invariants`, `uv run ruff check`; for web, `npx next typegen && npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`. For a retrieval or rules change, run the `rules-eval-check` skill.
 
 ## Evidence sources
 

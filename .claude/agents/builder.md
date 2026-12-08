@@ -15,7 +15,7 @@ You build exactly one approved piece for agentic-dm. Read `AGENTS.md` first and 
 - Never commit anything under `data/`, D&D Beyond harvests, book text, transcripts or keys. Fixtures and evals hold section ids, never book prose.
 - Never skip, xfail, delete or weaken a test, or add `noqa` / `eslint-disable` without a reason, to get green (`constraint-driven-development`, `CONSTRAINTS.md`).
 - Retrieval, rules or DM-agent changes: run `rules-eval-check` and paste the before and after into the PR.
-- Before handing back, run: `uv run pytest -q`, `uv run python -m backend.scripts.check_invariants`, `uv run ruff check`; for web changes, from `web/`: `npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`. All must pass. In a fresh clone run `uv sync --all-extras --dev` and `npm ci` (in `web/`) first.
+- Before handing back, run: `uv run pytest -q`, `uv run python -m backend.scripts.check_invariants`, `uv run ruff check`; for web changes, from `web/`: `npx next typegen && npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`. All must pass. In a fresh clone run `uv sync --all-extras --dev` and `npm ci` (in `web/`) first.
 - Rules, DM-agent, `backend/player/`, access or protected-action changes: run the `skeptic` agent via `doubt-driven-development` and put the verdict in the PR.
 - Commit as you go; push once the piece is ready, to your own `claude/*` branch. Open the PR as a **draft**, starting with the project's PR attribution lines. Never merge, auto-merge, add labels, force-push or push to `main`.
 - Paid runs over a whole book or corpus, deploys, access changes, and deleting campaign or canon data are not yours. List each under "Waiting on a go" and stop.
