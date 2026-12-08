@@ -122,6 +122,35 @@ SHEET_FIELDS: tuple[SheetField, ...] = (
     SheetField("notes", "notes", _T, "notes", default=""),
 )
 
+#: An invented, filled sheet for screenshots and flow walks (`backend.scripts.seed_screens`):
+#: every group the panel draws has something in it, and current HP sits below max.
+SAMPLE_SHEET: dict[str, object] = {
+    "level": 3, "class": "rogue", "kin": "half-elf",
+    "strength": 10, "constitution": 12, "dexterity": 18,
+    "intelligence": 14, "wisdom": 11, "charisma": 16,
+    "hp_max": 42, "hp_current": 29, "temp": 4,
+    "ac": 18, "pd": 16, "md": 13, "initiative_bonus": 7,
+    "recoveries": 6, "recoveries_max": 8, "recovery_die": "3d8",
+    "one_unique_thing": "I was born during an eclipse and my shadow is a half-step late.",
+    "backgrounds": [{"name": "Dockside fence", "points": 4},
+                    {"name": "Lamplighter's apprentice", "points": 2},
+                    {"name": "Failed temple novice", "points": 2}],
+    "icon_relationships": [{"icon": "the Lantern Queen", "attitude": "positive", "points": 2},
+                           {"icon": "the Iron Abbot", "attitude": "conflicted", "points": 1}],
+    "powers": [
+        {"name": "Quick stab", "usage": "at-will", "used": 0,
+         "notes": "Melee, Dex vs AC. Hit: 1d8 + Dex."},
+        {"name": "Slip the net", "usage": "per battle", "used": 1,
+         "notes": "Disengage as a free action once per battle."},
+        {"name": "Twin-moon gambit", "usage": "per arc", "used": 0,
+         "notes": "Reroll one missed attack."},
+        {"name": "Long night's luck", "usage": "daily", "used": 0,
+         "notes": "Turn one hit against you into a miss."},
+    ],
+    "skulls": 0, "conditions": ["dazed"],
+    "notes": "Owes the harbourmaster a favour. Has the Lantern Queen's token.",
+}
+
 CONDITIONS: tuple[str, ...] = (
     "confused", "dazed", "fear", "helpless", "hindered", "shocked", "stuck",
     "stunned", "vulnerable", "weakened",
