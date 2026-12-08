@@ -108,8 +108,7 @@ _PRIME_FAILED = False
 #: jump can't make retries fire on every request.
 _LAST_PRIME_ATTEMPT = 0.0
 
-#: Seconds between priming retries: notices a recovered graph quickly without a
-#: round-trip per request.
+#: Seconds between priming retries: notices recovery quickly, no round-trip per request.
 _PRIME_RETRY_SECONDS = 5.0
 
 
