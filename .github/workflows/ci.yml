@@ -180,17 +180,18 @@ jobs:
         continue-on-error: true
         run: |
           cat > /tmp/explore.py <<'PY'
-          import yaml
+          import sys, yaml
           from backend.core.config import settings
           from backend.canon.retrieval import CanonRetriever
           qs = yaml.safe_load(open("evals/rules-questions.yaml"))["questions"]
           settings.reranker_names = "pooled"; settings.reranker_floor = -1e9
-          r = CanonRetriever(limit=8, book="srd52", embeddings=True, rerank=True)
+          settings.local_reranker_model = sys.argv[1]
+          r = CanonRetriever(limit=30, book="srd52", embeddings=True, rerank=True)
           for q in qs:
               res = r.retrieve(q["question"])
-              print("Q", q["id"], q["sections"], [(p.section_id, p.path, round(p.score or 0, 2)) for p in res.passages], flush=True)
+              print("Q", sys.argv[1], q["id"], q["sections"], [(p.section_id, p.path, round(p.score or 0, 2)) for p in res.passages], flush=True)
           PY
-          PYTHONPATH=$PWD uv run python /tmp/explore.py
+          for m in Xenova/ms-marco-MiniLM-L-12-v2 BAAI/bge-reranker-base; do PYTHONPATH=$PWD uv run python /tmp/explore.py $m; done
       - name: Print the saved runs (ids and outcomes only), so a baseline can be copied from the log
         # Also when the gate fails: a RISE fails it, and that is when a baseline is copied.
         if: always()
