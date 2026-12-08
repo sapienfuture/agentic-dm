@@ -22,7 +22,7 @@ def _wipe(session):
     # An alias is global; drop only the ones this file wrote and nothing answers to.
     session.run(
         "MATCH (a:Alias) WHERE a.name IN ['Fireball', 'Blinded', 'Blinded [Condition]', "
-        "'Potions of Healing', 'Potion of Healing'] "
+        "'Potions of Healing', 'Potion of Healing', 'Tiers of Play', 'Tier of Play'] "
         "AND NOT (a)-[:ALIAS_OF]->() DETACH DELETE a").consume()
 
 
@@ -131,3 +131,13 @@ def test_a_plural_item_name_answers_to_its_singular_too(session):
         "MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity) WHERE e.id STARTS WITH $p "
         "RETURN a.name AS n", {"p": PREFIX})}
     assert names == {"Potions of Healing", "Potion of Healing"}
+
+
+def test_only_an_item_gets_a_singular_name(session):
+    report = Report(chapters=["Rules Glossary"], entries=[
+        Entry("Tiers of Play", "RULE", "Rules Glossary", 1, "Levels.")])
+    write(report, DOCUMENTS["srd52"], prefix=PREFIX)
+    names = {r["n"] for r in session.run(
+        "MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity) WHERE e.id STARTS WITH $p "
+        "RETURN a.name AS n", {"p": PREFIX})}
+    assert names == {"Tiers of Play"}

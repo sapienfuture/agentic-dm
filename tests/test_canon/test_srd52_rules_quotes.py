@@ -41,13 +41,18 @@ def test_every_passage_for_every_eval_question_is_a_slice_of_its_section(loaded,
     retriever = CanonRetriever(book=DOC.prefix, limit=DEFAULT_LIMIT, embeddings=embeddings)
     checked = 0
     not_slices = []
+    answered_nothing = []
     with neo4j_session() as session:
         for question in QUESTIONS:
-            for passage in retriever.retrieve(question["question"]).passages:
+            passages = retriever.retrieve(question["question"]).passages
+            if question.get("sections") and not passages:
+                answered_nothing.append(question["id"])
+            for passage in passages:
                 row = session.run("MATCH (s:Section {id:$id}) RETURN s.text AS t",
                                   {"id": passage.section_id}).single()
                 checked += 1
                 if row is None or not passage.text or passage.text not in row["t"]:
                     not_slices.append((question["id"], passage.section_id))
+    assert answered_nothing == []
     assert checked > len(QUESTIONS)
     assert not_slices == []

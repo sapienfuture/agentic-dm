@@ -53,7 +53,7 @@ RETURN c.id AS id
 #: Labels can't be Cypher parameters, so a kind is interpolated only if listed here.
 BRACKET_TAG = re.compile(r"\s*\[[^\]]*\]\s*$")
 #: `Potions of Healing`, `Boots of Speed`: the entry is plural, a player asks for one.
-PLURAL_OF = re.compile(r"^([A-Z][a-z]+?)s of ")
+PLURAL_OF = re.compile(r"^([A-Z][a-z]*[^s])s of ")
 
 KINDS = ("SPELL", "ITEM", "MONSTER", "RULE")
 
@@ -77,17 +77,17 @@ RETURN e.id AS id
 """
 
 
-def write_entry_alias(tx, entity_id: str, name: str) -> None:
+def write_entry_alias(tx, entity_id: str, name: str, kind: str = "") -> None:
     from backend.canon.aliases import WriteAlias, write_aliases
 
-    write_aliases(tx, [WriteAlias(entity_id, form) for form in _aliases(name)],
+    write_aliases(tx, [WriteAlias(entity_id, form) for form in _aliases(name, kind)],
                   plane="canon")
 
 
-def _aliases(name: str) -> list[str]:
-    """`Blinded [Condition]` is asked for as `Blinded`, `Potions of Healing` as one Potion."""
+def _aliases(name: str, kind: str = "") -> list[str]:
+    """`Blinded [Condition]` is asked for as `Blinded`, the item `Potions of Healing` as one."""
     bare = BRACKET_TAG.sub("", name).strip()
-    one = PLURAL_OF.sub(r"\1 of ", bare)
+    one = PLURAL_OF.sub(r"\1 of ", bare) if kind == "ITEM" else bare
     return list(dict.fromkeys([name, bare, one]))
 
 
@@ -146,8 +146,8 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
                                           "edition": doc.edition,
                                           "mention_id": f"{eid}@{sid}",
                                       }).consume())
-            session.execute_write(lambda tx, eid=entity_id, n=entry.name:
-                                  write_entry_alias(tx, eid, n))
+            session.execute_write(lambda tx, eid=entity_id, n=entry.name, k=entry.kind:
+                                  write_entry_alias(tx, eid, n, k))
         totals["duplicate_names"] = duplicates
     return totals
 

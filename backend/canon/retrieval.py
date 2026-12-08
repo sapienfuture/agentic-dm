@@ -383,7 +383,12 @@ def named_in_lower_case(question: str, forms: list[str]) -> bool:
 
 
 def lead_with(lead: list[Passage], rest: list[Passage], limit: int) -> list[Passage]:
-    """`LEAD_SLOTS` passages from `lead` first, then `rest`, then the rest of `lead`; once each."""
+    """`LEAD_SLOTS` passages from `lead` first, then `rest`, then the rest of `lead`; once each.
+
+    `lead` only sets the order: a section `rest` also holds keeps `rest`'s copy, with the
+    names, counts and path the graph found it by.
+    """
+    found = {p.section_id: p for p in rest}
     out: list[Passage] = []
     seen: set[str] = set()
     for passage in [*lead[:LEAD_SLOTS], *rest, *lead[LEAD_SLOTS:]]:
@@ -391,7 +396,7 @@ def lead_with(lead: list[Passage], rest: list[Passage], limit: int) -> list[Pass
             break
         if passage.section_id not in seen:
             seen.add(passage.section_id)
-            out.append(passage)
+            out.append(found.get(passage.section_id, passage))
     return out
 
 
@@ -702,7 +707,10 @@ class CanonRetriever:
             allowed = home | self._book_wide_chapters()
             text_passages = [p for p in text_passages if p.chapter in allowed]
         kept = combine_passages(passages, text_passages, limit)
-        if in_lower_case and (meaning := self._by_meaning(session, question, limit)):
+        # Not in an anthology: a nearest section may sit in another adventure.
+        if in_lower_case and not self._anthology() and (
+            meaning := self._by_meaning(session, question, limit)
+        ):
             kept = lead_with(meaning, kept, limit)
 
         edges = dedupe_edges(self._rows(session, EDGES, {"ids": ids}))

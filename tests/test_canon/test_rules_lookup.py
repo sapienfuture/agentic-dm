@@ -114,3 +114,28 @@ def test_without_embeddings_a_lower_case_name_still_leads(book):
 def test_a_rule_named_with_its_capital_leads_even_when_meaning_points_elsewhere(book):
     embed_book(PREFIX, embedder=MeaningOfHalf())
     assert _first("What does Dead mean for a monster at half health?", True) == DEAD
+
+
+def test_a_lower_case_name_stays_in_the_budget_when_meaning_disagrees(book):
+    embed_book(PREFIX, embedder=MeaningOfHalf())
+    retriever = CanonRetriever(book=PREFIX, embeddings=True, embedder=MeaningOfHalf())
+    result = retriever.retrieve("what happens when a creature is grappled?")
+    assert f"{PREFIX}:rules-glossary/grappled-condition" in result.section_ids
+
+
+def test_a_section_both_paths_found_keeps_the_names_the_graph_found_it_by(book):
+    embed_book(PREFIX, embedder=MeaningOfHalf())
+    retriever = CanonRetriever(book=PREFIX, embeddings=True, embedder=MeaningOfHalf())
+    # "bloodied" names the rule in lower case, and meaning finds the same section first.
+    result = retriever.retrieve("when is a monster bloodied?")
+    assert result.section_ids[0] == BLOODIED
+    assert result.passages[0].entity_ids == (f"{PREFIX}:bloodied",)
+
+
+def test_in_an_anthology_meaning_never_jumps_ahead_of_the_names(book):
+    """A nearest section there may belong to another adventure."""
+    embed_book(PREFIX, embedder=MeaningOfHalf())
+    retriever = CanonRetriever(book=PREFIX, embeddings=True, embedder=MeaningOfHalf())
+    retriever._is_anthology = True
+    result = retriever.retrieve("What does it mean when a monster is half dead?")
+    assert result.section_ids[0] == DEAD
