@@ -338,7 +338,7 @@ async def test_one_answer_turn_runs_with_the_harness_retriever(monkeypatch):
             )
 
     monkeypatch.setattr(
-        "backend.model.media.openai.AsyncOpenAI",
+        "openai.AsyncOpenAI",
         lambda **kw: SimpleNamespace(chat=SimpleNamespace(completions=Completions())),
     )
     message, _cost, _passages = await eval_answers._answer("Who is Ismark?", "a-model")
