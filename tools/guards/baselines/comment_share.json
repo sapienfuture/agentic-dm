@@ -32,7 +32,7 @@
   "backend/campaign/inventory.py": 0.256,
   "backend/campaign/maps.py": 0.198,
   "backend/campaign/memory.py": 0.265,
-  "backend/campaign/model.py": 0.494,
+  "backend/campaign/model.py": 0.487,
   "backend/campaign/ontology.py": 0.32,
   "backend/campaign/ownership.py": 0.412,
   "backend/campaign/reader.py": 0.283,

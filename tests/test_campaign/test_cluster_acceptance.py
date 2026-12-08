@@ -18,6 +18,7 @@ from backend.campaign import homebrew, store
 from backend.campaign.chain import seed_plan
 from backend.campaign.cluster import plan_cluster
 from backend.campaign.model import AUTHORED, CAMPAIGN_PLANE, Campaign
+from backend.campaign.overlay import CampaignRetriever
 from backend.canon.retrieval import CanonRetriever
 from backend.core.database import neo4j_session
 
@@ -190,7 +191,7 @@ class TestEveryApprovedElementIsInTheGraph:
         """The whole point of minting a node rather than leaving prose: three
         sessions later the DM asks about the captain by name."""
         session, _ = approved
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "tell me about Captain Soldreth"
         )
         assert any(a.entity_id == f"hb:{SLUG}:captain-soldreth" for a in result.anchors)

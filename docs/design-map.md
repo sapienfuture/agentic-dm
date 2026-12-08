@@ -12,7 +12,7 @@ Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 impo
 
 | Need | What it means | Owner area | Guard test |
 |---|---|---|---|
-| N1 rules lookup | Quote an exact rule from Seth's own books | canon (srd, passage, lookup) | `evals/canon-questions.yaml` (adventure retrieval; a rulings eval is milestone 1) |
+| N1 rules lookup | Quote an exact rule from Seth's own books; canon reads books only, a campaign's material is laid over it from campaign (`campaign/overlay.py`) | canon (srd, passage, lookup) | `evals/canon-questions.yaml` (adventure retrieval; a rulings eval is milestone 1) |
 | N2 solo DM | Play a solo game with Claude as DM | agents | `tests/test_agents` |
 | N3 campaign memory | Sessions, characters, what was told | campaign | `tests/test_campaign` |
 | N4 book to canon | Turn a book into searchable canon | canon | `tests/test_canon` |
@@ -47,7 +47,7 @@ cap shared 1
 ```design-map:links
 agents -> campaign, canon, core
 campaign -> access, canon, core
-canon -> campaign, core
+canon -> core
 access -> campaign, canon, core
 system -> canon
 ```
@@ -58,7 +58,6 @@ Each line says how the pair would be undone.
 
 ```design-map:two-way
 access campaign   # player/reader reads campaign/sessions and campaign/maps reads player/reader; undone by one access gate (D4c)
-campaign canon    # canon retrieval and lookup read campaign/model and chain (the homebrew overlay); undone when the overlay lives in campaign and canon stays book-only (D4b, D4d)
 ```
 
 ## Loops
