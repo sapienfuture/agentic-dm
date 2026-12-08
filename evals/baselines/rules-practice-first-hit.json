@@ -10,9 +10,9 @@
     "p15"
    ],
    "by_answer": {
-    "fused": 5,
+    "fused": 6,
     "graph": 0,
-    "text": 3
+    "text": 2
    },
    "by_needs": {
     "text": {
@@ -35,8 +35,8 @@
    },
    "first_hit": 0.23529411764705882,
    "hits": 8,
-   "median_seconds": 0.2733737980000228,
-   "mrr": 0.3058823529411765,
+   "median_seconds": 0.3202085640000405,
+   "mrr": 0.3235294117647059,
    "no_anchor": [
     "p02",
     "p03",
@@ -50,8 +50,8 @@
    ],
    "recall_anchored": 0.5,
    "recall_overall": 0.47058823529411764,
-   "slowest_seconds": 0.7416046899999742,
-   "top3": 0.35294117647058826,
+   "slowest_seconds": 0.34212421900008394,
+   "top3": 0.4117647058823529,
    "total": 17
   }
  },
@@ -75,10 +75,10 @@
   "p16": false,
   "p17": false
  },
- "label": "ci practice 6e8415647a6900789daf6cd9dfb6baaaea59b308",
+ "label": "ci practice 6e0bdb77082bb1229ba42acdf245020b17c8bdfd",
  "limit": 8,
- "median_seconds": 0.2733737980000228,
- "mrr": 0.3058823529411765,
+ "median_seconds": 0.3202085640000405,
+ "mrr": 0.3235294117647059,
  "outcomes": {
   "p01": "hit",
   "p02": "no-anchor",
@@ -101,6 +101,6 @@
  "questions": 17,
  "recall_anchored": 0.5,
  "recall_overall": 0.47058823529411764,
- "slowest_seconds": 0.7416046899999742,
- "top3": 0.35294117647058826
+ "slowest_seconds": 0.34212421900008394,
+ "top3": 0.4117647058823529
 }
