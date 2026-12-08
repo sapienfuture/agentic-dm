@@ -71,7 +71,9 @@
       "tell",
       "corsair",
       "boarding"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "canon-entity-named-lower": {
     "accepted": [],
@@ -152,7 +154,9 @@
     "question": "where is vrakanth",
     "terms": [
       "vrakanth"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "focus-on-canon-section": {
     "accepted": [],
@@ -241,7 +245,9 @@
       "during",
       "vrakanth",
       "crossing"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "focus-on-scene-names-nothing": {
     "accepted": [],
@@ -352,7 +358,9 @@
       "give",
       "cast",
       "enemies"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "focus-prose": {
     "accepted": [],
@@ -462,7 +470,9 @@
     "terms": [
       "happens",
       "next"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "named-campaign-entity": {
     "accepted": [],
@@ -536,7 +546,9 @@
       "tell",
       "corsair",
       "boarding"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "no-campaign": {
     "accepted": [],
@@ -593,7 +605,9 @@
       "during",
       "vrakanth",
       "crossing"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "no-campaign-focus": {
     "accepted": [],
@@ -649,7 +663,9 @@
       "give",
       "cast",
       "enemies"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "no-campaign-named": {
     "accepted": [],
@@ -671,7 +687,9 @@
       "tell",
       "corsair",
       "boarding"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": 0.0
   },
   "ride-along": {
     "accepted": [],
@@ -755,7 +773,9 @@
       "during",
       "vrakanth",
       "crossing"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": null
   },
   "skipped-section": {
     "accepted": [],
@@ -880,6 +900,8 @@
     "terms": [
       "section",
       "two"
-    ]
+    ],
+    "top_meaning": null,
+    "top_words": 0.13076457381248474
   }
 }
