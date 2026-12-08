@@ -1,13 +1,15 @@
 """DM Agent for running games and assisting DMs."""
 
+import json
 import logging
-import re
+from collections.abc import Callable, Sequence
 from dataclasses import replace
-from typing import Any
+from functools import partial
+from typing import Protocol
 
 from pydantic import BaseModel, Field
 
-from backend.agents import canon_context, graph_tools, homebrew_tool
+from backend.agents import canon_context, checks, graph_tools, homebrew_tool, roll_tool, rules_tool
 from backend.agents import subgraph as subgraph_module
 from backend.agents.conversation import ConversationManager
 from backend.agents.prompts import SYSTEM_PROMPT
@@ -15,6 +17,7 @@ from backend.agents.subgraph import Subgraph, note_named
 from backend.agents.subgraph import seed as seed_subgraph
 from backend.agents.tools import DMTools
 from backend.campaign.overlay import CampaignRetriever
+from backend.campaign.setup import system_of
 from backend.canon import ontology
 from backend.canon.lookup import CANON_PLANE, TOGETHER
 from backend.canon.retrieval import (
@@ -25,43 +28,47 @@ from backend.canon.retrieval import (
 )
 from backend.core.config import settings
 from backend.core.database import neo4j_session, read_only_session
-from backend.core.pricing import Usage, estimate
+from backend.core.pricing import estimate
 from backend.model.chat import chat_client
-from backend.model.media import openai_client
+from backend.model.front import complete, pick_model
+from backend.model.text import TextResult, Tool, TooManyTurns
+from backend.system import DEFAULT_SYSTEM, get_system
 from backend.system.dice import Roll, roll
 
 logger = logging.getLogger(__name__)
 
 
-#: Graph round-trips a turn may make before answering with what it has; a model
-#: still asking after three is not converging.
+#: Model turns a reply may take; a model still asking after three is not converging.
 _TOOL_ROUNDS = 3
 
-_DROP_LOWEST = re.compile(r"(\d+)\s*d\s*(\d+)\s+drop\s+lowest", re.IGNORECASE)
+_OUT_OF_ROUNDS = (
+    "You have used every tool round for this turn. Answer now, from what you have; "
+    "the results your tools returned this turn are below."
+)
+
+_RESULT_CHARS = 2000
 
 
-def _keep_notation(expression: str) -> str:
-    """The old "4d6 drop lowest" wording, as the roller's `4d6kh3`."""
-    return _DROP_LOWEST.sub(lambda m: f"{m[1]}d{m[2]}kh{max(int(m[1]) - 1, 1)}", expression)
+class CanonView(Protocol):
+    """All the DM agent may use of its retriever, so it cannot reach further."""
+
+    @property
+    def book(self) -> str: ...
+
+    @property
+    def campaign(self) -> str | None: ...
+
+    def retrieve(
+        self, question: str, *, limit: int | None = None,
+        carry: Sequence[str] = (), focus: str = "",
+    ) -> Retrieval: ...
+
+    def names_in(self, text: str) -> list[tuple[str, str, tuple[str, ...]]]: ...
 
 
-def _roll_payload(dice: Roll) -> dict:
-    """A roll as the client receives it; `rolls` is what was kept."""
-    return {
-        "expression": dice.expression,
-        "rolls": [d.value for d in dice.dice if d.kept],
-        "dice": [{"sides": d.sides, "value": d.value, "kept": d.kept} for d in dice.dice],
-        "modifier": dice.modifier,
-        "total": dice.total,
-        "critical": dice.critical,
-    }
-
-
-#: Not 0: a DM asking twice wants two readings, not the same sentence back.
+#: Not 0: a DM asking twice wants two readings, not the same sentence back. The
+#: eval harness alone pins `temperature=0` (see `eval_answers`).
 _TEMPERATURE = 0.5
-
-#: The eval harness alone pins `temperature=0` and a fixed `seed` (see
-#: `eval_answers`); seeds are best-effort, so the harness reports residual noise.
 
 
 class DMResponse(BaseModel):
@@ -82,6 +89,8 @@ class DMResponse(BaseModel):
     #: Draft cards requested this turn. Never folded into `message`: invention must
     #: not reach the reader as prose. Nothing here is written to the graph until approved.
     generations: list[dict] = Field(default_factory=list)
+    #: Post-turn check failures (`checks.py`): shown, never hidden or silently fixed.
+    checks: list[dict] = Field(default_factory=list)
 
 
 #: Kinds that contain other things, so worth a second call to declare their contents.
@@ -95,30 +104,44 @@ class DMAgent:
         self,
         campaign_id: str | None = None,
         campaign_context: dict | None = None,
-        canon: CampaignRetriever | None = None,
+        canon: CanonView | None = None,
         model: str | None = None,
         depth: canon_context.Depth | None = None,
         temperature: float = _TEMPERATURE,
-        seed: int | None = None,
-        client: Any | None = None,
+        system: str | None = None,
+        rule_books: Callable[[str], rules_tool.RuleBook] | None = None,
     ):
-        """Set up the agent; `canon` and `client` are injectable for tests."""
+        """Set up the agent; `canon` and `rule_books` are injectable for tests.
+
+        `system` is the game system's key; when None it is the campaign's own (a
+        campaign that names none, or no campaign, is the default system).
+        """
         self.campaign_id = campaign_id
         self.campaign_context = campaign_context
 
-        self.openai = client or openai_client()
         #: Homebrew cards and anchor placement are helper jobs, not the DM's voice.
         self.helper = chat_client()
-        self.model = model or settings.openai_model
-        # Injected, not from settings: only the eval harness pins these, and a global
+        self.model = pick_model("dm", model)
+        # Injected, not from settings: only the eval harness pins it, and a global
         # would change sampling for every DM.
         self.temperature = temperature
-        self.seed = seed
         self.depth = depth or canon_context.Depth()
         self.tools = DMTools()
-        self.canon = canon or CampaignRetriever(
+        self.canon: CanonView = canon or CampaignRetriever(
             campaign=None, limit=self.depth.passages, passage_width=self.depth.passage_width
         )
+        self.system_key = system or self._campaign_system()
+        try:
+            self.system = get_system(self.system_key)
+        except ValueError:
+            logger.warning("unknown game system %r; using %s", self.system_key, DEFAULT_SYSTEM)
+            self.system_key = DEFAULT_SYSTEM
+            self.system = get_system(DEFAULT_SYSTEM)
+        # Built once, so the lookup keeps its retrievers across turns.
+        self._lookup_rule = rules_tool.lookup_rule(
+            self.system_key, **({"retriever_for": rule_books} if rule_books else {})
+        )
+        self._roll = roll_tool.roll_tool()
         self.conversation = ConversationManager()
         #: What this conversation is holding; how a follow-up knows who "him" is.
         self.subgraph = Subgraph()
@@ -136,9 +159,20 @@ class DMAgent:
 
         self._set_system_prompt()
 
+    def _campaign_system(self) -> str:
+        """The campaign's game system; the default when there is none or it can't be read."""
+        if not self.canon.campaign:
+            return DEFAULT_SYSTEM
+        try:
+            with read_only_session() as session:
+                return system_of(session, self.canon.campaign)
+        except Exception:  # noqa: BLE001 - a DM that can't read the table still plays
+            logger.warning("could not read the campaign's game system", exc_info=True)
+            return DEFAULT_SYSTEM
+
     def _set_system_prompt(self) -> None:
-        """Set the system prompt, optionally enriched with campaign context."""
-        prompt = SYSTEM_PROMPT
+        """Set the system prompt: shared rules, the system's block, the campaign's context."""
+        prompt = f"{SYSTEM_PROMPT}\n\n{self.system.DM_PROMPT}"
 
         if self.campaign_context:
             context_parts = []
@@ -215,7 +249,7 @@ class DMAgent:
         if input_lower.startswith(("roll ", "/roll ", "/r ")):
             expression = user_input.split(" ", 1)[1] if " " in user_input else "1d20"
             try:
-                return {"type": "dice", "result": roll(_keep_notation(expression))}
+                return {"type": "dice", "result": roll(roll_tool.keep_notation(expression))}
             except ValueError as bad:
                 return {"type": "dice_error", "result": str(bad)}
 
@@ -249,7 +283,7 @@ class DMAgent:
 
             return DMResponse(
                 message=message,
-                tool_results=[{"type": "dice", "result": _roll_payload(dice)}],
+                tool_results=[{"type": "dice", "result": roll_tool.payload(dice)}],
             )
 
         elif tool_type == "dice_error":
@@ -339,65 +373,28 @@ class DMAgent:
         user_input: str,
         retrieval=None,
     ) -> DMResponse:
-        """Generate a response with the LLM, grounded in `retrieval` when given."""
-        context = self.conversation.get_context(include_system=True)
+        """Generate a response with the model, grounded in `retrieval` when given."""
+        shown = canon_context.apply(retrieval, self.depth) if retrieval is not None else None
+        retrieval_report = (
+            self._retrieval_report(retrieval, shown) if retrieval is not None else None
+        )
+        canon_sources = canon_context.sources(shown) if shown is not None else []
 
-        # The canon block carries the passages themselves, inserted after the system
-        # prompt so the model reads the book before the conversation.
-        canon_sources: list[dict] = []
-        retrieval_report: dict | None = None
+        conversation = [
+            m for m in self._trim(self.conversation.get_context(include_system=True))
+            if m["role"] != "system"
+        ]
+        result = await self._answer_with_tools(partial(self._system_text, shown), conversation)
+        message = result.text or ""
+        cost = estimate(self.model, result.usage)
+        usage = result.usage
 
-        # The vocabulary comes first and unconditionally: it describes the tools,
-        # offered on every call, and an empty retrieval is when they get used.
-        blocks = [self._ontology()]
-        if retrieval is not None:
-            shown = canon_context.apply(retrieval, self.depth)
-            blocks.append(
-                canon_context.render(shown, max_edges=self.depth.max_edges)
-            )
-            # After the canon block: book first, then what the conversation is about.
-            blocks.append(self.subgraph.render(self.depth.include_proposed))
-        for offset, block in enumerate(b for b in blocks if b):
-            context.insert(1 + offset, {"role": "system", "content": block})
-
-        if retrieval is not None:
-            canon_sources = canon_context.sources(shown)
-            # Reported off the unfiltered retrieval so withheld edges show as withheld.
-            retrieval_report = {
-                # How the question resolved, not which path produced each passage.
-                "path": retrieval.path,
-                # Which path put each passage there; a name-anchored result also
-                # carries text passages (`TEXT_SLOTS`).
-                "passages_by_path": {
-                    PATH_GRAPH: sum(
-                        1 for p in shown.passages if p.path == PATH_GRAPH
-                    ),
-                    PATH_TEXT: sum(1 for p in shown.passages if p.path == PATH_TEXT),
-                    **{
-                        PATH_FUSED: n
-                        for n in [sum(1 for p in shown.passages if p.path == PATH_FUSED)]
-                        if n
-                    },
-                },
-                "anchors": [f"{a.surface} → {a.name}" for a in retrieval.anchors],
-                "passages": len(shown.passages),
-                "dropped": retrieval.dropped,
-                "accepted_edges": len(retrieval.accepted),
-                "proposed_edges": len(retrieval.proposed),
-                "proposed_withheld": not self.depth.include_proposed,
-                "loose": retrieval.loose,
-                "carried": retrieval.carried,
-                "terms": list(retrieval.terms),
-                "miss_reason": retrieval.miss_reason,
-            }
-
-
-        # Generate response, letting the model reach into the graph first.
-        response, usage = await self._answer_with_tools(self._trim(context))
-        # A model that spent its last round on a tool call may return no content;
-        # `None` would fail `DMResponse` validation.
-        message = response.choices[0].message.content or ""
-        cost = estimate(self.model, usage)
+        findings = checks.run(
+            message,
+            result.tool_calls,
+            player_said=user_input,
+            shown={p.section_id for p in shown.passages} if shown is not None else (),
+        )
 
         # After the answer: generation is a second model call whose cost belongs to
         # the card.
@@ -406,6 +403,10 @@ class DMAgent:
         # Canon citations first: they are the ones a DM can open the book to.
         return DMResponse(
             message=message,
+            tool_results=[
+                {"type": "dice", "result": made}
+                for made in roll_tool.rolls_made(result.tool_calls)
+            ],
             generations=cards,
             sources=canon_sources,
             usage={"input": usage.input_tokens, "output": usage.output_tokens,
@@ -413,7 +414,52 @@ class DMAgent:
             cost=cost.as_dict(),
             retrieval=retrieval_report,
             subgraph=self._subgraph_view(),
+            checks=[finding.as_dict() for finding in findings],
         )
+
+    def _system_text(self, shown) -> str:
+        """The system prompt for one call, read fresh so it carries the subgraph as it is now.
+
+        The vocabulary comes first and unconditionally: it describes the tools, offered
+        on every call, and an empty retrieval is when they get used. The canon block
+        follows the prompt so the model reads the book before the conversation, then
+        what the conversation is about.
+        """
+        blocks = [m["content"] for m in self.conversation.get_context(include_system=True)
+                  if m["role"] == "system"]
+        blocks.append(self._ontology())
+        if shown is not None:
+            blocks.append(canon_context.render(shown, max_edges=self.depth.max_edges))
+            blocks.append(self.subgraph.render(self.depth.include_proposed))
+        return "\n\n".join(b for b in blocks if b)
+
+    def _retrieval_report(self, retrieval: Retrieval, shown) -> dict:
+        """What retrieval did, off the unfiltered retrieval so withheld edges show as withheld."""
+        return {
+            # How the question resolved, not which path produced each passage.
+            "path": retrieval.path,
+            # Which path put each passage there; a name-anchored result also
+            # carries text passages (`TEXT_SLOTS`).
+            "passages_by_path": {
+                PATH_GRAPH: sum(1 for p in shown.passages if p.path == PATH_GRAPH),
+                PATH_TEXT: sum(1 for p in shown.passages if p.path == PATH_TEXT),
+                **{
+                    PATH_FUSED: n
+                    for n in [sum(1 for p in shown.passages if p.path == PATH_FUSED)]
+                    if n
+                },
+            },
+            "anchors": [f"{a.surface} → {a.name}" for a in retrieval.anchors],
+            "passages": len(shown.passages),
+            "dropped": retrieval.dropped,
+            "accepted_edges": len(retrieval.accepted),
+            "proposed_edges": len(retrieval.proposed),
+            "proposed_withheld": not self.depth.include_proposed,
+            "loose": retrieval.loose,
+            "carried": retrieval.carried,
+            "terms": list(retrieval.terms),
+            "miss_reason": retrieval.miss_reason,
+        }
 
     async def _run_requested_generations(self, retrieval) -> list[dict]:
         """Draft each card the model asked for. Never raises into the turn.
@@ -532,175 +578,131 @@ class DMAgent:
             cards.append(card)
         return cards
 
-    @property
-    def _sampling(self) -> dict:
-        """Temperature, and a seed only when set (`seed=None` is not "omitted" everywhere)."""
-        options: dict = {"temperature": self.temperature}
-        if self.seed is not None:
-            options["seed"] = self.seed
-        return options
+    def _offered(self) -> list[Tool]:
+        """The DM's tools this turn, each guarded so a failure goes back to the model."""
+        def tool(spec: dict, handler: Callable[[dict], object]) -> Tool:
+            return Tool(**spec, handler=self._guarded(spec["name"], handler))
 
-    async def _answer_with_tools(self, messages: list[dict]):
-        """Call the model, run any graph tools it asks for, call it again.
+        offered = [tool(spec, partial(self._graph, spec["name"])) for spec in graph_tools.SCHEMA]
+        offered.append(tool(homebrew_tool.SCHEMA, self._generate_homebrew))
+        # Campaign tools only where there is a campaign.
+        if self.canon.campaign:
+            offered += [
+                tool(homebrew_tool.READ_SCHEMA, self._read_material),
+                tool(homebrew_tool.REVISE_SCHEMA, self._revise_material),
+                tool(homebrew_tool.ARRANGE_SCHEMA, self._arrange),
+            ]
+        for built in (self._lookup_rule, self._roll):
+            offered.append(replace(built, handler=self._guarded(built.name, built.handler)))
+        return offered
 
-        The tool transcript is local and discarded; only the subgraph survives the
-        turn, so fetched edges are not re-sent forever. Bounded by `_TOOL_ROUNDS`,
-        then answers from what it has. Usage accumulates across rounds.
+    @staticmethod
+    def _guarded(name: str, handler: Callable[[dict], object]) -> Callable[[dict], str]:
+        """A handler whose failure is handed back as an error to correct, never raised.
+
+        Never an empty result either, which would read as "the graph holds nothing".
         """
-        total = Usage()
-        for _ in range(_TOOL_ROUNDS):
-            response = await self.openai.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                max_tokens=1000,
-                tools=[
-                    *graph_tools.SCHEMA,
-                    homebrew_tool.SCHEMA,
-                    # Campaign tools only where there is a campaign.
-                    *(
-                        [
-                            homebrew_tool.READ_SCHEMA,
-                            homebrew_tool.REVISE_SCHEMA,
-                            homebrew_tool.ARRANGE_SCHEMA,
-                        ]
-                        if self.canon.campaign
-                        else []
-                    ),
-                ],
-                **self._sampling,
-            )
-            total = total + Usage.from_response(response)
-            choice = response.choices[0].message
-            calls = getattr(choice, "tool_calls", None)
-            if not calls:
-                return response, total
+        def run(arguments: dict) -> str:
+            try:
+                payload = handler(arguments)
+            except Exception as exc:  # noqa: BLE001 - handed back for a retry
+                logger.warning("DM tool %s failed", name, exc_info=True)
+                payload = {"error": f"{type(exc).__name__}: {exc}"}
+            return payload if isinstance(payload, str) else json.dumps(payload, default=str)
 
-            messages.append(
-                {"role": "assistant", "content": choice.content or "",
-                 "tool_calls": [
-                     {"id": c.id, "type": "function",
-                      "function": {"name": c.function.name,
-                                   "arguments": c.function.arguments}}
-                     for c in calls
-                 ]}
-            )
-            for tool_call in calls:
-                messages.append(self._run_tool(tool_call))
+        return run
 
-        # Rounds exhausted: ask once more with no tools.
-        response = await self.openai.chat.completions.create(
-            model=self.model, messages=messages, max_tokens=1000, **self._sampling,
-        )
-        return response, total + Usage.from_response(response)
+    async def _answer_with_tools(
+        self, system: Callable[[], str], messages: list[dict]
+    ) -> TextResult:
+        """One DM reply through the front door; the backend runs the tool loop.
 
-    def _run_tool(self, tool_call) -> dict:
-        """One tool call, and its result as a message.
-
-        Failures go back to the model to correct, never raised and never an empty
-        result (which would read as "the graph holds nothing").
+        The tool transcript is the backend's and is discarded; what the tools found
+        survives the turn only in the subgraph, so fetched edges are not re-sent
+        forever. Bounded by `_TOOL_ROUNDS`, then one call with no tools answers from
+        what the rounds found. Usage covers every call.
         """
-        import json
-
-        name = tool_call.function.name
         try:
-            arguments = json.loads(tool_call.function.arguments or "{}")
-            if name == homebrew_tool.SCHEMA["function"]["name"]:
-                # Recorded, not run: generation is a paid second call, done after
-                # the loop so the reader gets a card.
-                request, error = homebrew_tool.validate(
-                    arguments,
-                    held_ids=frozenset(self.subgraph.nodes),
-                    seen_sections=frozenset(self._seen_sections),
-                )
-                if error:
-                    payload = {"error": error}
-                else:
-                    self._requested_generations.append(request)
-                    payload = request.acknowledgement
-                return {
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": json.dumps(payload, default=str),
-                }
-            if name == homebrew_tool.ARRANGE_SCHEMA["function"]["name"]:
-                # Run, not queued: a move is reversible, so no review card.
-                payload = self._arrange(arguments)
-                return {
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": json.dumps(payload, default=str),
-                }
+            return await complete(
+                "dm", system=system(), messages=messages, tools=self._offered(),
+                max_tokens=1000, temperature=self.temperature, model=self.model,
+                max_turns=_TOOL_ROUNDS,
+            )
+        except TooManyTurns as cut:
+            logger.warning("the DM ran out of tool rounds; answering without tools")
+            found = "\n".join(
+                f"- {call.name}({json.dumps(call.arguments, default=str)}): "
+                f"{call.result[:_RESULT_CHARS]}"
+                for call in cut.calls
+            )
+            final = await complete(
+                "dm", system=f"{system()}\n\n{_OUT_OF_ROUNDS}\n{found}", messages=messages,
+                max_tokens=1000, temperature=self.temperature, model=self.model,
+            )
+            return replace(
+                final, tool_calls=(*cut.calls, *final.tool_calls), usage=cut.usage + final.usage
+            )
 
-            if name == homebrew_tool.REVISE_SCHEMA["function"]["name"]:
-                # Resolved against the graph, defaulting to what is open. A name the
-                # DM did not say does not override what they are pointing at.
-                asked = str(arguments.get("name") or "")
-                if (
-                    asked
-                    and self.focus
-                    and not homebrew_tool.named_by_the_dm(asked, self._last_message)
-                ):
-                    logger.info("ignoring %r: the DM did not name it", asked)
-                    asked = ""
-                with read_only_session() as session:
-                    target = homebrew_tool.resolve_revision(
-                        session,
-                        campaign=self.canon.campaign or "",
-                        name=asked,
-                        focus=self.focus,
-                    )
-                if target is None:
-                    payload = {
-                        "error": "nothing here by that name, and nothing open to rewrite"
-                    }
-                else:
-                    # A stub is expanded (first prose), not revised.
-                    self._requested_generations.append(
-                        homebrew_tool.Request(
-                            kind=target["kind"] or "scene",
-                            subject=target["name"],
-                            note=str(arguments.get("note") or ""),
-                            revises=target["section_id"] or "",
-                            expands=(
-                                "" if target["section_id"] else target["entity_id"]
-                            ),
-                        )
-                    )
-                    payload = {
-                        "recorded": f"a rewrite of {target['name']!r} is being drafted",
-                        "for_review": True,
-                    }
-                return {
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": json.dumps(payload, default=str),
-                }
+    def _graph(self, name: str, arguments: dict) -> dict:
+        """A graph tool, scoped to the session's book so a call cannot reach into another."""
+        result = graph_tools.call(name, arguments, book=self.canon.book)
+        self._fold_tool_result(name, result)
+        return result.as_dict
 
-            if name == homebrew_tool.READ_SCHEMA["function"]["name"]:
-                # Run and answered here: reads back the DM's own approved words.
-                with read_only_session() as session:
-                    payload = homebrew_tool.read(
-                        session, self.canon.campaign or "",
-                        str(arguments.get("name") or ""),
-                    )
-                return {
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": json.dumps(payload, default=str),
-                }
-            # Scoped to the session's book, so a tool cannot reach into another.
-            result = graph_tools.call(name, arguments, book=self.canon.book)
-            self._fold_tool_result(name, result)
-            payload = result.as_dict
-        except Exception as exc:  # noqa: BLE001 - handed back for a retry
-            logger.warning("graph tool %s failed", name, exc_info=True)
-            payload = {"error": f"{type(exc).__name__}: {exc}"}
+    def _generate_homebrew(self, arguments: dict) -> dict:
+        """Recorded, not run: generation is a paid second call, done after the reply so
+        the reader gets a card."""
+        request, error = homebrew_tool.validate(
+            arguments,
+            held_ids=frozenset(self.subgraph.nodes),
+            seen_sections=frozenset(self._seen_sections),
+        )
+        if error:
+            return {"error": error}
+        self._requested_generations.append(request)
+        return request.acknowledgement
 
+    def _revise_material(self, arguments: dict) -> dict:
+        """Resolved against the graph, defaulting to what is open. A name the DM did not
+        say does not override what they are pointing at."""
+        asked = str(arguments.get("name") or "")
+        if (
+            asked
+            and self.focus
+            and not homebrew_tool.named_by_the_dm(asked, self._last_message)
+        ):
+            logger.info("ignoring %r: the DM did not name it", asked)
+            asked = ""
+        with read_only_session() as session:
+            target = homebrew_tool.resolve_revision(
+                session,
+                campaign=self.canon.campaign or "",
+                name=asked,
+                focus=self.focus,
+            )
+        if target is None:
+            return {"error": "nothing here by that name, and nothing open to rewrite"}
+        # A stub is expanded (first prose), not revised.
+        self._requested_generations.append(
+            homebrew_tool.Request(
+                kind=target["kind"] or "scene",
+                subject=target["name"],
+                note=str(arguments.get("note") or ""),
+                revises=target["section_id"] or "",
+                expands="" if target["section_id"] else target["entity_id"],
+            )
+        )
         return {
-            "role": "tool",
-            "tool_call_id": tool_call.id,
-            "content": json.dumps(payload, default=str),
+            "recorded": f"a rewrite of {target['name']!r} is being drafted",
+            "for_review": True,
         }
+
+    def _read_material(self, arguments: dict) -> dict:
+        """Run and answered here: reads back the DM's own approved words."""
+        with read_only_session() as session:
+            return homebrew_tool.read(
+                session, self.canon.campaign or "", str(arguments.get("name") or ""),
+            )
 
     def _arrange(self, arguments: dict) -> dict:
         """Move something in the running order: containment, sequence, or both.

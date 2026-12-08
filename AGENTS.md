@@ -37,7 +37,7 @@ An explicit instruction covers only what it names. If Seth is away, finish what 
 - Dependencies: package changes go through a PR. `mcp` stays below 2.0 until its migration is planned. [rule]
 
 ## How work flows
-Planning: /deeper-prompt, /dm-office-hours, /dm-interview-me. Building: /work-issue with test-driven-development. Review: doubt-driven-development (the skeptic agent) for rules quoting, the DM agent, player visibility (backend/player/), access, and protected actions. Proof: rules-eval-check. Opus plans and takes judgment-heavy builds; Sonnet builds the rest. Plans need a `## Design map`; docs/design-map.md owns area links. [rule; links: tests/test_design]
+Planning: /dm-deeper-prompt, /dm-office-hours, /dm-interview-me. Building: /work-issue with test-driven-development. Review: doubt-driven-development (the skeptic agent) for rules quoting, the DM agent, player visibility (backend/player/), access, and protected actions. Proof: rules-eval-check. Opus plans and takes judgment-heavy builds; Sonnet builds the rest. Plans need a `## Design map`; docs/design-map.md owns area links. [rule; links: tests/test_design]
 
 ## Talking to Seth
 Plain English, no code, lead with the result. Every question is a decision card with your pick. Start each reply with the skill in use or "No skill". [rule]

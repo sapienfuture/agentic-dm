@@ -324,22 +324,11 @@ class TestACitationMustNameSomethingShown:
 async def test_one_answer_turn_runs_with_the_harness_retriever(monkeypatch):
     """The harness builds its own campaign-less agent; one turn of it must run.
 
-    Only the model is stood in (the network edge); the retriever is the harness's
-    own, against the test graph.
+    Only the model is stood in (the front door's stand-in Claude); the retriever
+    is the harness's own, against the test graph.
     """
-    from types import SimpleNamespace
+    from backend.model import fake
 
-    class Completions:
-        async def create(self, **kw):
-            return SimpleNamespace(
-                choices=[SimpleNamespace(message=SimpleNamespace(content="an answer",
-                                                                 tool_calls=None))],
-                usage=SimpleNamespace(prompt_tokens=10, completion_tokens=2),
-            )
-
-    monkeypatch.setattr(
-        "openai.AsyncOpenAI",
-        lambda **kw: SimpleNamespace(chat=SimpleNamespace(completions=Completions())),
-    )
+    fake.answer_by_default("an answer")
     message, _cost, _passages = await eval_answers._answer("Who is Ismark?", "a-model")
     assert message == "an answer"

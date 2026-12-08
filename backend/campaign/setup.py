@@ -33,6 +33,18 @@ RETURN c.slug AS slug, c.name AS name, coalesce(c.owner, '') AS owner,
        coalesce(p.text, '') AS premise
 """
 
+SYSTEM = """
+MATCH (c:Campaign {slug:$slug})
+RETURN coalesce(c.system, $default) AS system
+"""
+
+
+def system_of(session, slug: str) -> str:
+    """The campaign's game-system key; the default for a table made before systems."""
+    row = session.run(SYSTEM, {"slug": slug, "default": DEFAULT_SYSTEM}).single()
+    return dict(row)["system"] if row else DEFAULT_SYSTEM
+
+
 RENAME = """
 MATCH (c:Campaign {slug:$slug})
 SET c.name = $name

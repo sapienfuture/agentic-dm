@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from backend.core.config import settings
@@ -13,9 +14,10 @@ from backend.model.text import (
     Tool,
     ToolCall,
     TooManyTurns,
-    UnknownTool,
     call_handler,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def client() -> Any:
@@ -76,7 +78,8 @@ async def run(request: Request, client: Any = None) -> TextResult:
         usage = usage + _usage(response)
 
         used = [b for b in response.content if getattr(b, "type", "") == "tool_use"]
-        if response.stop_reason != "tool_use" or not used:
+        # With no tools offered there is nothing to run: the text is the answer.
+        if response.stop_reason != "tool_use" or not used or not request.tools:
             text = "".join(
                 b.text for b in response.content if getattr(b, "type", "") == "text"
             )
@@ -93,11 +96,26 @@ async def run(request: Request, client: Any = None) -> TextResult:
         })
         results = []
         for block in used:
+            # As the Agent SDK does: an unknown tool or a failing handler goes back
+            # as an error result the model can read and correct, never a crash.
             if block.name not in offered:
-                raise UnknownTool(block.name)
-            out = await call_handler(offered[block.name], dict(block.input))
+                results.append(_error(block.id, f"no such tool {block.name!r}"))
+                continue
+            try:
+                out = await call_handler(offered[block.name], dict(block.input))
+            except Exception as exc:  # noqa: BLE001 - handed back for a retry
+                results.append(_error(block.id, f"{type(exc).__name__}: {exc}"))
+                continue
             calls.append(ToolCall(block.name, dict(block.input), out))
             results.append({"type": "tool_result", "tool_use_id": block.id, "content": out})
         messages.append({"role": "user", "content": results})
 
-    raise TooManyTurns(f"no final answer after {request.max_turns} turns")
+    raise TooManyTurns(
+        f"no final answer after {request.max_turns} turns", usage, tuple(calls)
+    )
+
+
+def _error(tool_use_id: str, message: str) -> dict:
+    logger.warning("tool call failed: %s", message)
+    return {"type": "tool_result", "tool_use_id": tool_use_id, "content": message,
+            "is_error": True}
