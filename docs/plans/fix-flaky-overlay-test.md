@@ -10,7 +10,7 @@ Planned 2026-12-08 (Opus). One PR, test-first. Changes tests and one new guard o
 
 `session.run(...)` in the Neo4j driver is lazy. It returns once the statement is sent, before the database commits it. A later `run` on the same session waits, but `CampaignRetriever` opens its own session. The `with_a_skip` fixture's last statement, the one that creates Vrakanth, was a bare `run` right before `yield`, so the test's first read could reach the graph before that write landed. The second read, a moment later, saw it.
 
-Proof, against the test Neo4j on 7688: a bare `run` followed by a read from a second session misses the write 49 times in 500; the same with `.consume()` misses 0 in 500. The test file alone failed 4 times in about 42 local runs before the fix.
+Proof, against the test Neo4j on 7688: a bare `run` followed by a read from a second session misses the write 49 times in 500; the same with `.consume()` misses 0 in 500. The test file alone failed 5 times in 135 local runs before the fix, and 0 in 80 after.
 
 ## Fix
 
