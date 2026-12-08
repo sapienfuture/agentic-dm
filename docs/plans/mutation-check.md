@@ -83,3 +83,4 @@ Touches N5 (who sees what), N8 (game system) and N2/N3 (solo sheet changes) only
 - The builder skill (`work-issue`) and the PR template will point at mutation-check for any PR that adds or changes a guard; that wording is word-neutral in AGENTS.md (684 of 685 words).
 - Runs are serial against one test Neo4j: never two checks, or a check and the suite, at once.
 - Parked: a whole-codebase mutation sweep (mutmut-style).
+
