@@ -13,19 +13,12 @@ from backend.graph.schema import (
     RelationshipType,
 )
 
-#: Labels a canon node may carry beside `:Entity`. Labels are interpolated into
-#: Cypher, so this allowlist is what stops a corrupt `entity_type` injecting Cypher.
+#: Labels a canon node may carry beside `:Entity`. Interpolated into Cypher: an allowlist.
 CANON_LABELS: frozenset[str] = frozenset(t.value for t in CANON_ENTITY_TYPES)
 
-#: LOCATION hierarchy rungs; the same Cypher-injection allowlist as `CANON_LABELS`.
 LOCATION_SUBTYPE_LABELS: frozenset[str] = frozenset(s.value for s in LocationSubtype)
-
-#: A rung applies only to nodes carrying this label (an ITEM gets none).
-LOCATION_LABEL = EntityType.LOCATION.value
-
-#: `:Artifact` applies only to nodes carrying this label.
-ITEM_LABEL = EntityType.ITEM.value
-
+LOCATION_LABEL = EntityType.LOCATION.value  # only these nodes take a rung
+ITEM_LABEL = EntityType.ITEM.value  # only these nodes take `:Artifact`
 
 
 @dataclass(frozen=True)
@@ -34,58 +27,34 @@ class WriteNode:
 
     id: str
     name: str
-    #: Every type any candidate gave this id, sorted; disagreeing samples all become labels.
-    entity_types: tuple[str, ...]
-    #: The chapter being written: bookkeeping, not a property of a global entity.
-    chapter_slug: str
+    entity_types: tuple[str, ...]  # every type any candidate gave it: all become labels
+    chapter_slug: str  # bookkeeping, not a property of a global entity
     votes: int = 0
-    #: ACCEPTED when the book keys it or an accepted edge attaches. Defaults to
-    #: PROPOSED: acceptance must be earned from evidence.
-    status: str = PROPOSED
-    #: A `LocationSubtype` value, or `""` when unclassified (never defaulted). A scalar:
-    #: rungs are one ladder, so two at once is a contradiction.
-    location_subtype: str = ""
-    #: Whether the authored seed names this item an artifact; never defaulted true.
-    is_artifact: bool = False
+    status: str = PROPOSED  # ACCEPTED only when the book keys it or an accepted edge attaches
+    location_subtype: str = ""  # one rung or none: rungs are one ladder, never defaulted
+    is_artifact: bool = False  # only when the authored seed says so
 
     @property
     def labels(self) -> tuple[str, ...]:
-        """The Neo4j labels beside `:Entity`, one per type, sorted.
-
-        Filtered through `CANON_LABELS` because labels are interpolated into Cypher; a
-        non-canon type confers no label, leaving a plain `:Entity`.
-        """
+        """Labels beside `:Entity`, sorted; a non-canon type confers none (Cypher allowlist)."""
         return tuple(sorted(t for t in self.entity_types if t in CANON_LABELS))
 
     @property
     def subtype_label(self) -> str:
-        """The hierarchy rung's label, or `""` when there is none to write.
-
-        Separate from `labels` because a type label is only ever added, while a rung
-        replaces the previous rung. Allowlisted (interpolated into Cypher) and gated on
-        the node being a LOCATION.
-        """
+        """The rung's label, or `""`. Apart from `labels`: a rung replaces the previous one."""
         if LOCATION_LABEL not in self.labels:
             return ""
         return self.location_subtype if self.location_subtype in LOCATION_SUBTYPE_LABELS else ""
 
     @property
     def artifact_label(self) -> str:
-        """`:Artifact`, or `""` for plain items. Gated on the node being an ITEM.
-
-        Added and never replaced (it has no sibling). Needs no allowlist: the label text
-        is this module's constant; the seed only selects which node.
-        """
+        """`:Artifact`, or `""`. No allowlist needed: the seed only selects which ITEM."""
         return ARTIFACT_LABEL if self.is_artifact and ITEM_LABEL in self.labels else ""
 
     @property
     def properties(self) -> dict:
-        """What lands on the node. `id` is the MERGE key, so it is not here.
-
-        No `entity_type` (the labels are the type), no chapter or section fields (each
-        appearance is a `:Mention`), and no `description` (single-valued and
-        last-write-wins; the book's words live on mentions). `display_name` duplicates
-        `name` so Neo4j Browser can caption every node kind with one rule.
+        """What lands on the node (`id` is the MERGE key). Labels are the type; each
+        appearance is a `:Mention`; `display_name` lets one caption rule fit every node.
         """
         return {
             "name": self.name,
@@ -108,33 +77,20 @@ class WriteEdge:
     section_heading: str = ""
     section_index: int = -1
     votes: int = 0
-    #: `"constraint"` when `resolve_endpoint` picked an endpoint out of a disputed name.
-    endpoint_resolved: str = ""
-    #: Relationship types this edge contradicts between these endpoints, comma-joined.
-    conflict: str = ""
-    #: Set only on a PROPOSED edge that lost to an ACCEPTED one (see `CONFLICTED`).
-    conflicted: bool = False
+    endpoint_resolved: str = ""  # "constraint" when domain/range picked a disputed endpoint
+    conflict: str = ""  # comma-joined types this edge contradicts between these endpoints
+    conflicted: bool = False  # a PROPOSED edge that lost to an ACCEPTED one
 
     @property
     def status(self) -> str:
-        """`accepted` | `proposed` | `conflicted`.
-
-        Derived from `evidence` rather than stored, so it cannot drift; structural
-        evidence is the only signal separating the deterministic layer from LLM output.
-        """
+        """`accepted` | `proposed` | `conflicted`, derived from `evidence` so it cannot drift."""
         if self.conflicted:
             return CONFLICTED
         return ACCEPTED if self.evidence.strip() == STRUCTURAL_EVIDENCE else PROPOSED
 
     @property
     def properties(self) -> dict:
-        """What lands on the relationship.
-
-        `layer` derives from LAYER_MAP (absent for a None mapping). `evidence` and
-        `status` let readers tell the structural layer from LLM output.
-        `endpoint_resolved` flags edges whose endpoint was chosen to satisfy domain/range,
-        where the verifier's constraint check is vacuous by construction.
-        """
+        """What lands on the relationship; `layer` from LAYER_MAP, absent when it maps to None."""
         props: dict = {
             "plane": CANON_PLANE,
             "chapter_slug": self.chapter_slug,

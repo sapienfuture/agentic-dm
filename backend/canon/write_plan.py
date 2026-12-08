@@ -4,7 +4,7 @@ Every filter is testable without a database; `writer.write_chapter` runs the res
 """
 
 from collections.abc import Container, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 
 from backend.canon.aliases import normalize
 from backend.canon.assembler import slugify
@@ -193,6 +193,288 @@ def _mark_node_status(
     ]
 
 
+def _drop_self_loops(edges: list[CandidateEdge], report: FilterReport) -> list[CandidateEdge]:
+    surviving: list[CandidateEdge] = []
+    for edge in edges:
+        if _fold(edge.source_name) == _fold(edge.target_name):
+            report.self_loops += 1
+            report.dropped_self_loops.append(f"{edge.source_name} -{edge.rel_type}->")
+            continue
+        surviving.append(edge)
+    return surviving
+
+
+def _drop_violations(
+    nodes: list[CandidateNode], edges: list[CandidateEdge], report: FilterReport
+) -> list[CandidateEdge]:
+    """Type-impossible edges, judged against every candidate node's type."""
+    violating = {v.edge_index for v in check_edges(nodes, edges)}
+    for index in sorted(violating):
+        bad = edges[index]
+        report.dropped_violations.append(f"{bad.source_name} -{bad.rel_type}-> {bad.target_name}")
+    report.constraint_violations = len(violating)
+    return [e for i, e in enumerate(edges) if i not in violating]
+
+
+def _keep_real_names(
+    nodes: list[CandidateNode],
+    keyed: KeyedIndex,
+    gazetteer: Gazetteer | None,
+    book_names: Container[str],
+    report: FilterReport,
+) -> list[CandidateNode]:
+    """Junk. The book asserts (keyed places, `book_names`); the gazetteer only supplements."""
+    kept: list[CandidateNode] = []
+    for node in nodes:
+        if slugify(node.name) in keyed.place_slugs or normalize(node.name) in book_names:
+            report.book_asserted += 1
+            kept.append(node)
+        elif gazetteer is not None:
+            if gazetteer.is_known(node.name):
+                kept.append(node)
+            else:
+                report.gazetteer_dropped += 1
+                report.dropped_gazetteer.append(f"{node.entity_type} {node.name}")
+        # No gazetteer for this book, so shape decides: a name with no capital letter
+        # is a common noun. Noisier, but `retrieval.anchorable_forms` keeps junk inert.
+        elif any(word[:1].isupper() for word in node.name.split()):
+            kept.append(node)
+        else:
+            report.shape_dropped += 1
+            report.dropped_shape.append(f"{node.entity_type} {node.name}")
+    return kept
+
+
+@dataclass
+class _Minted:
+    """Ids, and the indexes the edges resolve through."""
+
+    by_id: dict[str, WriteNode] = field(default_factory=dict)
+    ids_by_name: dict[str, set[str]] = field(default_factory=dict)
+    ids_by_section: dict[int, set[str]] = field(default_factory=dict)
+    provenance_rank: dict[str, int] = field(default_factory=dict)
+    #: id -> every type any candidate gave it; all are kept as labels.
+    types_seen: dict[str, list[str]] = field(default_factory=dict)
+    #: Ids the book itself asserts (keyed heading or chapter title): accepted with no edge.
+    keyed_ids: set[str] = field(default_factory=set)
+    #: id -> the key that minted it, so the rung reads off the same key.
+    key_by_id: dict[str, str] = field(default_factory=dict)
+
+    def index_name(self, name: str, node_id: str) -> None:
+        self.ids_by_name.setdefault(_fold(name), set()).add(node_id)
+
+    def add_place(self, node_id: str, name: str, chapter_slug: str, report: FilterReport) -> None:
+        """A place the book heads. An existing candidate node is kept: it has a real heading."""
+        self.types_seen.setdefault(node_id, []).append(LOCATION_LABEL)
+        self.index_name(name, node_id)
+        if node_id not in self.by_id:
+            self.by_id[node_id] = WriteNode(
+                id=node_id, name=name, entity_types=(LOCATION_LABEL,), chapter_slug=chapter_slug
+            )
+            self.provenance_rank[node_id] = 0
+            report.derived_nodes += 1
+
+
+def _book_name_and_key(
+    node: CandidateNode,
+    keyed: KeyedIndex,
+    keyed_headings: Sequence[tuple[str, str]],
+    cross_references: Container[str],
+) -> tuple[str, str, bool, str]:
+    """`(name, key, undecidable, pointed_at)` for a candidate.
+
+    A key reference (`area V7`, `V7`) is that keyed area, named by its heading. A
+    cross-reference stub stays unkeyed, so it falls through to the existing global id.
+    """
+    pointed_at = key_reference(node.name, keyed_headings)
+    if pointed_at:
+        name = next(name for key, name in keyed_headings if key == pointed_at)
+        return name, pointed_at, False, pointed_at
+    if node.name in cross_references:
+        return node.name, "", False, ""
+    key, undecidable = keyed.key_for(node.name, node.section_index)
+    return node.name, key, undecidable, ""
+
+
+def _name_rank(node: CandidateNode, pointed_at: str, keyed: KeyedIndex) -> int:
+    """Name tiebreak, highest wins, earliest wins a tie. The mention scan searches for it.
+
+    2: the section that keys this room, spelling it as the book does (or a key
+    reference, named by the heading itself); 1: the section that keys it; 0: else.
+    """
+    if pointed_at:
+        return 2
+    if keyed.keys_own_name(node.name, node.section_index):
+        return 2 if keyed.spells_it_as_the_book_does(node.name, node.section_index) else 1
+    return 0
+
+
+def _mint_nodes(
+    nodes: list[CandidateNode],
+    keyed: KeyedIndex,
+    chapter_slug: str,
+    book: BookScheme,
+    keyed_headings: Sequence[tuple[str, str]],
+    cross_references: Container[str],
+    report: FilterReport,
+) -> _Minted:
+    minted = _Minted()
+    for node in nodes:
+        node_name, node_key, undecidable, pointed_at = _book_name_and_key(
+            node, keyed, keyed_headings, cross_references
+        )
+        if undecidable:
+            # A name two sections key, mentioned from neither: choosing would invent a room.
+            report.undecidable_keyed += 1
+            report.dropped_undecidable_keyed.append(
+                f"{node.entity_type} {node.name} "
+                f"({'/'.join(keyed.keys_by_place[slugify(node.name)])})"
+            )
+            continue
+        if not slugify(node.name) and not node_key:
+            report.unnameable += 1
+            continue
+        node_id = mint_id(chapter_slug, node_name, node_key, scheme=book)
+        if node_key:
+            minted.keyed_ids.add(node_id)
+            minted.key_by_id[node_id] = node_key
+        # Every spelling, and the book's, so any spelling leads an edge to the node.
+        minted.index_name(node.name, node_id)
+        if node_name != node.name:
+            minted.index_name(node_name, node_id)
+        if keyed.keys_own_name(node.name, node.section_index):
+            minted.ids_by_section.setdefault(node.section_index, set()).add(node_id)
+        _keep_best_spelling(minted, node, node_id, node_name, chapter_slug,
+                            _name_rank(node, pointed_at, keyed), report)
+    return minted
+
+
+def _keep_best_spelling(
+    minted: _Minted, node: CandidateNode, node_id: str, node_name: str,
+    chapter_slug: str, rank: int, report: FilterReport,
+) -> None:
+    # Types union across every candidate for this id; the tiebreak picks a name only.
+    minted.types_seen.setdefault(node_id, []).append(node.entity_type)
+    if node_id in minted.by_id:
+        report.duplicate_nodes += 1
+        if rank <= minted.provenance_rank[node_id]:
+            return
+    minted.by_id[node_id] = _as_write_node(node, node_id, chapter_slug, node_name)
+    minted.provenance_rank[node_id] = rank
+
+
+def _add_book_places(
+    minted: _Minted,
+    keyed: KeyedIndex,
+    chapter_slug: str,
+    chapter_place: str | None,
+    keyed_headings: Sequence[tuple[str, str]],
+    book: BookScheme,
+    report: FilterReport,
+) -> set[str]:
+    """The chapter's own place and every keyed room it heads. Returns the place's ids.
+
+    The chapter place is the source of `derive_structure`'s top-level CONTAINS edges,
+    minted only when the chapter keys an area: a title alone is not evidence of a place.
+    """
+    chapter_place_ids: set[str] = set()
+    if chapter_place and keyed.place_slugs:
+        place_id = mint_id(chapter_slug, chapter_place, scheme=book)
+        minted.keyed_ids.add(place_id)
+        chapter_place_ids = {place_id}
+        minted.add_place(place_id, chapter_place, chapter_slug, report)
+    for key, place_name in keyed_headings:
+        minted.add_place(mint_id(chapter_slug, place_name, key, scheme=book),
+                         place_name, chapter_slug, report)
+    return chapter_place_ids
+
+
+def _labelled(
+    minted: _Minted,
+    keyed: KeyedIndex,
+    chapter_place_ids: set[str],
+    subtypes: Mapping[str, LocationSubtype],
+    artifacts: Container[str],
+) -> dict[str, WriteNode]:
+    """Two passes: `_subtype_of` and `artifact_label` read `labels`, so types union first."""
+    by_id = {
+        node_id: replace(written, entity_types=tuple(sorted(set(minted.types_seen[node_id]))))
+        for node_id, written in minted.by_id.items()
+    }
+    return {
+        node_id: replace(
+            written,
+            location_subtype=_subtype_of(
+                written, keyed, minted.key_by_id, chapter_place_ids, subtypes
+            ),
+            # Whole-name slug, never substring (`Holy Symbol` is not `... of Ravenkind`).
+            is_artifact=slugify(written.name) in artifacts,
+        )
+        for node_id, written in by_id.items()
+    }
+
+
+def _resolve_edges(
+    edges: list[CandidateEdge],
+    keyed: KeyedIndex,
+    minted: _Minted,
+    by_id: dict[str, WriteNode],
+    chapter_slug: str,
+    report: FilterReport,
+) -> list[WriteEdge]:
+    """Drop edges whose endpoints did not survive, or name what two nodes answer to."""
+    write_edges: list[WriteEdge] = []
+    seen: set[tuple[str, str, str]] = set()
+    for edge in edges:
+        # Coerced first: this stands between a corrupt artifact and interpolated Cypher.
+        rel = RelationshipType(edge.rel_type.strip())
+        source_ids = _endpoint_ids(edge.source_name, edge.section_index, keyed,
+                                   minted.ids_by_name, minted.ids_by_section)
+        target_ids = _endpoint_ids(edge.target_name, edge.section_index, keyed,
+                                   minted.ids_by_name, minted.ids_by_section)
+        label = f"{edge.source_name} -{edge.rel_type}-> {edge.target_name}"
+        if not source_ids or not target_ids:
+            report.dangling_edges += 1
+            report.dropped_dangling.append(label)
+            continue
+        # A disputed name is settled only by the domain/range table; otherwise drop it.
+        domain, range_ = RELATIONSHIP_DOMAIN_RANGE.get(rel, (None, None))
+        source_id, source_resolved = resolve_endpoint(source_ids, by_id, domain)
+        target_id, target_resolved = resolve_endpoint(target_ids, by_id, range_)
+        if source_id is None or target_id is None:
+            report.ambiguous_edges += 1
+            report.dropped_ambiguous.append(label)
+            continue
+        key = (source_id, rel.value, target_id)
+        if key in seen:
+            report.duplicate_edges += 1
+            continue
+        seen.add(key)
+        # Counted after the duplicate check so `resolved_endpoints` has no phantoms.
+        resolved = "constraint" if (source_resolved or target_resolved) else ""
+        if resolved:
+            report.endpoint_resolved += 1
+            report.resolved_endpoints.append(
+                f"{label}  ->  {source_id if source_resolved else target_id}"
+            )
+        write_edges.append(WriteEdge(
+            source_id=source_id, target_id=target_id, rel_type=rel,
+            chapter_slug=chapter_slug, evidence=edge.evidence,
+            section_heading=edge.section_heading, section_index=edge.section_index,
+            votes=edge.votes, endpoint_resolved=resolved,
+        ))
+    return write_edges
+
+
+def _tally(report: FilterReport, nodes: list[WriteNode], edges: list[WriteEdge]) -> None:
+    report.accepted_edges = sum(1 for e in edges if e.status == ACCEPTED)
+    report.proposed_edges = len(edges) - report.accepted_edges
+    report.accepted_nodes = sum(1 for n in nodes if n.status == ACCEPTED)
+    report.proposed_nodes = len(nodes) - report.accepted_nodes
+    report.written_nodes = len(nodes)
+    report.written_edges = len(edges)
+
+
 def plan_write(
     nodes: list[CandidateNode],
     edges: list[CandidateEdge],
@@ -226,241 +508,23 @@ def plan_write(
     Cypher.
     """
     report = FilterReport(candidate_nodes=len(nodes), candidate_edges=len(edges))
+    surviving = _drop_violations(nodes, _drop_self_loops(edges, report), report)
 
-    # 1 -- self-loops
-    surviving_edges: list[CandidateEdge] = []
-    for edge in edges:
-        if _fold(edge.source_name) == _fold(edge.target_name):
-            report.self_loops += 1
-            report.dropped_self_loops.append(f"{edge.source_name} -{edge.rel_type}->")
-            continue
-        surviving_edges.append(edge)
-
-    # 2 -- type-impossible edges, judged against every candidate node's type
-    violating = {v.edge_index for v in check_edges(nodes, surviving_edges)}
-    for index in sorted(violating):
-        bad = surviving_edges[index]
-        report.dropped_violations.append(
-            f"{bad.source_name} -{bad.rel_type}-> {bad.target_name}"
-        )
-    report.constraint_violations = len(violating)
-    surviving_edges = [e for i, e in enumerate(surviving_edges) if i not in violating]
-
-    # 3 -- junk. The book asserts (keyed places, `book_names`); the gazetteer only
-    # supplements.
     keyed = keyed_index(nodes, scheme)
-    kept_nodes: list[CandidateNode] = []
-    for node in nodes:
-        if slugify(node.name) in keyed.place_slugs or normalize(node.name) in book_names:
-            report.book_asserted += 1
-            kept_nodes.append(node)
-            continue
-        if gazetteer is not None:
-            if gazetteer.is_known(node.name):
-                kept_nodes.append(node)
-                continue
-            report.gazetteer_dropped += 1
-            report.dropped_gazetteer.append(f"{node.entity_type} {node.name}")
-            continue
-        # No gazetteer for this book, so shape decides: a name with no capital letter
-        # is a common noun. Noisier, but `retrieval.anchorable_forms` keeps junk inert.
-        if any(word[:1].isupper() for word in node.name.split()):
-            kept_nodes.append(node)
-            continue
-        report.shape_dropped += 1
-        report.dropped_shape.append(f"{node.entity_type} {node.name}")
+    kept = _keep_real_names(nodes, keyed, gazetteer, book_names, report)
+    minted = _mint_nodes(kept, keyed, chapter_slug, book, keyed_headings, cross_references,
+                         report)
+    chapter_place_ids = _add_book_places(minted, keyed, chapter_slug, chapter_place,
+                                         keyed_headings, book, report)
+    by_id = _labelled(minted, keyed, chapter_place_ids, subtypes or {},
+                      artifacts if artifacts is not None else frozenset())
+    report.ambiguous_names = sorted(
+        name for name, ids in minted.ids_by_name.items() if len(ids) > 1
+    )
 
-    # Ids, and the indexes the edges resolve through.
-    by_id: dict[str, WriteNode] = {}
-    ids_by_name: dict[str, set[str]] = {}
-    ids_by_section: dict[int, set[str]] = {}
-    provenance_rank: dict[str, int] = {}
-    #: id -> every type any candidate gave it; all are kept as labels.
-    types_seen: dict[str, list[str]] = {}
-    # Ids the book itself asserts (keyed heading or chapter title): accepted with no edge.
-    keyed_ids: set[str] = set()
-    #: id -> the key that minted it, so the rung reads off the same key.
-    key_by_id: dict[str, str] = {}
-    for node in kept_nodes:
-        # A key reference (`area V7`, `V7`) is that keyed area, named by its heading.
-        # A cross-reference stub (an area pointing at another chapter) stays unkeyed,
-        # so it falls through to the existing global id rather than duplicating it.
-        pointed_at = key_reference(node.name, keyed_headings)
-        if pointed_at:
-            node_name = next(
-                name for key, name in keyed_headings if key == pointed_at
-            )
-            node_key, undecidable = pointed_at, False
-        elif node.name in cross_references:
-            node_name, node_key, undecidable = node.name, "", False
-        else:
-            node_name = node.name
-            node_key, undecidable = keyed.key_for(node.name, node.section_index)
-        if undecidable:
-            # A name two sections key, mentioned from neither: choosing would invent a room.
-            report.undecidable_keyed += 1
-            report.dropped_undecidable_keyed.append(
-                f"{node.entity_type} {node.name} "
-                f"({'/'.join(keyed.keys_by_place[slugify(node.name)])})"
-            )
-            continue
-        if not slugify(node.name) and not node_key:
-            # A name that slugifies to nothing cannot be given an id at all.
-            report.unnameable += 1
-            continue
-        node_id = mint_id(chapter_slug, node_name, node_key, scheme=book)
-        if node_key:
-            keyed_ids.add(node_id)
-            key_by_id[node_id] = node_key
-        # Indexed under every spelling, duplicate or not, so any spelling leads an edge
-        # to the node and section-derived edges reach the room that section keys.
-        ids_by_name.setdefault(_fold(node.name), set()).add(node_id)
-        # Also under the book's spelling, so `area V1` and `Grand Entrance` both resolve.
-        if node_name != node.name:
-            ids_by_name.setdefault(_fold(node_name), set()).add(node_id)
-        if keyed.keys_own_name(node.name, node.section_index):
-            ids_by_section.setdefault(node.section_index, set()).add(node_id)
-
-        # Name tiebreak, highest rank wins, earliest wins a tie:
-        #   2  the section that keys this room, spelling it as the book does
-        #   1  the section that keys this room
-        #   0  anything else
-        # The name matters: the mention scan searches every section for it.
-        rank = 0
-        if pointed_at:
-            # `node_name` is the book's own heading, so it wins outright.
-            rank = 2
-        elif keyed.keys_own_name(node.name, node.section_index):
-            rank = 2 if keyed.spells_it_as_the_book_does(node.name, node.section_index) else 1
-        # Types union across every candidate for this id; the tiebreak picks a name only.
-        types_seen.setdefault(node_id, []).append(node.entity_type)
-        if node_id in by_id:
-            report.duplicate_nodes += 1
-            if rank > provenance_rank[node_id]:
-                by_id[node_id] = _as_write_node(node, node_id, chapter_slug, node_name)
-                provenance_rank[node_id] = rank
-            continue
-        by_id[node_id] = _as_write_node(node, node_id, chapter_slug, node_name)
-        provenance_rank[node_id] = rank
-
-    # The chapter's own place, source of `derive_structure`'s top-level CONTAINS edges.
-    # Only when the chapter keys an area: a title alone is not evidence of a place.
-    if chapter_place and keyed.place_slugs:
-        place_id = mint_id(chapter_slug, chapter_place, scheme=book)
-        keyed_ids.add(place_id)
-        # No key, so no rung from `key_by_id`; `_subtype_of` gives it SITE unless authored.
-        chapter_place_ids = {place_id}
-        types_seen.setdefault(place_id, []).append(LOCATION_LABEL)
-        ids_by_name.setdefault(_fold(chapter_place), set()).add(place_id)
-        # Don't overwrite a candidate's node: it carries a real section heading.
-        if place_id not in by_id:
-            by_id[place_id] = WriteNode(
-                id=place_id,
-                name=chapter_place,
-                entity_types=(LOCATION_LABEL,),
-                chapter_slug=chapter_slug,
-            )
-            provenance_rank[place_id] = 0
-            report.derived_nodes += 1
-    else:
-        chapter_place_ids = set()
-
-    # Every keyed room the book heads, whether or not extraction noticed it: a keyed
-    # heading is the book naming a place. An existing candidate node is kept.
-    for key, place_name in keyed_headings:
-        room_id = mint_id(chapter_slug, place_name, key, scheme=book)
-        types_seen.setdefault(room_id, []).append(LOCATION_LABEL)
-        ids_by_name.setdefault(_fold(place_name), set()).add(room_id)
-        if room_id not in by_id:
-            by_id[room_id] = WriteNode(
-                id=room_id,
-                name=place_name,
-                entity_types=(LOCATION_LABEL,),
-                chapter_slug=chapter_slug,
-            )
-            provenance_rank[room_id] = 0
-            report.derived_nodes += 1
-
-    # Two passes: `_subtype_of` and `artifact_label` read `labels`, so types are
-    # unioned first.
-    subtypes = subtypes or {}
-    artifacts = artifacts if artifacts is not None else frozenset()
-    by_id = {
-        node_id: replace(written, entity_types=tuple(sorted(set(types_seen[node_id]))))
-        for node_id, written in by_id.items()
-    }
-    by_id = {
-        node_id: replace(
-            written,
-            location_subtype=_subtype_of(
-                written, keyed, key_by_id, chapter_place_ids, subtypes
-            ),
-            # Whole-name slug, never substring (`Holy Symbol` is not `... of Ravenkind`).
-            is_artifact=slugify(written.name) in artifacts,
-        )
-        for node_id, written in by_id.items()
-    }
-
-    report.ambiguous_names = sorted(name for name, ids in ids_by_name.items() if len(ids) > 1)
-
-    # 4 -- edges whose endpoints did not survive, or which name an entity that
-    # two surviving nodes both answer to.
-    write_edges: list[WriteEdge] = []
-    seen: set[tuple[str, str, str]] = set()
-    for edge in surviving_edges:
-        # Coerced first: this stands between a corrupt artifact and interpolated Cypher.
-        rel = RelationshipType(edge.rel_type.strip())
-        source_ids = _endpoint_ids(edge.source_name, edge.section_index, keyed, ids_by_name,
-                                   ids_by_section)
-        target_ids = _endpoint_ids(edge.target_name, edge.section_index, keyed, ids_by_name,
-                                   ids_by_section)
-        label = f"{edge.source_name} -{edge.rel_type}-> {edge.target_name}"
-        if not source_ids or not target_ids:
-            report.dangling_edges += 1
-            report.dropped_dangling.append(label)
-            continue
-        # A disputed name is settled only by the domain/range table; otherwise drop it.
-        domain, range_ = RELATIONSHIP_DOMAIN_RANGE.get(rel, (None, None))
-        source_id, source_resolved = resolve_endpoint(source_ids, by_id, domain)
-        target_id, target_resolved = resolve_endpoint(target_ids, by_id, range_)
-        if source_id is None or target_id is None:
-            report.ambiguous_edges += 1
-            report.dropped_ambiguous.append(label)
-            continue
-        key = (source_id, rel.value, target_id)
-        if key in seen:
-            report.duplicate_edges += 1
-            continue
-        seen.add(key)
-        # Counted after the duplicate check so `resolved_endpoints` has no phantoms.
-        resolved = "constraint" if (source_resolved or target_resolved) else ""
-        if resolved:
-            report.endpoint_resolved += 1
-            report.resolved_endpoints.append(
-                f"{label}  ->  {source_id if source_resolved else target_id}"
-            )
-        write_edges.append(
-            WriteEdge(
-                source_id=source_id,
-                target_id=target_id,
-                rel_type=rel,
-                chapter_slug=chapter_slug,
-                evidence=edge.evidence,
-                section_heading=edge.section_heading,
-                section_index=edge.section_index,
-                votes=edge.votes,
-                endpoint_resolved=resolved,
-            )
-        )
-
-    # 5 -- contradictions and the trust split; neither drops anything.
+    write_edges = _resolve_edges(surviving, keyed, minted, by_id, chapter_slug, report)
+    # Contradictions and the trust split; neither drops anything.
     write_edges = _mark_conflicts(write_edges, report)
-    write_nodes = _mark_node_status(list(by_id.values()), write_edges, keyed_ids)
-
-    report.accepted_edges = sum(1 for e in write_edges if e.status == ACCEPTED)
-    report.proposed_edges = len(write_edges) - report.accepted_edges
-    report.accepted_nodes = sum(1 for n in write_nodes if n.status == ACCEPTED)
-    report.proposed_nodes = len(write_nodes) - report.accepted_nodes
-    report.written_nodes = len(write_nodes)
-    report.written_edges = len(write_edges)
+    write_nodes = _mark_node_status(list(by_id.values()), write_edges, minted.keyed_ids)
+    _tally(report, write_nodes, write_edges)
     return write_nodes, write_edges, report

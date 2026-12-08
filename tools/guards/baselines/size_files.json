@@ -6,7 +6,6 @@
   "backend/api/routes/table.py",
   "backend/campaign/homebrew.py",
   "backend/canon/retrieval.py",
-  "backend/canon/writer.py",
   "backend/scripts/write_canon.py",
   "tests/test_campaign/test_homebrew.py",
   "tests/test_canon/test_classify.py",

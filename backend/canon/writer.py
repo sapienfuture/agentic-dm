@@ -162,25 +162,18 @@ _CHAPTERS_OF_NODE = f"""
 """
 
 
-def delete_chapter(tx, chapter_slug: str) -> tuple[int, int]:
-    """Delete this chapter's canon relationships, and the nodes only it owns.
-
-    Every statement is scoped by `plane` AND `chapter_slug`, so other chapters' canon
-    and every campaign's play are untouchable; a node with relationships outside that
-    scope is refused (`CampaignDataAttached`), never DETACH DELETEd. Nodes another
-    chapter also owns survive. Sections and entities are deleted without DETACH, so an
-    unexpected attachment raises and rolls back. A global `:Alias` goes only once
-    nothing answers to it. `ALIAS_OF` and `CO_OCCURS_WITH` in the campaign check state
-    intent (they carry no `chapter_slug`). Co-occurrences go with their mentions and
-    are not counted into `edges`.
-    """
-    scope = {"slug": chapter_slug, "plane": CANON_PLANE}
-    doomed = _CHAPTER_ENTITIES + f"""
+def _doomed() -> str:
+    """This chapter's nodes that no other chapter also owns, bound as `n`."""
+    return _CHAPTER_ENTITIES + f"""
     WITH n, [s IN ({_CHAPTERS_OF_NODE}) WHERE s <> $slug] AS others
     WHERE size(others) = 0
     """
+
+
+def _refuse_attached(tx, chapter_slug: str, scope: dict) -> None:
+    """Refuse when anything outside this chapter's canon hangs off what would go."""
     attached = tx.run(
-        doomed
+        _doomed()
         + f"""
         MATCH (n)-[r]-()
         WHERE NOT type(r) IN ['{REFERS_TO}', '{DESCRIBES}', '{ALIAS_OF}',
@@ -210,11 +203,9 @@ def delete_chapter(tx, chapter_slug: str) -> tuple[int, int]:
             chapter_slug, chained["c"], tuple(sorted(chained["campaigns"]))
         )
 
-    # The node set is read BEFORE any delete: deleting this chapter's mentions
-    # removes half of what identifies the nodes it owns.
-    ids = tx.run(doomed + "RETURN collect(n.id) AS ids", scope).single()["ids"]
 
-    # Counted, because it is compared against what the plan wrote.
+def _delete_chapter_records(tx, scope: dict) -> int:
+    """Edges, mentions and sections. Returns the edge count the plan is compared with."""
     edges = tx.run(
         """
         MATCH ()-[r]->()
@@ -225,10 +216,7 @@ def delete_chapter(tx, chapter_slug: str) -> tuple[int, int]:
         scope,
     ).single()["c"]
     # Mentions are not counted into `edges` (compared against `written_edges`).
-    tx.run(
-        "MATCH (m:Mention {plane:$plane, chapter_slug:$slug}) DETACH DELETE m",
-        scope,
-    )
+    tx.run("MATCH (m:Mention {plane:$plane, chapter_slug:$slug}) DETACH DELETE m", scope)
     tx.run(
         f"""
         MATCH (:Chapter {{slug:$slug}})-[h:{HAS_SECTION}]->(s:Section)
@@ -239,8 +227,16 @@ def delete_chapter(tx, chapter_slug: str) -> tuple[int, int]:
         """,
         scope,
     )
-    # Before the nodes, since `DELETE n` is not DETACH. Alias names are collected first
-    # so the orphan sweep below can only reach aliases this delete touched.
+    return edges
+
+
+def _delete_owned_nodes(tx, ids: list[str]) -> int:
+    """The nodes, after their alias edges; then the aliases nothing answers to any more.
+
+    `DELETE n` is not DETACH. Alias names are collected first so the orphan sweep can
+    only reach aliases this delete touched (an `:Alias` is global).
+    """
+    params = {"ids": ids, "plane": CANON_PLANE}
     orphan_candidates = tx.run(
         f"""
         MATCH (n:Entity {{plane:$plane}})<-[r:{ALIAS_OF}]-(a:{ALIAS_LABEL})
@@ -248,17 +244,12 @@ def delete_chapter(tx, chapter_slug: str) -> tuple[int, int]:
         DELETE r
         RETURN collect(DISTINCT a.name) AS names
         """,
-        {"ids": ids, "plane": CANON_PLANE},
+        params,
     ).single()["names"]
     nodes = tx.run(
-        """
-        MATCH (n:Entity {plane:$plane}) WHERE n.id IN $ids
-        DELETE n
-        RETURN count(n) AS c
-        """,
-        {"ids": ids, "plane": CANON_PLANE},
+        "MATCH (n:Entity {plane:$plane}) WHERE n.id IN $ids DELETE n RETURN count(n) AS c",
+        params,
     ).single()["c"]
-    # Within that set, delete aliases nothing answers to (an `:Alias` is global).
     tx.run(
         f"""
         MATCH (a:{ALIAS_LABEL})
@@ -267,6 +258,27 @@ def delete_chapter(tx, chapter_slug: str) -> tuple[int, int]:
         """,
         {"names": orphan_candidates},
     )
+    return nodes
+
+
+def delete_chapter(tx, chapter_slug: str) -> tuple[int, int]:
+    """Delete this chapter's canon relationships, and the nodes only it owns.
+
+    Every statement is scoped by `plane` AND `chapter_slug`, so other chapters' canon
+    and every campaign's play are untouchable; a node with relationships outside that
+    scope is refused (`CampaignDataAttached`), never DETACH DELETEd. Nodes another
+    chapter also owns survive. Sections and entities are deleted without DETACH, so an
+    unexpected attachment raises and rolls back. A global `:Alias` goes only once
+    nothing answers to it. `ALIAS_OF` and `CO_OCCURS_WITH` in the campaign check state
+    intent (they carry no `chapter_slug`). Co-occurrences go with their mentions and
+    are not counted into `edges`.
+    """
+    scope = {"slug": chapter_slug, "plane": CANON_PLANE}
+    _refuse_attached(tx, chapter_slug, scope)
+    # Read BEFORE any delete: deleting the mentions removes half of what identifies them.
+    ids = tx.run(_doomed() + "RETURN collect(n.id) AS ids", scope).single()["ids"]
+    edges = _delete_chapter_records(tx, scope)
+    nodes = _delete_owned_nodes(tx, ids)
     return nodes, edges
 
 

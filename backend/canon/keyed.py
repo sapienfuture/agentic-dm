@@ -12,19 +12,14 @@ from backend.graph.schema import LocationSubtype
 
 @dataclass(frozen=True)
 class KeyedIndex:
-    """Every keyed area this chapter's sections name, by section and by name.
+    """Every keyed area this chapter's headings name, by section and by place slug.
 
-    Read off section headings via the shared `KEYED_HEADING`; prose headings key
-    nothing. Places match on slug, not text, so names that mint the same id (curly vs
-    straight apostrophe) are one place here too.
+    Slug, not text, so names that mint the same id (curly vs straight apostrophe) are one.
     """
 
-    #: section_index -> (key, place slug, place as the heading writes it)
-    by_section: dict[int, tuple[str, str, str]]
-    #: place slug -> the distinct keys naming it, in first-seen order
-    keys_by_place: dict[str, list[str]]
-    #: Keys with a sub-area suffix (`e5g`, not `e5`), from the match that built the key.
-    subarea_keys: frozenset[str] = frozenset()
+    by_section: dict[int, tuple[str, str, str]]  # index -> (key, place slug, heading's place)
+    keys_by_place: dict[str, list[str]]  # place slug -> distinct keys, first seen first
+    subarea_keys: frozenset[str] = frozenset()  # keys with a sub-area suffix (`e5g`)
 
     @property
     def place_slugs(self) -> set[str]:

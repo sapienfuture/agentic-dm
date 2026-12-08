@@ -14,15 +14,11 @@ from pathlib import Path
 
 import yaml
 
-#: A leading article is never part of what a place IS.
-LEADING_ARTICLE = re.compile(r"^the\s+", re.IGNORECASE)
+LEADING_ARTICLE = re.compile(r"^the\s+", re.IGNORECASE)  # never part of what a place IS
 
 
 def thing_key(name: str) -> str:
-    """The key two names share when they name one thing.
-
-    Not `aliases.normalize`: folding more here would merge what the resolver keeps apart.
-    """
+    """The key two names of one thing share. Folds less than `aliases.normalize`, on purpose."""
     return LEADING_ARTICLE.sub("", name.strip()).casefold()
 
 
