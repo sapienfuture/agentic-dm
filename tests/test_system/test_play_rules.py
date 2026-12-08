@@ -48,3 +48,11 @@ def test_5e_wants_an_ok_for_zero_hp_and_the_third_failed_save():
 def test_other_fields_never_need_an_ok():
     for key in ("13th-age-2e", "dnd5e"):
         assert get_system(key).needs_ok("temp", 5, 0) == ""
+
+
+def test_a_death_word_with_stray_spaces_still_wants_an_ok():
+    for key in ("13th-age-2e", "dnd5e"):
+        system = get_system(key)
+        assert system.needs_ok("conditions", [], ["dead "]), key
+        assert system.needs_ok("conditions", [], [" Dying"]), key
+        assert system.needs_ok("conditions", ["dead"], [" dead "]) == "", key

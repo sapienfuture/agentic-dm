@@ -157,6 +157,7 @@ def reaches(before: object, after: object, limit: int) -> bool:
 
 def gains(before: object, after: object, words: Iterable[str]) -> str:
     """The first of `words` (ignoring case) that `after` holds and `before` did not."""
-    had = {str(w).lower() for w in before or ()}
-    wanted = {w.lower() for w in words}
-    return next((str(w) for w in after or () if str(w).lower() in wanted - had), "")
+    had = {str(w).strip().lower() for w in before or ()}
+    wanted = {w.strip().lower() for w in words}
+    return next((str(w).strip() for w in after or ()
+                 if str(w).strip().lower() in wanted - had), "")

@@ -199,3 +199,50 @@ def test_a_restart_loses_nothing(table):
     assert [e["seq"] for e in log] == list(range(1, 9))
     assert [e["reply"] for e in log if e["kind"] == "turn"] == [
         "Battle!", "You bleed.", "Onward."]
+
+
+@pytest.mark.neo4j
+def test_a_session_from_another_table_is_not_found_through_this_one(table):
+    other = "test-solo-routes-other"
+    with neo4j_session() as s:
+        s.run("MATCH (n) WHERE n.campaign = $slug DETACH DELETE n", {"slug": other}).consume()
+        s.run("MATCH (c:Campaign {slug:$slug}) DETACH DELETE c", {"slug": other}).consume()
+        s.run("CREATE (:Campaign {slug:$slug, name:'Other', owner:'the-dm', "
+              "system:'13th-age-2e'})", {"slug": other}).consume()
+        s.execute_write(lambda tx: roles.seat(tx, slug=other, reader="kira",
+                                              role=roles.PLAYER))
+    try:
+        made = table.post("/api/table/character", **_as("k"),
+                          json={"campaign": other, "name": "Brun", "hp_max": 20})
+        assert made.status_code == 200, made.text
+        theirs = table.post("/api/solo/session", **_as("d"), json={
+            "campaign": other, "pc": f"hb:{other}:brun"}).json()["session"]["id"]
+        change = _turn_at(table, other, theirs, _hit_pc(f"hb:{other}:brun", -2))
+        assert _log(table, theirs).status_code == 404
+        assert _turn(table, theirs, "Hello.").status_code == 404
+        rolled = table.post("/api/solo/roll", **_as("d"), json={
+            "campaign": SLUG, "session": theirs, "expression": "1d20"})
+        assert rolled.status_code == 404
+        for path in ("accept", "reject", "undo"):
+            assert _post(table, path, theirs, change).status_code == 404
+        # Nothing reached the other table's log through this one.
+        got = table.get(f"/api/solo/log?campaign={other}&session={theirs}", **_as("d"))
+        assert [e["kind"] for e in got.json()["events"]] == ["turn", "sheet_change"]
+    finally:
+        with neo4j_session() as s:
+            s.run("MATCH (n) WHERE n.campaign = $slug DETACH DELETE n",
+                  {"slug": other}).consume()
+            s.run("MATCH (c:Campaign {slug:$slug}) DETACH DELETE c", {"slug": other}).consume()
+
+
+def _hit_pc(pc, delta):
+    return ("change_sheet", {"pc": pc, "changes": [{"field": "hp_current", "delta": delta}],
+                             "why": "a hit"})
+
+
+def _turn_at(client, campaign, session, *calls):
+    fake.script(Reply("Ow.", calls=tuple(calls)))
+    got = client.post("/api/solo/turn", **_as("d"),
+                      json={"campaign": campaign, "session": session, "message": "Hit."})
+    assert got.status_code == 200, got.text
+    return got.json()["events"][-1]["id"]

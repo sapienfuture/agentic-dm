@@ -36,6 +36,9 @@ RETURN properties(s) AS s
 
 ONE = "MATCH (s:SoloSession {id:$id}) RETURN properties(s) AS s"
 
+#: Takes the session's write lock, so a decision on a change is made on what it reads.
+LOCK = "MATCH (s:SoloSession {id:$id}) SET s.locked_at = $at RETURN properties(s) AS s"
+
 #: Taking the session's write lock first, so two writers can't share a seq.
 APPEND = """
 MATCH (s:SoloSession {id:$session})
@@ -90,6 +93,12 @@ def session(tx, *, session_id: str) -> dict | None:
     return _session(row["s"]) if row else None
 
 
+def lock(tx, *, session_id: str, at: str) -> dict | None:
+    """The session, write-locked until the transaction ends."""
+    row = tx.run(LOCK, {"id": session_id, "at": at}).single()
+    return _session(row["s"]) if row else None
+
+
 def append(tx, *, session_id: str, kind: str, data: dict, at: str) -> dict:
     if kind not in KINDS:
         raise ValueError(f"unknown event kind {kind!r}; known: {', '.join(KINDS)}")
@@ -133,7 +142,7 @@ def battle(tx, *, session_id: str) -> dict | None:
 
 def escalate(tx, *, session_id: str, action: str, at: str, hold: bool = False) -> dict:
     """Start a battle, advance it a round, or end it; the die follows the system's rule."""
-    held = session(tx, session_id=session_id)
+    held = lock(tx, session_id=session_id, at=at)
     if held is None:
         raise LookupError(f"no solo session {session_id!r}")
     system = get_system(system_of(tx, slug=held["campaign"]))

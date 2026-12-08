@@ -20,8 +20,9 @@ class Conflict(ValueError):
     """The change can't do that now; the message names what is in the way."""
 
 
-def _session(tx, session_id: str) -> dict:
-    held = solo_log.session(tx, session_id=session_id)
+def _session(tx, session_id: str, at: str) -> dict:
+    """The session, locked first: two decisions on one change never both read it as open."""
+    held = solo_log.lock(tx, session_id=session_id, at=at)
     if held is None:
         raise LookupError(f"no solo session {session_id!r}")
     return held
@@ -41,11 +42,11 @@ def _next(field, current: object, entry: dict) -> object:
         return int(current) + entry["delta"]
     if field.kind is not FieldKind.WORDS:
         raise ValueError(f"{field.name}: add and remove are for lists of words")
-    words = [str(w) for w in entry[way]]
+    words = [str(w).strip() for w in entry[way]]
     if way == "add":
         return [*current, *words]
     gone = {w.lower() for w in words}
-    return [w for w in current if w.lower() not in gone]
+    return [w for w in current if w.strip().lower() not in gone]
 
 
 def _plan(tx, slug: str, pc: str, changes: list[dict]) -> dict:
@@ -82,7 +83,7 @@ def _write(tx, held: dict, fields: dict, *, back: bool, by: str, why: str, at: s
 def change(tx, *, session_id: str, changes: list[dict], reason: str, source: str, at: str,
            by: str = GM) -> dict:
     """Apply a change, or hold it as a proposal when the system says it needs an OK."""
-    held = _session(tx, session_id)
+    held = _session(tx, session_id, at)
     fields = _plan(tx, held["campaign"], held["pc"], changes)
     if not fields:
         raise ValueError("that changes nothing on the sheet")
@@ -117,21 +118,26 @@ def pending(tx, *, session_id: str) -> list[dict]:
             and _fate(all_changes, e["id"])[1]["status"] == "proposed"]
 
 
+def _named(all_changes: list[dict], hit: dict) -> str:
+    """Who made a logged sheet change: a change in this session by id, else who and when."""
+    for e in all_changes:
+        span = e.get("sheet_log")
+        if span and span[0] <= hit["seq"] < span[1]:
+            which = e.get("change") or e["id"]
+            done = f"the undo of change {which}" if e["status"] == "undone" else f"change {which}"
+            return f"{done} set {hit['field']} to {hit['to']}"
+    return f"{hit['by']} set {hit['field']} to {hit['to']} at {hit['at']}"
+
+
 def _in_the_way(tx, held: dict, all_changes: list[dict], field: str, since: int) -> str:
     """Name the change that moved `field` at sheet-log seq `since` or later, or ""."""
     hit = characters.first_change_since(tx, slug=held["campaign"], pc=held["pc"],
                                         seq=since, fields=[field])
-    if hit is None:
-        return ""
-    for e in all_changes:
-        span = e.get("sheet_log")
-        if span and span[0] <= hit["seq"] < span[1]:
-            return f"change {e['id']} set {field} to {hit['to']}"
-    return f"{hit['by']} set {field} to {hit['to']} at {hit['at']}"
+    return _named(all_changes, hit) if hit else ""
 
 
 def accept(tx, *, session_id: str, change_id: str, at: str) -> dict:
-    held = _session(tx, session_id)
+    held = _session(tx, session_id, at)
     all_changes = _changes(tx, session_id)
     first, latest = _fate(all_changes, change_id)
     if latest["status"] != "proposed":
@@ -139,11 +145,10 @@ def accept(tx, *, session_id: str, change_id: str, at: str) -> dict:
     sheet = characters.one(tx, slug=held["campaign"], pc=held["pc"])["vitals"]
     for name, d in first["fields"].items():
         if sheet[name] != d["from"]:
-            after = [e for e in all_changes if e["seq"] > first["seq"]
-                     and name in (e.get("fields") or {}) and e["status"] != "proposed"]
-            what = f"change {after[-1]['id']}" if after else "an edit at the table"
-            raise Conflict(f"{name} is {sheet[name]} now, not {d['from']}: {what} is in the "
-                           "way. Reject this one and make the change again.")
+            hit = characters.last_change(tx, slug=held["campaign"], pc=held["pc"], field=name)
+            what = _named(all_changes, hit) if hit else "the sheet moved"
+            raise Conflict(f"{name} is {sheet[name]} now, not {d['from']} ({what}). "
+                           "Reject this one and make the change again.")
     span = _write(tx, held, first["fields"], back=False, by=first["by"],
                   why=first["source"], at=at)
     return solo_log.append(tx, session_id=session_id, kind="sheet_change", at=at, data={
@@ -153,7 +158,7 @@ def accept(tx, *, session_id: str, change_id: str, at: str) -> dict:
 
 
 def reject(tx, *, session_id: str, change_id: str, at: str) -> dict:
-    held = _session(tx, session_id)
+    held = _session(tx, session_id, at)
     first, latest = _fate(_changes(tx, session_id), change_id)
     if latest["status"] != "proposed":
         raise Conflict(f"{change_id} is {latest['status']}, not waiting for an OK")
@@ -164,7 +169,7 @@ def reject(tx, *, session_id: str, change_id: str, at: str) -> dict:
 
 def undo(tx, *, session_id: str, change_id: str, at: str, by: str = GM) -> dict:
     """Write the earlier values back, once, unless a later change to a field is in the way."""
-    held = _session(tx, session_id)
+    held = _session(tx, session_id, at)
     all_changes = _changes(tx, session_id)
     first, latest = _fate(all_changes, change_id)
     if latest["status"] == "undone":

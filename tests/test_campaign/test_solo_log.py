@@ -328,3 +328,70 @@ def test_a_system_without_an_escalation_die_refuses_it():
     finally:
         with neo4j_session() as s:
             _cleanup(s, FIVE)
+
+
+@pytest.mark.neo4j
+def test_a_padded_death_word_is_proposed_not_written(play):
+    event = _change(play, [{"field": "conditions", "add": ["dead "]}])
+    assert event["status"] == "proposed"
+    assert _sheet()["conditions"] == []
+    _change(play, [{"field": "conditions", "add": ["dazed"]}])
+    _change(play, [{"field": "conditions", "remove": [" Dazed "]}])
+    assert _sheet()["conditions"] == []
+
+
+@pytest.mark.neo4j
+def test_a_second_accept_is_refused_and_logs_nothing(play):
+    event = _change(play, [{"field": "hp_current", "value": 0}])
+    _w(solo_changes.accept, session_id=play["id"], change_id=event["id"])
+    with pytest.raises(solo_changes.Conflict, match="applied"):
+        _w(solo_changes.accept, session_id=play["id"], change_id=event["id"])
+    assert [e["status"] for e in _events(play)] == ["proposed", "applied"]
+
+
+@pytest.mark.neo4j
+def test_accepts_and_undos_at_the_same_moment_take_effect_once(play):
+    from concurrent.futures import ThreadPoolExecutor
+
+    proposal = _change(play, [{"field": "hp_current", "value": 0}])
+    applied = _change(play, [{"field": "temp", "value": 5}])
+
+    def attempt(fn, change_id):
+        try:
+            _w(fn, session_id=play["id"], change_id=change_id)
+            return "ok"
+        except solo_changes.Conflict:
+            return "refused"
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        accepts = list(pool.map(lambda _: attempt(solo_changes.accept, proposal["id"]),
+                                range(4)))
+        undos = list(pool.map(lambda _: attempt(solo_changes.undo, applied["id"]), range(4)))
+    assert sorted(accepts) == ["ok", "refused", "refused", "refused"]
+    assert sorted(undos) == ["ok", "refused", "refused", "refused"]
+    statuses = [e["status"] for e in _events(play)]
+    assert statuses.count("applied") == 2 and statuses.count("undone") == 1
+    assert _sheet()["hp_current"] == 0 and _sheet()["temp"] == 0
+
+
+@pytest.mark.neo4j
+def test_a_refused_accept_names_the_change_that_moved_the_field_not_a_rejection(play):
+    first = _change(play, [{"field": "hp_current", "value": 0}])
+    mover = _change(play, [{"field": "hp_current", "value": 30}])
+    second = _change(play, [{"field": "hp_current", "value": -5}])
+    rejected = _w(solo_changes.reject, session_id=play["id"], change_id=second["id"])
+    with pytest.raises(solo_changes.Conflict) as refused:
+        _w(solo_changes.accept, session_id=play["id"], change_id=first["id"])
+    assert mover["id"] in str(refused.value)
+    assert rejected["id"] not in str(refused.value)
+
+
+@pytest.mark.neo4j
+def test_an_accepted_blocker_is_named_by_its_change_id(play):
+    first = _change(play, [{"field": "hp_current", "delta": -3}])
+    proposal = _change(play, [{"field": "hp_current", "value": 0}])
+    accepted = _w(solo_changes.accept, session_id=play["id"], change_id=proposal["id"])
+    with pytest.raises(solo_changes.Conflict) as refused:
+        _w(solo_changes.undo, session_id=play["id"], change_id=first["id"])
+    assert f"change {proposal['id']}" in str(refused.value)
+    assert accepted["id"] not in str(refused.value)

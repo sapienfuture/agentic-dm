@@ -93,6 +93,13 @@ RETURN s.field AS field, s.to AS to, s.by AS by, s.at AS at, s.why AS why, s.seq
 ORDER BY s.seq LIMIT 1
 """
 
+#: The latest logged change to `field`: who last moved it.
+LAST_OF = """
+MATCH (:Entity:PC {id:$pc, campaign:$slug})-[:SHEET_CHANGE]->(s:SheetChange {field:$field})
+RETURN s.field AS field, s.to AS to, s.by AS by, s.at AS at, s.why AS why, s.seq AS seq
+ORDER BY s.seq DESC LIMIT 1
+"""
+
 ROSTER = """
 MATCH (p:Player {campaign:$slug})-[r:PLAYS]->(pc:Entity:PC {campaign:$slug})
 MATCH (pc)-[:VITALS]->(v:Vitals)
@@ -201,6 +208,12 @@ def change_log(tx, *, slug: str, pc: str) -> list[dict]:
 def first_change_since(tx, *, slug: str, pc: str, seq: int, fields: list[str]) -> dict | None:
     """The earliest logged change to any of `fields` with seq `seq` or later, or None."""
     row = tx.run(FIRST_SINCE, {"slug": slug, "pc": pc, "seq": seq, "fields": fields}).single()
+    return {**dict(row), "to": json.loads(row["to"])} if row else None
+
+
+def last_change(tx, *, slug: str, pc: str, field: str) -> dict | None:
+    """The latest logged change to `field`, or None."""
+    row = tx.run(LAST_OF, {"slug": slug, "pc": pc, "field": field}).single()
     return {**dict(row), "to": json.loads(row["to"])} if row else None
 
 
