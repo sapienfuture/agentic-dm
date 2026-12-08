@@ -8,6 +8,7 @@ CANON_PLANE = "canon"  # the book's own canon; the resolver never sees an unstam
 ACCEPTED = "accepted"  # derived from the book's structure, so settled
 PROPOSED = "proposed"  # the model's proposal: queryable, never settled (a third were wrong)
 CONFLICTED = "conflicted"  # a PROPOSED edge that lost to an ACCEPTED one
+REJECTED = "rejected"  # judged wrong by the DM: kept so it is never re-proposed; never read
 BOOK = LEGACY_BOOK.prefix  # legacy prefix, kept for importers; `BookScheme` carries it now
 
 

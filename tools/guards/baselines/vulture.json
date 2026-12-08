@@ -35,7 +35,6 @@
   "backend/campaign/sessions.py::PLAYED::variable",
   "backend/canon/gazetteer.py::page_exists::variable",
   "backend/canon/gazetteer.py::wiki_category::variable",
-  "backend/canon/retrieval.py::SEARCH_CAMPAIGN_SECTIONS::variable",
   "backend/canon/retrieval.py::WIDTH_SENTENCE::variable",
   "backend/canon/retrieval.py::node_status::variable",
   "backend/core/config.py::api_host::variable",

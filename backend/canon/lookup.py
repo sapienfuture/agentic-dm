@@ -15,10 +15,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from backend.campaign.model import REJECTED
 from backend.canon.aliases import resolve_name
 from backend.canon.gazetteer import load_gazetteer
-from backend.canon.ids import ACCEPTED, CANON_PLANE
+from backend.canon.ids import ACCEPTED, CANON_PLANE, REJECTED
 from backend.canon.passage import derive_passage
 from backend.canon.write_types import LOCATION_SUBTYPE_LABELS
 from backend.graph.schema import ARTIFACT_LABEL, NAMED_BY_BOOK

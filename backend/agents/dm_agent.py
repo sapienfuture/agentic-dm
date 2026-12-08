@@ -13,12 +13,12 @@ from backend.agents.prompts import SYSTEM_PROMPT
 from backend.agents.subgraph import Subgraph, note_named
 from backend.agents.subgraph import seed as seed_subgraph
 from backend.agents.tools import DiceResult, DMTools
+from backend.campaign.overlay import CampaignRetriever
 from backend.canon import ontology
 from backend.canon.lookup import CANON_PLANE, TOGETHER
 from backend.canon.retrieval import (
     PATH_GRAPH,
     PATH_TEXT,
-    CanonRetriever,
     Retrieval,
 )
 from backend.core.config import settings
@@ -70,7 +70,7 @@ class DMAgent:
         self,
         campaign_id: str | None = None,
         campaign_context: dict | None = None,
-        canon: CanonRetriever | None = None,
+        canon: CampaignRetriever | None = None,
         model: str | None = None,
         depth: canon_context.Depth | None = None,
         temperature: float = _TEMPERATURE,
@@ -89,8 +89,8 @@ class DMAgent:
         self.seed = seed
         self.depth = depth or canon_context.Depth()
         self.tools = DMTools()
-        self.canon = canon or CanonRetriever(
-            limit=self.depth.passages, passage_width=self.depth.passage_width
+        self.canon = canon or CampaignRetriever(
+            campaign=None, limit=self.depth.passages, passage_width=self.depth.passage_width
         )
         self.conversation = ConversationManager()
         #: What this conversation is holding; how a follow-up knows who "him" is.
@@ -170,8 +170,7 @@ class DMAgent:
 
         response = await self._generate_response(user_input, retrieval)
 
-        # What the answer named: a question often names nothing while its answer
-        # names the subject.
+        # What the answer named: a question often names nothing; its answer does.
         note_named(self.subgraph, response.message, self._names_in)
         self.subgraph.evict(self.depth.subgraph_budget)
 
@@ -244,32 +243,9 @@ class DMAgent:
         return DMResponse(message="Command processed.")
 
     def _names_in(self, text: str) -> list[tuple[str, str, tuple[str, ...]]]:
-        """Every canon entity a piece of prose names, as `(id, name, labels)`.
-
-        Uses the retriever's own matcher so answers and questions agree on what is a
-        name. Degrades to nothing if the graph is unreachable.
-        """
-        from backend.canon.aliases import normalize
-        from backend.canon.lookup import type_labels
-        from backend.canon.retrieval import (
-            ALL_ALIASES,
-            BY_ALIAS,
-            anchorable_forms,
-            find_names,
-        )
-
+        """Every entity prose names, by the retriever's own matcher; nothing if unreachable."""
         try:
-            with self.canon._session() as session:
-                forms = anchorable_forms(self.canon._rows(session, ALL_ALIASES))
-                found: list[tuple[str, str, tuple[str, ...]]] = []
-                for surface in find_names(text, forms):
-                    for row in self.canon._rows(
-                        session, BY_ALIAS, {"normalized": normalize(surface)}
-                    ):
-                        found.append(
-                            (row["id"], row["name"], tuple(type_labels(row["labels"])))
-                        )
-                return found
+            return self.canon.names_in(text)
         except Exception:  # noqa: BLE001 - a thinner memory beats a crash
             logger.warning("could not read names out of the answer", exc_info=True)
             return []

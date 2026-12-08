@@ -95,6 +95,11 @@ STOPWORDS = frozenset({
 class PlayerRetriever(CanonRetriever):
     """What a player may be told, and nothing beside it."""
 
+    def __init__(self, *, campaign: str | None = None, **canon_args) -> None:
+        """`campaign` names whose grants bound every answer; canon reads books only."""
+        super().__init__(**canon_args)
+        self.campaign = campaign
+
     def retrieve(self, question: str, *, limit: int | None = None,
                  carry=(), focus: str = "") -> Retrieval:
         """Answer out of the revealed closure alone.

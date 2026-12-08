@@ -72,8 +72,8 @@ def client(monkeypatch):
         campaign=kw.get("campaign"),
         retrieve=lambda q, **k: a_retrieval(),
     )
-    monkeypatch.setattr("backend.agents.dm_agent.CanonRetriever", fake_retriever)
-    monkeypatch.setattr("backend.api.routes.lab.CanonRetriever", fake_retriever)
+    monkeypatch.setattr("backend.agents.dm_agent.CampaignRetriever", fake_retriever)
+    monkeypatch.setattr("backend.api.routes.lab.CampaignRetriever", fake_retriever)
 
     completions = FakeCompletions("an answer")
     real_init = lab.DMAgent.__init__

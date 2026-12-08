@@ -12,8 +12,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
-from backend.campaign.chain import adjacent_homebrew
-from backend.campaign.model import is_campaign_id
 from backend.canon.aliases import normalize
 from backend.canon.lookup import (
     CANON_PLANE,
@@ -28,11 +26,10 @@ from backend.canon.questions import content_terms, lucene_query, terms_present
 from backend.canon.spine import mention_pattern
 
 #: Every recorded surface form in the plane (and book), with its entity id, because
-#: `anchorable_forms` decides per entity.
+#: `anchorable_forms` decides per entity. Book only: a caller's names come as `ExtraNames`.
 ALL_ALIASES = """
 MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity)
-WHERE (e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book))
-   OR ($campaign_prefix IS NOT NULL AND e.id STARTS WITH $campaign_prefix)
+WHERE e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book)
 RETURN DISTINCT a.name AS name, e.id AS entity_id
 """
 
@@ -45,8 +42,7 @@ def book_prefix(book: str | None) -> str | None:
 BY_ALIAS = """
 MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity)
 WHERE a.normalized = $normalized
-  AND ((e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book))
-       OR ($campaign_prefix IS NOT NULL AND e.id STARTS WITH $campaign_prefix))
+  AND e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book)
 RETURN DISTINCT e.id AS id, e.name AS name, labels(e) AS labels, e.status AS node_status
 ORDER BY e.id
 """
@@ -63,56 +59,8 @@ ORDER BY score DESC
 LIMIT $limit
 """
 
-#: The campaign's own sections, searched separately and never merged into canon's
-#: ranking. Scoped through the Campaign container; the canon search goes via the Book.
-SEARCH_CAMPAIGN_SECTIONS = """
-CALL db.index.fulltext.queryNodes('section_text', $query) YIELD node AS s, score
-MATCH (:Campaign {slug:$campaign})-[:HAS_SECTION]->(s)
-RETURN s.id AS section_id, s.heading AS section, s.index AS section_index,
-       s.text AS text, score
-ORDER BY score DESC
-LIMIT $limit
-"""
-
-#: What the DM chained around a retrieved canon section. Relevance here is positional,
-#: not lexical, so it is a walk, not a search; `chain.adjacent_homebrew` owns the rule.
-CHAIN_AROUND = """
-MATCH (a:Section)-[r:NEXT {campaign:$campaign}]->(b:Section)
-RETURN a.id AS source, b.id AS target
-"""
-
-#: The prose a campaign entity is described in, via the mention triangle. Separate
-#: from `MENTIONS`, which is canon-only and needs a `:Chapter`.
-CAMPAIGN_MENTIONS = """
-MATCH (e:Entity)<-[:REFERS_TO]-(m:Mention)-[:IN_SECTION]->(s:Section)
-MATCH (:Campaign {slug:$campaign})-[:HAS_SECTION]->(s)
-WHERE e.id IN $ids
-RETURN DISTINCT s.id AS section_id, s.heading AS section, s.text AS text
-"""
-
-#: What the DM's own record says about an entity they made. Not a passage: scene prose
-#: often never names the element, so kind, role and invention travel as facts.
-CAMPAIGN_ENTITY_FACTS = """
-MATCH (e:Entity {plane:'campaign', campaign:$campaign})
-WHERE e.id IN $ids
-OPTIONAL MATCH (e)<-[:REFERS_TO]-(:Mention)-[:IN_SECTION]->(s:Section)
-RETURN e.id AS id, e.name AS name, e.kind AS kind, e.role AS role,
-       e.invented AS invented, e.cluster AS cluster,
-       collect(DISTINCT s.heading) AS described_in
-"""
-
-#: Everything this table has made, named or not, so the model knows what exists
-#: before offering to invent it. Compact: a campaign holds tens of these.
-CAMPAIGN_ROSTER = """
-MATCH (e:Entity {plane:'campaign', campaign:$campaign})
-OPTIONAL MATCH (own:Section {expands:e.id})
-RETURN e.id AS id, e.name AS name, e.kind AS kind, e.role AS role,
-       own IS NOT NULL AS written
-ORDER BY e.kind, e.name
-"""
-
 #: What the DM is looking at (a section or an entity), and what sits next to it.
-#: Co-mention rather than typed edges: older campaign entities have no typed edges.
+#: Co-mention, not typed edges (outside entities often have none); `$extra_ids` may join.
 FOCUS_NEIGHBOURHOOD = """
 MATCH (focus) WHERE focus.id = $focus
 OPTIONAL MATCH (focus)<-[:REFERS_TO]-(:Mention)-[:IN_SECTION]->(named:Section)
@@ -124,25 +72,8 @@ MATCH (:Mention)-[:IN_SECTION]->(sec)
 MATCH (m:Mention)-[:IN_SECTION]->(sec)
 MATCH (m)-[:REFERS_TO]->(e:Entity)
 WHERE e.id <> $focus
-  AND (e.plane = 'canon' OR e.campaign = $campaign)
+  AND (e.plane = 'canon' OR e.id IN $extra_ids)
 RETURN DISTINCT e.id AS id
-"""
-
-#: The prose of whatever is open, carried as its own block rather than a passage.
-FOCUS_PROSE = """
-MATCH (n) WHERE n.id = $focus
-OPTIONAL MATCH (own:Section {expands: n.id})
-WITH CASE WHEN n:Section THEN n ELSE own END AS sec, n
-WHERE sec IS NOT NULL
-RETURN sec.id AS section_id, sec.heading AS heading, sec.text AS text,
-       sec.plane AS plane
-"""
-
-#: Sections this campaign has cut. Still retrieved ("what was in the bit I skipped"),
-#: but marked so nothing reads as in play that is not.
-CAMPAIGN_SKIPPED = """
-MATCH (:Campaign {slug:$campaign})-[:SKIPPED]->(s:Section)
-RETURN s.id AS id
 """
 
 #: The entities a set of sections names, so the text path still carries the graph's
@@ -189,6 +120,18 @@ TEXT_SLOTS = 1
 
 
 @dataclass(frozen=True)
+class ExtraNames:
+    """A caller's own names, as data. `aliases` rows: name, normalized, entity_id, entity_name,
+    labels, node_status; also matched case-folded. `entity_ids` may join a focus."""
+
+    aliases: tuple[dict, ...] = ()
+    entity_ids: frozenset[str] = frozenset()
+
+
+NO_EXTRA = ExtraNames()
+
+
+@dataclass(frozen=True)
 class Anchor:
     """One entity a question named, and the spelling it used to name it."""
 
@@ -219,9 +162,9 @@ class Passage:
     term_hits: int = 0
     #: True when a whole-section passage hit `SECTION_MAX` and lost its tail.
     truncated: bool = False
-    #: `canon` or `campaign`: the DM must see whose word a line is.
+    #: Whose word a line is. Canon writes `canon`; a caller's overlay may relabel.
     origin: str = "canon"
-    #: `in-chain`, `skipped`, or `` with no campaign. A label only, never a ranking input.
+    #: Set by a caller's overlay (`in-chain`, `skipped`). A label, never a ranking input.
     chain_status: str = ""
     #: True when this section is in a chapter an anchor belongs to (ranking input).
     home_chapter: bool = False
@@ -257,7 +200,7 @@ class Retrieval:
     terms: tuple[str, ...] = field(default_factory=tuple)
     #: True when the anchors came from the conversation's subjects, not the question.
     carried: bool = False
-    #: Everything this table has made, so the chat knows what exists before inventing it.
+    #: Overlay-filled: everything this table made, so the chat knows before inventing.
     campaign_roster: tuple[dict, ...] = ()
     #: The prose of whatever the DM has open, outside the ranked passages and the budget.
     focus_prose: dict | None = None
@@ -421,7 +364,6 @@ class CanonRetriever:
         limit: int = DEFAULT_LIMIT,
         passage_width: str = WIDTH_SECTION,
         book: str = "cos",
-        campaign: str | None = None,
     ) -> None:
         """`book` is the ONE book this retriever reads.
 
@@ -431,9 +373,6 @@ class CanonRetriever:
         self.limit = limit
         self.passage_width = passage_width
         self.book = book
-        #: Set per `retrieve` call; initialised so an early read is not a crash.
-        self._focus = ""
-        self.campaign = campaign
         #: Whether this book's chapters are unrelated, read once on demand.
         self._is_anthology: bool | None = None
         self._book_wide: frozenset[str] = frozenset()
@@ -446,145 +385,43 @@ class CanonRetriever:
         limit: int | None = None,
         carry: Sequence[str] = (),
         focus: str = "",
+        extra: ExtraNames = NO_EXTRA,
     ) -> Retrieval:
-        """Canon for a question, plus this table's own material when it has any.
-
-        A thin wrapper so the title and campaign overlay attach in one place. With no campaign
-        nothing campaign-side runs, so the evaluation harnesses cannot see a DM's material.
-        """
-        # Stashed rather than threaded through `_with_campaign`'s signature.
-        self._focus = focus
-        found = replace(
-            self._retrieve(question, limit=limit, carry=carry, focus=focus),
+        """Canon for a question, from this book plus any `extra` names; never a table's material."""
+        return replace(
+            self._retrieve(question, limit=limit, carry=carry, focus=focus, extra=extra),
             book_title=self.title,
         )
-        if not self.campaign:
-            return found
-        return self._with_campaign(found)
 
-    def _with_campaign(self, found: Retrieval) -> Retrieval:
-        """Label what came back, and bring along what the DM chained beside it.
-
-        Concatenated, never blended: canon keeps its order and campaign passages follow,
-        each labelled with why it is here.
-        """
+    def names_in(
+        self, text: str, extra: ExtraNames = NO_EXTRA
+    ) -> list[tuple[str, str, tuple[str, ...]]]:
+        """Every entity prose names, as `(id, name, labels)`, by the matcher questions use."""
         with self._session() as session:
-            links = frozenset(
-                (row["source"], row["target"])
-                for row in self._rows(session, CHAIN_AROUND)
-            )
-            skipped = {row["id"] for row in self._rows(session, CAMPAIGN_SKIPPED)}
+            rows = self._rows(session, ALL_ALIASES) + list(extra.aliases)
+            return [
+                (row["id"], row["name"], tuple(type_labels(row["labels"])))
+                for surface in find_names(text, anchorable_forms(rows))
+                for row in self._resolve(session, surface, extra)
+            ]
 
-        by_id = {p.section_id: p for p in found.passages}
-        labelled: list[Passage] = []
-        # A campaign entity the question named brings its own prose, before any ride-along.
-        named: list[Passage] = []
-        # Every anchor, canon or campaign: a canon entity can appear in a campaign scene.
-        anchor_ids = [a.entity_id for a in found.anchors]
-        campaign_ids = [a for a in anchor_ids if is_campaign_id(a)]
-        if anchor_ids:
-            with self._session() as session:
-                for row in self._rows(session, CAMPAIGN_MENTIONS, {"ids": anchor_ids}):
-                    if row["section_id"] not in by_id:
-                        named.append(
-                            Passage(
-                                section_id=row["section_id"],
-                                chapter=self.campaign or "",
-                                chapter_index=0,
-                                section=row["section"] or "",
-                                section_index=0,
-                                text=row["text"] or "",
-                                occurrences=1,
-                                entity_ids=(),
-                                origin="campaign",
-                                chain_status="in-chain",
-                                # Whole-set: rows do not say which anchor produced them, so
-                                # `focus` only when every anchor came from the focus.
-                                path=(
-                                    PATH_FOCUS
-                                    if found.anchors
-                                    and all(a.path == PATH_FOCUS for a in found.anchors)
-                                    else PATH_GRAPH
-                                ),
-                            )
-                        )
-                        by_id[row["section_id"]] = named[-1]
-        riders: list[Passage] = []
-        cut = 0
-        for passage in found.passages:
-            status = "skipped" if passage.section_id in skipped else "in-chain"
-            labelled.append(
-                replace(
-                    passage,
-                    origin="campaign" if is_campaign_id(passage.section_id) else "canon",
-                    chain_status=status,
+    def _resolve(self, session, surface: str, extra: ExtraNames) -> list[dict]:
+        """Which entities a surface form names, the book's and `extra`'s, one row each, by id."""
+        normalized = normalize(surface)
+        rows = self._rows(session, BY_ALIAS, {"normalized": normalized})
+        held = {row["id"] for row in rows}
+        for row in extra.aliases:
+            if row["normalized"] == normalized and row["entity_id"] not in held:
+                held.add(row["entity_id"])
+                rows.append(
+                    {
+                        "id": row["entity_id"],
+                        "name": row["entity_name"],
+                        "labels": row["labels"],
+                        "node_status": row["node_status"],
+                    }
                 )
-            )
-            before, after, dropped = adjacent_homebrew(links, passage.section_id)
-            cut += dropped
-            for section_id in before + after:
-                if section_id in by_id or any(r.section_id == section_id for r in riders):
-                    # Already retrieved on its own merits; keep the scored copy.
-                    continue
-                rider = self._campaign_passage(section_id)
-                if rider is not None:
-                    riders.append(replace(rider, rode_with=passage.section_id))
-
-        with self._session() as session:
-            roster = self._rows(session, CAMPAIGN_ROSTER)
-            open_now = (
-                self._rows(session, FOCUS_PROSE, {"focus": self._focus})
-                if self._focus
-                else []
-            )
-
-        facts: list[dict] = []
-        if campaign_ids:
-            with self._session() as session:
-                facts = self._rows(
-                    session, CAMPAIGN_ENTITY_FACTS, {"ids": campaign_ids}
-                )
-
-        # Which list leads is separate from how each is ordered; nothing blends.
-        # When the question named a CAMPAIGN entity, the DM's own write-up leads;
-        # otherwise (e.g. Strahd) the book leads.
-        leading = named if campaign_ids else []
-        following = [] if campaign_ids else named
-        return replace(
-            found,
-            passages=tuple(leading + labelled + following + riders),
-            campaign_roster=tuple(roster),
-            focus_prose=open_now[0] if open_now else None,
-            campaign_entities=tuple(facts),
-            dropped=found.dropped + cut,
-        )
-
-    def _campaign_passage(self, section_id: str) -> Passage | None:
-        """One campaign section, as a passage. None when it has vanished."""
-        with self._session() as session:
-            rows = self._rows(
-                session,
-                """
-                MATCH (s:Section {id:$id, plane:'campaign'})
-                RETURN s.id AS section_id, s.heading AS section, s.text AS text
-                """,
-                {"id": section_id},
-            )
-        if not rows:
-            return None
-        row = rows[0]
-        return Passage(
-            section_id=row["section_id"],
-            chapter=self.campaign or "",
-            chapter_index=0,
-            section=row["section"] or "",
-            section_index=0,
-            text=row["text"] or "",
-            occurrences=0,
-            entity_ids=(),
-            origin="campaign",
-            chain_status="in-chain",
-        )
+        return sorted(rows, key=lambda row: row["id"])
 
     @property
     def title(self) -> str:
@@ -608,6 +445,7 @@ class CanonRetriever:
         limit: int | None = None,
         carry: Sequence[str] = (),
         focus: str = "",
+        extra: ExtraNames = NO_EXTRA,
     ) -> Retrieval:
         """Canon for a question, optionally anchored on what came before.
 
@@ -616,22 +454,18 @@ class CanonRetriever:
         """
         limit = self.limit if limit is None else limit
         with self._session() as session:
-            # Filtered here, not in the query: a rule about what may anchor a question,
-            # not what the graph holds.
-            rows = self._rows(session, ALL_ALIASES)
+            # Filtered here: a rule about what may anchor a question, not what the graph holds.
+            rows = self._rows(session, ALL_ALIASES) + list(extra.aliases)
             forms = anchorable_forms(rows)
             # Two passes: the scan's own case rule first; only when it finds NOTHING does
             # the case-folded pass run (keeps the LORE entity `Light` off "the light").
             # `loose` records that the weaker rule answered.
             named = find_names(question, forms)
             loose = False
-            # Campaign names are always matched case-folded, not as a fallback: a DM
-            # refers to their own few dozen names in lower case, and the risk is small.
+            # Extra names always also match case-folded: people type their own in lower case.
             mine = [
                 form
-                for form in anchorable_forms(
-                    [r for r in rows if is_campaign_id(r["entity_id"])]
-                )
+                for form in anchorable_forms(list(extra.aliases))
                 if form not in named
             ]
             named = named + [
@@ -641,10 +475,9 @@ class CanonRetriever:
             if not named:
                 named = find_names(question, forms, fold_case=True)
                 loose = bool(named)
-            # The focus is tried before the conversation and the text fallback: what the
-            # DM has open is better evidence than either.
+            # Focus before conversation and text: what the DM has open is better evidence.
             if not named and focus:
-                anchors = self._focus_anchors(session, focus)
+                anchors = self._focus_anchors(session, focus, extra)
                 if anchors:
                     return self._from_anchors(session, question, anchors, limit)
             if not named and carry:
@@ -660,7 +493,7 @@ class CanonRetriever:
             anchors: list[Anchor] = []
             ambiguous: list[str] = []
             for surface in named:
-                rows = self._rows(session, BY_ALIAS, {"normalized": normalize(surface)})
+                rows = self._resolve(session, surface, extra)
                 if len(rows) > 1:
                     ambiguous.append(surface)
                 for row in rows:
@@ -675,12 +508,11 @@ class CanonRetriever:
                         )
                     )
 
-            # The focus goes LAST: typed names resolve first and cannot be outvoted by
-            # what is on screen.
+            # The focus goes LAST, so what is on screen cannot outvote typed names.
             if focus:
                 held = {a.entity_id for a in anchors}
                 anchors += [
-                    a for a in self._focus_anchors(session, focus)
+                    a for a in self._focus_anchors(session, focus, extra)
                     if a.entity_id not in held
                 ]
 
@@ -703,24 +535,22 @@ class CanonRetriever:
 
     # -- internals ---------------------------------------------------------
 
-    def _focus_anchors(self, session, focus: str) -> list[Anchor]:
-        """Anchors for whatever sits beside the thing the DM has open, marked `PATH_FOCUS`.
-
-        Both planes, unlike `_anchors_by_id`: a DM's scene mixes their cast and the book's.
-        """
-        ids = [row["id"] for row in self._rows(session, FOCUS_NEIGHBOURHOOD, {"focus": focus})]
+    def _focus_anchors(self, session, focus: str, extra: ExtraNames) -> list[Anchor]:
+        """`PATH_FOCUS` anchors beside what is open: the book's and `extra`'s, as scenes mix."""
+        allowed = {"focus": focus, "extra_ids": sorted(extra.entity_ids)}
+        ids = [row["id"] for row in self._rows(session, FOCUS_NEIGHBOURHOOD, allowed)]
         if not ids:
             return []
         rows = self._rows(
             session,
             """
             MATCH (e:Entity) WHERE e.id IN $ids
-              AND (e.plane = 'canon' OR e.campaign = $campaign)
+              AND (e.plane = 'canon' OR e.id IN $extra_ids)
             RETURN e.id AS id, e.name AS name, labels(e) AS labels,
                    e.status AS node_status
             ORDER BY e.id
             """,
-            {"ids": ids},
+            {"ids": ids, "extra_ids": allowed["extra_ids"]},
         )
         return [
             Anchor(
@@ -1021,10 +851,6 @@ class CanonRetriever:
             "plane": CANON_PLANE,
             "book": book_prefix(self.book),
             "book_slug": self.book,
-            # None by default, making every campaign clause a no-op: evaluation
-            # harnesses cannot be contaminated by campaign data.
-            "campaign": self.campaign,
-            "campaign_prefix": f"hb:{self.campaign}:" if self.campaign else None,
             **(params or {}),
         }
         return [dict(record) for record in session.run(query, merged)]
