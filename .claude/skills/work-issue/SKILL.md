@@ -36,15 +36,15 @@ If the change touches rules quoting, the DM agent, `backend/player/`, access or 
 
 ## 5. Check
 
-- Backend: `docker compose up -d neo4j-test`, `uv run pytest -q`, `uv run python -m backend.scripts.check_invariants`, `uv run ruff check`.
-- Web (in `web/`): `npx next typegen && npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`.
+- Backend: `docker compose up -d neo4j-test`, then the tests for what you touched (`uv run pytest -q tests/<area>`), `uv run ruff check`, and `uv run pytest -q tests/test_guards -m "not ci_only"`. CI runs the rest.
+- Web (in `web/`): `npx next typegen && npx tsc --noEmit`, `npx eslint src --max-warnings 0`, vitest on the touched files.
 - Retrieval, rules or DM agent changed: `rules-eval-check`.
 - Then check the diff with `constraint-driven-development`.
 
 ## 6. Draft PR
 
-- Push, open a **draft** PR whose body has: What changed, How it was verified (commands and output, the red and green test runs, the eval before and after), the local test run summary and commit sha, "Waiting on a go", Follow-ups. Start with the project's PR attribution lines.
-- If CI is not running on the fork, say so; the local run is the check. Mark ready only with that run green.
+- Push, open a **draft** PR whose body has: What changed, How it was verified (commands and output, the red and green test runs, the eval before and after), the targeted local checks you ran, the CI result and commit sha, "Waiting on a go", Follow-ups. Start with the project's PR attribution lines.
+- CI is the gate (Seth, 2026-12-08): it runs the full suite on every PR. Run targeted checks locally, mark ready, and call the piece done only when CI is green on its head.
 - Never merge, auto-merge, add labels or push to main. Merges happen only on Seth's typed "merge" or merge-card tap for that PR at its current head, with CI green.
 - Sort follow-ups: bugs, roadmap items and decisions go to Seth; the rest go on the Parked list.
 - End with one short plain-English message to Seth, no code: the PR link, any decision cards needed, and what's waiting on him.

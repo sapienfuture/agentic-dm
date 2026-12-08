@@ -6,10 +6,9 @@
 ## How it was verified
 <!-- The behavior test that failed before this change and passes after it. For a bug fix, paste the red run. -->
 
-## Local test run
-<!-- Summary line and the commit it ran on, e.g. "2,883 passed, 46 skipped at abc1234".
-     Backend: `uv run pytest -q` against the test Neo4j (port 7688), `check_invariants`, `ruff check`.
-     Web: `npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`. -->
+## Checks
+<!-- The targeted local checks you ran (the red-then-green test, the touched test folders, ruff, fast guards, web tsc/eslint)
+     and the commit they ran on. CI runs the full suite against a real Neo4j and is the gate. -->
 
 ## Rules eval
 <!-- When retrieval, rules lookup or the DM agent changed: paste
