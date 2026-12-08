@@ -44,6 +44,13 @@ BLOCKED = [
     "git add -f data/x && git commit -m y",
     "uv run python -m backend.scripts.ingest_canon book.pdf",
     "cd x && uv run python -m backend.scripts.ingest_canon --book strahd",
+    # Unpinned merges: every merge names the exact commit it lands (merge desk, 2026-12-08).
+    "gh api -X PUT repos/a/b/pulls/3/merge -f merge_method=squash",
+    "gh api -X PUT repos/a/b/pulls/3/merge -f sha=abc1234 -f merge_method=squash",
+    "gh api --method PUT repos/a/b/pulls/3/merge",
+    "gh api -XPUT /repos/a/b/pulls/3/merge -F merge_method=squash",
+    "gh pr merge 12 --squash",
+    "gh pr merge 12 --squash --match-head-commit abc1234",
 ]
 
 ALLOWED = [
@@ -59,7 +66,10 @@ ALLOWED = [
     "cat .env.example",
     "gh pr create --draft --title x --body y",
     "gh pr view 3",
-    "gh pr merge 12 --squash",
+    "gh pr merge 12 --squash --match-head-commit 0123456789abcdef0123456789abcdef01234567",
+    "gh api -X PUT repos/a/b/pulls/3/merge -f sha=0123456789abcdef0123456789abcdef01234567 "
+    "-f merge_method=squash",
+    "gh api repos/a/b/pulls/3/merge",
     "uv run python -m backend.scripts.ingest_canon --estimate book.pdf",
     "uv run python -m backend.scripts.eval_retrieval --compare a b",
     "git diff -- data.py",
