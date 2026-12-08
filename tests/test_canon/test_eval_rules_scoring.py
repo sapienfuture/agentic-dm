@@ -85,3 +85,88 @@ def test_every_rules_question_names_one_section_or_expects_nothing():
     for q in questions:
         assert q["sections"] or q["needs"] == "none"
         assert all(s.startswith("srd52:") and "#" not in s for s in q["sections"])
+
+
+def test_the_report_shows_first_hit_and_top3():
+    from backend.scripts.eval_retrieval import render
+    rows = [score(_q(["a"]), _result(["a"]))]
+    text = render(rows, summarize(rows), verbose=False)
+    assert "first hit            100%" in text and "top 3                100%" in text
+
+
+def test_the_gate_says_so_when_nothing_moved(tmp_path, capsys):
+    saved = _baseline(tmp_path, {"r01": True}, 1.0)
+    assert check_baseline(saved, [score(_q(["a"], "r01"), _result(["a"]))]) == 0
+    assert "no drop" in capsys.readouterr().out
+
+
+class _Retriever:
+    """Stands in for the graph retriever: the scorer's own flow is under test."""
+
+    def __init__(self, **_):
+        pass
+
+    def retrieve(self, _question):
+        return _result(["srd52:spells/fireball"])
+
+
+def _write_questions(tmp_path):
+    path = tmp_path / "q.yaml"
+    path.write_text(yaml.safe_dump({"questions": [
+        {"id": "r01", "question": "?", "sections": ["srd52:spells/fireball"]}]}))
+    return path
+
+
+def test_the_command_saves_a_run_and_gates_on_it(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from backend.scripts import eval_retrieval
+
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", _Retriever)
+    questions, saved = _write_questions(tmp_path), tmp_path / "run.json"
+    monkeypatch.setattr(sys, "argv", ["x", "--questions", str(questions),
+                                      "--save", str(saved)])
+    assert eval_retrieval.main() == 0
+    assert json.loads(saved.read_text())["first_hit"] == 1.0
+
+    monkeypatch.setattr(sys, "argv", ["x", "--questions", str(questions),
+                                      "--check", str(saved)])
+    assert eval_retrieval.main() == 0
+
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", type(
+        "R", (), {"__init__": lambda self, **_: None,
+                  "retrieve": lambda self, q: _result(["other"])}))
+    assert eval_retrieval.main() == 1
+
+
+def test_the_command_refuses_to_score_when_a_gold_id_names_no_section(
+        tmp_path, monkeypatch, capsys):
+    import sys
+
+    from backend.scripts import eval_retrieval
+
+    monkeypatch.setattr(eval_retrieval, "_missing_gold",
+                        lambda qs: [("r01", "srd52:spells/fireball")])
+    monkeypatch.setattr(sys, "argv", ["x", "--questions",
+                                      str(_write_questions(tmp_path)), "--check-gold"])
+    assert eval_retrieval.main() == 1
+    assert "srd52:spells/fireball" in capsys.readouterr().out
+
+    monkeypatch.setattr(eval_retrieval, "_missing_gold", lambda qs: [])
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", _Retriever)
+    assert eval_retrieval.main() == 0
+
+
+def test_missing_gold_reads_the_graph():
+    from backend.core.database import neo4j_session
+    from backend.scripts.eval_retrieval import _missing_gold
+
+    with neo4j_session() as session:
+        session.run("MATCH (s:Section {id:'pytest-gold:a/b'}) DETACH DELETE s").consume()
+        session.run("CREATE (:Section {id:'pytest-gold:a/b'})").consume()
+    try:
+        assert _missing_gold([{"id": "q", "sections": ["pytest-gold:a/b", "pytest-gold:x"]}]
+                             ) == [("q", "pytest-gold:x")]
+    finally:
+        with neo4j_session() as session:
+            session.run("MATCH (s:Section {id:'pytest-gold:a/b'}) DETACH DELETE s").consume()
