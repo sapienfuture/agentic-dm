@@ -8,12 +8,13 @@ import os
 from typing import Any
 
 from dotenv import load_dotenv
+from openai import OpenAI
 
+# The client below reads nothing from the environment until it is built, so
+# importing it first changes nothing: load_dotenv only has to run before that.
 load_dotenv()
 
 # ----- OpenAI -----
-from openai import OpenAI
-
 OA_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 oa = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 

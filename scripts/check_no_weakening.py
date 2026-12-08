@@ -29,6 +29,7 @@ ASSERT_TS_RE = re.compile(r"\bexpect\(")
 
 CODE_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs")
 SKIP_DIRS = ("node_modules/", ".venv/", ".next/", "data/")
+SKIP_SCOPE = ("tests/", "backend/")
 
 
 def is_test_file(path: str) -> bool:
@@ -76,7 +77,9 @@ def check(base: dict[str, str], head: dict[str, str]) -> list[str]:
         added = _added_lines(old, text)
         test_file = is_test_file(path)
 
-        if test_file and path.endswith(".py"):
+        # Same scope as the CONSTRAINTS.md skip count: a skip in a helper or a
+        # conftest turns off every test that leans on it.
+        if path.endswith(".py") and (test_file or path.startswith(SKIP_SCOPE)):
             for line in added:
                 if SKIP_RE.search(line):
                     problems.append(f"{path}: added test skip/xfail: {line.strip()}")
@@ -121,11 +124,11 @@ def load_changed(base_ref: str, head_ref: str) -> tuple[dict[str, str], dict[str
     out = _git("diff", "--name-status", "--no-renames", f"{base_ref}...{head_ref}")
     base: dict[str, str] = {}
     head: dict[str, str] = {}
+    merge_base = _git("merge-base", base_ref, head_ref).strip()
     for row in out.splitlines():
         status, path = row.split("\t", 1)
         if path.startswith(SKIP_DIRS) or not path.endswith(CODE_SUFFIXES):
             continue
-        merge_base = _git("merge-base", base_ref, head_ref).strip()
         if (b := _read(merge_base, path)) is not None:
             base[path] = b
         if status != "D" and (h := _read(head_ref, path)) is not None:

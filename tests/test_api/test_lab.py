@@ -79,8 +79,9 @@ def client(monkeypatch):
     real_init = lab.DMAgent.__init__
 
     def patched(self, *a, **kw):
+        # The model comes in at the network edge, so building needs no key.
+        kw.setdefault("client", SimpleNamespace(chat=SimpleNamespace(completions=completions)))
         real_init(self, *a, **kw)
-        self.openai = SimpleNamespace(chat=SimpleNamespace(completions=completions))
 
     monkeypatch.setattr(lab.DMAgent, "__init__", patched)
 

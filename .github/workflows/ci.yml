@@ -23,6 +23,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  no-weakening:
+    # A suite only means something if nobody quietly turned part of it off.
+    # This compares the pull request with its base: see CONSTRAINTS.md.
+    name: no-weakening gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_no_weakening.py origin/${{ github.base_ref }} HEAD
+
   web:
     name: web — types, lint, tests, build
     runs-on: ubuntu-latest

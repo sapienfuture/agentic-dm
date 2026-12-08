@@ -680,10 +680,12 @@ GRAPH_SCHEMA = {
     "indexes": [
         "CREATE INDEX entity_name IF NOT EXISTS FOR (e:Entity) ON (e.name)",
         "CREATE INDEX entity_type IF NOT EXISTS FOR (e:Entity) ON (e.entity_type)",
-        "CREATE FULLTEXT INDEX entity_search IF NOT EXISTS FOR (e:Entity) ON EACH [e.name, e.description, e.aliases]",
+        "CREATE FULLTEXT INDEX entity_search IF NOT EXISTS FOR (e:Entity) "
+        "ON EACH [e.name, e.description, e.aliases]",
         # NPC Discord indexes
         "CREATE INDEX npc_discord_active IF NOT EXISTS FOR (e:Entity) ON (e.discord_active)",
-        "CREATE INDEX npc_discord_app_id IF NOT EXISTS FOR (e:Entity) ON (e.discord_application_id)",
+        "CREATE INDEX npc_discord_app_id IF NOT EXISTS FOR (e:Entity) "
+        "ON (e.discord_application_id)",
         # Canon/campaign resolver indexes
         "CREATE INDEX entity_plane IF NOT EXISTS FOR (e:Entity) ON (e.plane)",
         "CREATE INDEX entity_canon_id IF NOT EXISTS FOR (e:Entity) ON (e.canon_id)",

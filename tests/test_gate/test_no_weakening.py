@@ -82,3 +82,11 @@ def test_new_files_and_non_test_edits_pass():
     base = {"backend/a.py": "x = 1\n"}
     head = {"backend/a.py": "x = 2\n", "tests/test_new.py": BASE_TEST}
     assert problems(base, head) == []
+
+
+def test_a_skip_added_to_a_test_helper_or_conftest_fails():
+    """A skip in a shared helper or conftest turns off every test that uses it."""
+    for path in ("tests/helpers.py", "tests/test_api/conftest.py", "backend/testing.py"):
+        base = {path: "x = 1\n"}
+        head = {path: "x = 1\n" + P + "skip('later')\n"}
+        assert problems(base, head), path

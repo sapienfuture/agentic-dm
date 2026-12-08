@@ -66,19 +66,13 @@ select = ["E", "F", "I", "UP"]
 # graph writes and API payloads rely on. Needs its own tested change.
 "backend/agents/conversation.py" = ["UP042"]
 "backend/transcript/models.py" = ["UP042"]
-"backend/graph/schema.py" = ["UP042", "E501"]  # E501: Cypher index DDL strings
+"backend/graph/schema.py" = ["UP042"]
 # E501: DM system prompt text. Re-wrapping changes the prompt the model reads.
 "backend/agents/prompts/assistant.py" = ["E501"]
-# E501: one-off data/dev scripts outside the backend package, long literal rows.
-"scripts/seed_enemies.py" = ["E501"]
-"scripts/nerf.py" = ["E501"]
-# E402: load_dotenv() must run before the OpenAI client is imported.
-"backend/chat_with_mcp.py" = ["E402"]
 
 [tool.pytest.ini_options]
 markers = [
     "neo4j: test requires a running Neo4j (docker compose up -d); deselect with -m 'not neo4j'",
-    "openai: test needs a real OpenAI model call and a key; CI deselects it with -m 'not openai'. Run locally with OPENAI_API_KEY set.",
     "corpus: test reads the ingested book and asserts what it says; skipped when the database holds no canon. These only read, so a populated database is safe to point them at.",
 ]
 
