@@ -199,7 +199,7 @@ jobs:
               res = r.retrieve(q["question"])
               print(q["id"], q["sections"], [(p.section_id, round(p.score or 0, 2)) for p in res.passages[:4]])
           PY
-          uv run python /tmp/explore.py
+          PYTHONPATH=$PWD uv run python /tmp/explore.py
       - name: Print the saved runs (ids and outcomes only), so a baseline can be copied from the log
         # Also when the gate fails: a RISE fails it, and that is when a baseline is copied.
         if: always()
