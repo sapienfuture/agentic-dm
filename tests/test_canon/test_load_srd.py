@@ -110,3 +110,12 @@ def test_a_repeated_name_gets_its_own_section_id(session):
     write(report, DOCUMENTS["srd52"], prefix=PREFIX)
     assert _section_ids(session) == {
         f"{PREFIX}:spells/shield", f"{PREFIX}:spells/shield-2"}
+
+
+def test_the_same_name_in_two_chapters_keeps_a_plain_id_in_each(session):
+    report = Report(chapters=["Spells", "Rules Glossary"], entries=[
+        Entry("Resistance", "SPELL", "Spells", 1, "One."),
+        Entry("Resistance", "RULE", "Rules Glossary", 2, "Two.")])
+    write(report, DOCUMENTS["srd52"], prefix=PREFIX)
+    assert _section_ids(session) == {
+        f"{PREFIX}:spells/resistance", f"{PREFIX}:rules-glossary/resistance"}

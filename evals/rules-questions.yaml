@@ -208,7 +208,7 @@ questions:
 
   - id: r27
     question: "How much does a Potion of Healing restore?"
-    sections: ["srd52:magic-items/potion-of-healing"]
+    sections: ["srd52:magic-items/potions-of-healing"]
     anchor_hint: "Potion of Healing"
     needs: graph
     note: "Dice of healing, by potency."
