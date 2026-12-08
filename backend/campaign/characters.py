@@ -13,7 +13,7 @@ import json
 
 from backend.campaign.homebrew import slugify
 from backend.campaign.model import mint_id
-from backend.system import DEFAULT_SYSTEM, SheetField, get_system, sheet
+from backend.system import DEFAULT_SYSTEM, GameSystem, SheetField, get_system, sheet
 
 #: A name becomes a URL segment and a graph id, so it is bounded, generously.
 NAME_MAX_LEN = 80
@@ -217,21 +217,23 @@ def last_change(tx, *, slug: str, pc: str, field: str) -> dict | None:
     return {**dict(row), "to": json.loads(row["to"])} if row else None
 
 
-def _decoded(fields: tuple[SheetField, ...], row) -> dict:
-    return {**dict(row), "vitals": sheet.decode(fields, row["vitals"])}
+def _decoded(system: GameSystem, row) -> dict:
+    """The row with its sheet decoded, and the states the system reads off it."""
+    vitals = sheet.decode(system.SHEET_FIELDS, row["vitals"])
+    return {**dict(row), "vitals": vitals, "labels": system.status_labels(vitals)}
 
 
 def roster(tx, *, slug: str) -> list[dict]:
     """Every character at the table, under the seat that plays it."""
     rows = list(tx.run(ROSTER, {"slug": slug}))
-    fields = sheet_fields(tx, slug=slug)
-    return [_decoded(fields, r) for r in rows]
+    system = get_system(system_of(tx, slug=slug))
+    return [_decoded(system, r) for r in rows]
 
 
 def one(tx, *, slug: str, pc: str) -> dict | None:
-    """One character with vitals and the attribution stamp."""
+    """One character with vitals, the attribution stamp and the system's labels."""
     row = tx.run(ONE, {"slug": slug, "pc": pc}).single()
-    return _decoded(sheet_fields(tx, slug=slug), row) if row else None
+    return _decoded(get_system(system_of(tx, slug=slug)), row) if row else None
 
 
 def player_of(tx, *, slug: str, pc: str) -> str:

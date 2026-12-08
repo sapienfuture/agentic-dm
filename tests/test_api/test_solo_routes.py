@@ -246,3 +246,39 @@ def _turn_at(client, campaign, session, *calls):
                       json={"campaign": campaign, "session": session, "message": "Hit."})
     assert got.status_code == 200, got.text
     return got.json()["events"][-1]["id"]
+
+
+@pytest.mark.neo4j
+def test_a_ruling_the_gm_made_rides_on_the_saved_turn(table):
+    """The screen marks a ruling invented only from this list, never from the prose."""
+    session = _start(table).json()["session"]["id"]
+    ruled = ("make_ruling", {"ruling": "Jumping the gap is a hard check (DC 20).",
+                             "reason": "no rule covers it"})
+    body = _turn(table, session, "I leap the gap.", ruled, reply="You gather yourself.").json()
+    expected = [{"ruling": "Jumping the gap is a hard check (DC 20).",
+                 "reason": "no rule covers it"}]
+    assert body["turn"]["rulings"] == expected
+    (saved,) = [e for e in _log(table, session).json()["events"] if e["kind"] == "turn"]
+    assert saved["rulings"] == expected
+
+
+@pytest.mark.neo4j
+def test_a_turn_with_no_ruling_saves_none(table):
+    session = _start(table).json()["session"]["id"]
+    body = _turn(table, session, "I look around.").json()
+    assert body["turn"]["rulings"] == []
+
+
+@pytest.mark.neo4j
+def test_the_character_carries_the_systems_status_labels(table):
+    """Staggered is the system's call, sent with the sheet; the screen only shows it."""
+    assert _character(table)["labels"] == []
+    session = _start(table).json()["session"]["id"]
+    _turn(table, session, "Hit.", _hit(-17))
+    assert _character(table)["labels"] == ["staggered"]
+
+
+def _character(client):
+    got = client.get(f"/api/table/character?campaign={SLUG}&pc={PC}", **_as("d"))
+    assert got.status_code == 200, got.text
+    return got.json()

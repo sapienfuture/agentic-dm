@@ -182,3 +182,11 @@ def needs_ok(field: str, before: object, after: object) -> str:
     if field == "conditions" and (word := sheet.gains(before, after, _DEATH_WORDS)):
         return f"marks the hero {word}"
     return ""
+
+
+def status_labels(vitals: Mapping[str, Any]) -> list[str]:
+    """Staggered: above 0 HP and at or below half of max (Heroes' Handbook, Combat)."""
+    current, maximum = vitals.get("hp_current"), vitals.get("hp_max")
+    if not isinstance(current, int) or not isinstance(maximum, int) or maximum < 1:
+        return []
+    return ["staggered"] if 0 < current and 2 * current <= maximum else []
