@@ -1179,47 +1179,27 @@ def _write_spine(tx, spine: "ChapterSpine") -> None:
             raise ValueError(f"DESCRIBES endpoint missing: {section_id} -> {location_id}")
 
 
-def _write_alias(tx, alias: "WriteAlias") -> None:
-    """One surface form, and the `ALIAS_OF` edge to the entity it names.
+def write_chapter_aliases(tx, aliases: "list[WriteAlias]") -> None:
+    """Hand-authored spellings. No `chapter_slug`: no chapter owns a name."""
+    from backend.canon.aliases import write_aliases  # `aliases` -> `spine` -> here
 
-    `:Alias` is MERGEd on `name` alone, so it is global and a shared name visibly
-    points at several entities. A missing entity raises: a silent MATCH miss would
-    leave an entity unreachable by name. `ALIAS_OF` carries no `chapter_slug`: no
-    chapter owns what a thing is called.
-    """
-    written = tx.run(
-        f"""
-        MATCH (e:Entity {{id:$entity_id}})
-        MERGE (a:{ALIAS_LABEL} {{name:$name}})
-        SET a += $props
-        MERGE (a)-[r:{ALIAS_OF}]->(e)
-        SET r.plane = $plane
-        RETURN count(a) AS c
-        """,
-        {
-            "entity_id": alias.entity_id,
-            "name": alias.name,
-            "props": alias.properties,
-            "plane": CANON_PLANE,
-        },
-    ).single()["c"]
-    if not written:
-        raise ValueError(f"alias endpoint missing: {alias.name!r} of {alias.entity_id}")
+    write_aliases(tx, aliases, plane=CANON_PLANE)
 
 
-#: Give every canon entity in the plane its own name as an `:Alias`. Not chapter-scoped
-#: on purpose: it asserts nothing a chapter could dispute and makes alias resolution
-#: total, `load_seed` nodes included. Runs after `_delete_chapter`.
-_BACKFILL_ALIASES = f"""
-MATCH (e:Entity {{plane:$plane}})
+#: Not chapter-scoped: an entity's own name is beyond dispute, `load_seed` nodes included.
+_NAMED_ENTITIES = """
+MATCH (e:Entity {plane:$plane})
 WHERE e.name IS NOT NULL AND trim(e.name) <> ''
-MERGE (a:{ALIAS_LABEL} {{name:e.name}})
-SET a.normalized = toLower(trim(replace(e.name, '’', "'"))),
-    a.display_name = e.name
-MERGE (a)-[r:{ALIAS_OF}]->(e)
-SET r.plane = $plane
-RETURN count(a) AS c
+RETURN e.id AS id, e.name AS name
 """
+
+
+def backfill_own_names(tx) -> None:
+    """Every canon entity's own name as an `:Alias`. Runs after `_delete_chapter`."""
+    from backend.canon.aliases import WriteAlias, write_aliases  # as above
+
+    rows = tx.run(_NAMED_ENTITIES, {"plane": CANON_PLANE})
+    write_aliases(tx, [WriteAlias(r["id"], r["name"]) for r in rows], plane=CANON_PLANE)
 
 
 def _write_mention(tx, mention: "WriteMention") -> None:
@@ -1381,9 +1361,8 @@ def _write_tx(tx, chapter_slug: str, nodes, edges, spine, aliases, replace: bool
 
     for node in nodes:
         _write_node(tx, node)
-    for alias in aliases:
-        _write_alias(tx, alias)
-    tx.run(_BACKFILL_ALIASES, {"plane": CANON_PLANE})
+    write_chapter_aliases(tx, aliases)
+    backfill_own_names(tx)
     _write_spine(tx, spine)
     for edge in edges:
         _write_edge(tx, edge)
@@ -1463,7 +1442,7 @@ def write_chapter(
     `execute_write` rolls back on any failure, leaving the chapter as it was. `spine`
     is required: mentions live there, and without them the chapter reads as unwritten.
     `aliases` (hand-authored extras) is optional; every entity gets its own name from
-    `_BACKFILL_ALIASES` regardless.
+    `backfill_own_names` regardless.
     """
     return session.execute_write(
         _write_tx, chapter_slug, nodes, edges, spine, aliases or [], replace
