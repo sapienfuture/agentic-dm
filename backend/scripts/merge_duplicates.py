@@ -21,7 +21,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 
-from backend.canon.aliases import normalize as normalize_alias
+from backend.canon.aliases import WriteAlias, write_aliases
 from backend.canon.books import SEEDS
 from backend.canon.books import load as load_book
 from backend.canon.duplicates import Merge, plan_globals, plan_merges
@@ -39,8 +39,7 @@ OPTIONAL MATCH (e)<-[:REFERS_TO]-(m:Mention {plane:$plane})
 RETURN e.id AS id, e.name AS name, count(m) AS mentions
 """
 
-#: Fixed-type edges. `CO_OCCURS_WITH` is skipped where the mention already refers
-#: to the survivor, so a place never co-occurs with itself.
+#: Fixed-type edges; `CO_OCCURS_WITH` skips mentions of the survivor (no self-pairs).
 _MOVE_FIXED = """
 MATCH (loser:Entity {id:$loser}), (survivor:Entity {id:$survivor})
 CALL (loser, survivor) {
@@ -58,7 +57,8 @@ CALL (loser, survivor) {
 }
 CALL (loser, survivor) {
   MATCH (a:Alias)-[r:ALIAS_OF]->(loser)
-  MERGE (a)-[:ALIAS_OF]->(survivor)
+  MERGE (a)-[moved:ALIAS_OF]->(survivor)
+  SET moved.plane = coalesce(moved.plane, r.plane)
   DELETE r
   RETURN count(*) AS aliases
 }
@@ -172,22 +172,8 @@ def _apply(tx, merge: Merge, plane: str) -> dict:
         "MATCH (e:Entity {id:$survivor}) SET e.name = $name",
         {"survivor": merge.survivor, "name": merge.survivor_name},
     )
-    # MERGE on `name`, the key `alias_name` constrains; most already exist.
-    for alias in merge.aliases:
-        tx.run(
-            """
-            MATCH (survivor:Entity {id:$survivor})
-            MERGE (a:Alias {name:$name})
-              ON CREATE SET a.normalized = $normalized, a.plane = $plane
-            MERGE (a)-[:ALIAS_OF]->(survivor)
-            """,
-            {
-                "survivor": merge.survivor,
-                "normalized": normalize_alias(alias),
-                "name": alias,
-                "plane": plane,
-            },
-        )
+    write_aliases(tx, [WriteAlias(merge.survivor, alias) for alias in merge.aliases],
+                  plane=plane)
     for loser in merge.losers:
         tx.run("MATCH (e:Entity {id:$loser}) DETACH DELETE e", {"loser": loser})
 

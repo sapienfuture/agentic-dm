@@ -3,9 +3,8 @@
     uv run python -m backend.scripts.sync_authored_aliases --dry-run
     uv run python -m backend.scripts.sync_authored_aliases
 
-Adds alias nodes and `ALIAS_OF` edges and nothing else, since a chapter
-re-write changes canon (gate G6). Fixes name resolution now; mentions under the
-new spelling wait for the next full write, because this does not re-scan.
+Adds aliases and nothing else, since a chapter re-write changes canon (gate G6).
+Mentions under a new spelling wait for the next full write: this does not re-scan.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from neo4j import GraphDatabase
 
-from backend.canon.aliases import plan_aliases
+from backend.canon.aliases import plan_aliases, write_aliases
 from backend.canon.seed_loader import load_aliases
 from backend.canon.writer import CANON_PLANE
 
@@ -27,16 +26,6 @@ WHERE e.name IS NOT NULL AND trim(e.name) <> ''
 RETURN e.id AS id, e.name AS name
 """
 
-#: MERGE on the surface form, as `_write_alias` does, so both converge on one node.
-WRITE = """
-MATCH (e:Entity {id:$entity_id})
-MERGE (a:Alias {name:$name})
-SET a.normalized = $normalized, a.display_name = $name
-MERGE (a)-[r:ALIAS_OF]->(e)
-SET r.plane = $plane
-RETURN count(a) AS c
-"""
-
 EXISTING = """
 MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity {plane:$plane})
 RETURN a.name AS name, e.id AS id
@@ -44,10 +33,7 @@ RETURN a.name AS name, e.id AS id
 
 
 def sync(session, *, dry_run: bool = False) -> list[tuple[str, str]]:
-    """Write every authored (entity, spelling) pair the graph is missing.
-
-    Returns the pairs so a person can read the new spellings, not just a count.
-    """
+    """Write every authored (entity, spelling) pair the graph is missing; return them."""
     authored = load_aliases()
     entities = [(row["id"], row["name"]) for row in session.run(ENTITIES, plane=CANON_PLANE)]
     planned = plan_aliases(entities, authored)
@@ -56,16 +42,7 @@ def sync(session, *, dry_run: bool = False) -> list[tuple[str, str]]:
     missing = [a for a in planned if (a.entity_id, a.name) not in have]
 
     if not dry_run:
-        for alias in missing:
-            session.run(
-                WRITE,
-                {
-                    "entity_id": alias.entity_id,
-                    "name": alias.name,
-                    "normalized": alias.normalized,
-                    "plane": CANON_PLANE,
-                },
-            )
+        session.execute_write(lambda tx: write_aliases(tx, missing, plane=CANON_PLANE))
     return [(a.name, a.entity_id) for a in missing]
 
 
