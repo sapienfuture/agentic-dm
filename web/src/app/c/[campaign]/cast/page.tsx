@@ -36,7 +36,7 @@ export default function CastPage() {
   return (
     <Shell campaign={campaign} section="cast">
       <div className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-title font-medium text-ink">Cast</h1>
+        <h1 className="screen-title text-ink">Cast</h1>
         <p className="mt-1 text-ui text-ink-dim">Everyone your table has met.</p>
 
         <div

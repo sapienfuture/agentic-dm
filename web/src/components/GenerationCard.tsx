@@ -278,7 +278,7 @@ export function GenerationCard({
             <button
               onClick={store}
               disabled={busy || !!stored}
-              className="rounded-md bg-chrome px-3 py-1 text-meta font-medium text-ground transition-colors hover:bg-white disabled:opacity-40"
+              className="rounded-md bg-chrome px-3 py-1 text-meta font-medium text-ground transition-colors hover:bg-ink disabled:opacity-40"
             >
               {stored ? 'Replaced' : busy ? 'Replacing…' : 'Replace what you have'}
             </button>
@@ -361,7 +361,7 @@ export function GenerationCard({
             <button
               onClick={store}
               disabled={busy || !!stored || blocked}
-              className="rounded-md bg-chrome px-3 py-1 text-meta font-medium text-ground transition-colors hover:bg-white disabled:opacity-40"
+              className="rounded-md bg-chrome px-3 py-1 text-meta font-medium text-ground transition-colors hover:bg-ink disabled:opacity-40"
             >
               {stored ? 'Stored' : busy ? 'Storing…' : 'Store in my campaign'}
             </button>

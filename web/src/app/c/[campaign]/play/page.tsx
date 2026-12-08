@@ -153,7 +153,7 @@ export default function PlayPage() {
         </aside>
 
         <div>
-          <h1 className="text-title font-medium text-ink">Tonight</h1>
+          <h1 className="screen-title text-ink">Tonight</h1>
           <p className="mt-1 text-ui text-ink-dim">
             Plan a scene before you run it; mark it played when you have.
           </p>

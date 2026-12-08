@@ -56,7 +56,7 @@ export default function CampaignHome() {
       {runs && (
       <div className="mx-auto grid max-w-5xl gap-8 px-6 py-12 md:grid-cols-[1fr_18rem]">
         <div>
-          <h1 className="text-title font-medium text-ink">What&rsquo;s next</h1>
+          <h1 className="screen-title text-ink">What&rsquo;s next</h1>
           <p className="mt-1 text-ui text-ink-dim">
             The book&rsquo;s order, with your scenes where you put them.
           </p>
