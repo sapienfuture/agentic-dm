@@ -47,7 +47,15 @@ def score(question: dict, result: Retrieval) -> dict:
     gold = list(question.get("sections") or [])
     retrieved = result.section_ids
     hit = any(section_id in gold for section_id in retrieved)
+    if gold:
+        first_hit = bool(retrieved) and retrieved[0] in gold
+        top3 = any(section_id in gold for section_id in retrieved[:3])
+    else:
+        # A question the book cannot answer: right only when nothing comes back.
+        first_hit = top3 = not retrieved
     return {
+        "first_hit": first_hit,
+        "top3": top3,
         "hit_path": hit_path(result, gold),
         # The author's prediction of the answering path, made before any run.
         # Never backfilled: a label chosen after seeing the result can't be wrong.
@@ -83,6 +91,9 @@ def summarize(rows: list[dict]) -> dict:
             sum(1 for r in anchored if r["hit"]) / len(anchored) if anchored else 0.0
         ),
         "mrr": sum(r["rr"] for r in rows) / total if total else 0.0,
+        # The rules eval's headline: the FIRST passage shown is the right one.
+        "first_hit": sum(1 for r in rows if r.get("first_hit")) / total if total else 0.0,
+        "top3": sum(1 for r in rows if r.get("top3")) / total if total else 0.0,
         "no_anchor": [r["id"] for r in rows if not r["anchored"]],
         "anchored_but_missed": [r["id"] for r in rows if r["anchored"] and not r["hit"]],
         # How the question anchored, not which path answered.
@@ -156,6 +167,8 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
     out.append(f"  recall (all)         {summary['recall_overall']:.0%}")
     out.append(f"  recall (anchored)    {summary['recall_anchored']:.0%}")
     out.append(f"  MRR                  {summary['mrr']:.2f}")
+    out.append(f"  first hit            {summary['first_hit']:.0%}")
+    out.append(f"  top 3                {summary['top3']:.0%}")
     out.append("")
     out.append(f"  no anchor            {summary['no_anchor'] or '-'}")
     out.append(f"  anchored but missed  {summary['anchored_but_missed'] or '-'}")
@@ -180,6 +193,9 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
 def book_of(question: dict) -> str:
     """Which book holds this question's answer, read off its gold section id prefix."""
     sections = question["sections"]
+    if not sections:
+        # No gold (the book cannot answer it): the question names its book.
+        return str(question["book"])
     first = sections[0] if isinstance(sections, list) else sections
     return str(first).split(":", 1)[0]
 
@@ -201,6 +217,16 @@ def main() -> int:
     )
     parser.add_argument("--label", default="", help="what this run is testing")
     parser.add_argument(
+        "--check-gold", action="store_true",
+        help="exit 1 if a gold id names no section in the graph (a typo in the "
+             "question file, not a retrieval miss), before anything is scored",
+    )
+    parser.add_argument(
+        "--check", type=Path, metavar="BASELINE",
+        help="exit 1 if first-hit, top-3 or any question's first-hit fell "
+             "below this saved baseline (the CI gate)",
+    )
+    parser.add_argument(
         "--compare", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
         help="report what moved between two saved runs. Spends nothing and "
              "reads no graph.",
@@ -216,6 +242,15 @@ def main() -> int:
         if not questions:
             print(f"no questions with gold sections in {args.book!r}")
             return 2
+
+    if args.check_gold:
+        missing = _missing_gold(questions)
+        if missing:
+            print("gold ids that name no section:")
+            for qid, section_id in missing:
+                print(f"  {qid}  {section_id}")
+            return 1
+        print(f"every gold id exists ({len(questions)} questions)")
 
     # One retriever per book, chosen by the question's gold id, not a flag.
     retrievers: dict[str, CanonRetriever] = {}
@@ -248,6 +283,52 @@ def main() -> int:
     if args.save:
         _save(args.save, args.label, args.limit, questions, rows, books)
         print(f"\n  saved to {args.save}")
+    if args.check:
+        return check_baseline(args.check, rows)
+    return 0
+
+
+def _missing_gold(questions: list[dict]) -> list[tuple[str, str]]:
+    from backend.core.database import neo4j_session
+
+    wanted = [(q["id"], s) for q in questions for s in q.get("sections") or []]
+    with neo4j_session() as session:
+        found = {r["id"] for r in session.run(
+            "MATCH (s:Section) WHERE s.id IN $ids RETURN s.id AS id",
+            {"ids": [s for _, s in wanted]})}
+    return [(qid, s) for qid, s in wanted if s not in found]
+
+
+def check_baseline(baseline: Path, rows: list[dict]) -> int:
+    """The gate: no drop from the saved first-hit run. A rise asks for a new baseline.
+
+    Compares per question as well as in total, so one question that flipped to
+    a miss is not hidden by another that flipped to a hit.
+    """
+    saved = json.loads(baseline.read_text())
+    current = summarize(rows)
+    lost = sorted(
+        r["id"] for r in rows
+        if saved["first_hit_by_question"].get(r["id"]) and not r["first_hit"]
+    )
+    dropped = [
+        name for name in ("first_hit", "top3")
+        if current[name] < saved[name] - 1e-9
+    ]
+    for name in dropped:
+        print(f"  DROP {name}: {saved[name]:.1%} -> {current[name]:.1%}")
+    if lost:
+        print(f"  DROP questions no longer answered first: {', '.join(lost)}")
+    if dropped or lost:
+        return 1
+    gained = current["first_hit"] > saved["first_hit"] + 1e-9
+    gained_top3 = current["top3"] > saved["top3"] + 1e-9
+    if gained or gained_top3:
+        print(f"  RISE: first hit {saved['first_hit']:.1%} -> "
+              f"{current['first_hit']:.1%}. Update the baseline in this PR "
+              f"(--save {baseline}) so the new score is the floor.")
+    else:
+        print("  no drop from the saved baseline")
     return 0
 
 
@@ -272,6 +353,10 @@ def _save(path: Path, label: str, limit: int, questions, rows, books) -> None:
         "recall_anchored": found["recall_anchored"],
         "anchored": found["anchored"],
         "mrr": found["mrr"],
+        "first_hit": found["first_hit"],
+        "top3": found["top3"],
+        "first_hit_by_question": {q["id"]: bool(r.get("first_hit"))
+                                  for q, r in zip(questions, rows)},
         "by_book": {
             book: summarize([r for r, q in zip(rows, questions)
                              if book_of(q) == book])
