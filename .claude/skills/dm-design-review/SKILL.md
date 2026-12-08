@@ -25,19 +25,19 @@ Adapted from garrytan/gstack `plan-design-review` at commit e5107cc (MIT, © Gar
 
 ## The nine areas
 
-1. **Hierarchy** (§3, §8): the screen's one primary action is chrome-filled and found in one second.
-2. **The promise** (§6): book text, the DM's own words and model inventions are told apart by hue, glyph, word and face at once. This area matters most.
-3. **Tokens and color** (§2): only the tokens; a source hue only where it marks a source.
-4. **Chrome ladder** (§3): selection and elevation by lightness, never shadow or a borrowed hue.
-5. **Type** (§4): the scale; Literata only for the book's voice; 16px floor and about 65 characters for book prose.
+1. **Hierarchy** (§3, §8): the screen's one primary action is gold-filled with a ground-colored label, once, and found in one second; game moments stand out by size and weight, in ink.
+2. **The promise** (§6): book text, the DM's own words and model inventions are told apart by hue, glyph, word and face at once. The DM's voice: story plain, a quoted rule as a book block with its citation, a ruling with nothing behind it as an invented block. This area matters most.
+3. **Tokens and color** (§2): only the tokens; a source hue only where it marks a source; gold only as chrome, never on a source or a game moment.
+4. **Chrome ladder** (§3): hover and selection by lightness, the selected tab's gold underline, the gold focus ring; never a shadow or a source hue.
+5. **Type** (§4): the scale; Cinzel only for screen titles and the campaign name; Literata only for the book's voice; 16px floor and about 65 characters for book prose; numbers in Geist Mono.
 6. **Space** (§5, §8): the 4px grid, fixed row heights, and the panel or full-width layout the screen's entry names.
 7. **States**: empty, loading and error each designed, including "the GM is thinking" and a failed roll.
-8. **Access** (§2 contrast, §3 focus): contrast numbers, keyboard reach, a visible focus ring, readable at 390 wide.
-9. **Consistency**: reuses `web/src/components/product/SourceMark.tsx`, the Shell and existing components rather than new ones.
+8. **Access** (§2 contrast, §3 focus): the contrast numbers, keyboard reach, a visible focus ring, 44px targets and readable text at 390 wide.
+9. **Consistency**: reuses `web/src/components/product/SourceMark.tsx`, the Shell, `CHROME` from `web/src/lib/palette.ts` and existing components rather than one-off classes.
 
 ## Scoring
 
-For each area: a score from 0 to 10, the section, and in Mode 2 the screen, width and what was seen. For anything under 8, say what a 10 looks like and the one change that gets closest. End with the three fixes that matter most, in order.
+For each area: a score from 0 to 10, the section, and in Mode 2 the screen, width and what was seen. Where the screen's §8 entry has a Today and a Target, score against the Target. For anything under 8, say what a 10 looks like and the one change that gets closest. End with the three fixes that matter most, in order.
 
 ## Reporting
 
