@@ -170,3 +170,46 @@ def test_missing_gold_reads_the_graph():
     finally:
         with neo4j_session() as session:
             session.run("MATCH (s:Section {id:'pytest-gold:a/b'}) DETACH DELETE s").consume()
+
+
+def test_every_lookup_is_timed_and_the_summary_gives_median_and_slowest(monkeypatch):
+    from backend.scripts import eval_retrieval
+
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", _Retriever)
+    questions = [{"id": f"r{n}", "question": "?", "sections": ["srd52:spells/fireball"]}
+                 for n in range(3)]
+    rows = eval_retrieval._run(questions, 8, None)
+    assert all(row["seconds"] >= 0 for row in rows)
+    rows[0]["seconds"], rows[1]["seconds"], rows[2]["seconds"] = 0.1, 0.5, 0.2
+    summary = summarize(rows)
+    assert summary["median_seconds"] == 0.2 and summary["slowest_seconds"] == 0.5
+
+
+def test_the_speed_budget_fails_a_slow_median_or_a_slow_lookup(capsys):
+    from backend.scripts.eval_retrieval import check_speed
+
+    def rows(*seconds):
+        return [{"id": f"r{n}", "seconds": s} for n, s in enumerate(seconds)]
+
+    assert check_speed(rows(0.1, 0.2, 0.9), median_max=0.3, slowest_max=1.0) == 0
+    assert check_speed(rows(0.4, 0.4, 0.4), median_max=0.3, slowest_max=1.0) == 1
+    assert check_speed(rows(0.1, 0.1, 1.2), median_max=0.3, slowest_max=1.0) == 1
+    assert "r2" in capsys.readouterr().out
+
+
+def test_the_command_saves_the_timing_and_enforces_the_budget(tmp_path, monkeypatch):
+    import sys
+
+    from backend.scripts import eval_retrieval
+
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", _Retriever)
+    questions, saved = _write_questions(tmp_path), tmp_path / "run.json"
+    monkeypatch.setattr(sys, "argv", ["x", "--questions", str(questions),
+                                      "--save", str(saved), "--max-median", "5",
+                                      "--max-slowest", "5"])
+    assert eval_retrieval.main() == 0
+    run = json.loads(saved.read_text())
+    assert {"median_seconds", "slowest_seconds"} <= set(run)
+    monkeypatch.setattr(sys, "argv", ["x", "--questions", str(questions),
+                                      "--max-median", "-1"])
+    assert eval_retrieval.main() == 1

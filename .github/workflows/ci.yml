@@ -164,6 +164,7 @@ jobs:
           uv run python -m backend.scripts.eval_retrieval --embeddings on \
             --questions evals/rules-questions.yaml --verbose \
             --save rules-run-blended.json --label "ci blended ${GITHUB_SHA}" \
+            --max-median 0.3 --max-slowest 1.0 \
             ${BASELINE:+--check "$BASELINE"} | tee rules-eval-blended.txt
         env:
           BASELINE: ${{ hashFiles('evals/baselines/rules-first-hit-blended.json') != '' && 'evals/baselines/rules-first-hit-blended.json' || '' }}
