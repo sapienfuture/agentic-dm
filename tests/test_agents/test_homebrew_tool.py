@@ -140,11 +140,11 @@ class TestWhatTheModelGetsBack:
 
 class TestTheSchema:
     def test_the_description_tells_the_model_it_gets_a_card(self):
-        description = homebrew_tool.SCHEMA["function"]["description"]
+        description = homebrew_tool.SCHEMA["description"]
         assert "card" in description and "do not write the content" in description.lower()
 
     def test_scene_is_offered(self):
-        enum = homebrew_tool.SCHEMA["function"]["parameters"]["properties"]["kind"]["enum"]
+        enum = homebrew_tool.SCHEMA["schema"]["properties"]["kind"]["enum"]
         assert "scene" in enum
 
 

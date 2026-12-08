@@ -37,10 +37,8 @@ class Settings(BaseSettings):
     model_dm: str = "claude-sonnet-5-5"
     model_helper: str = "claude-haiku-5-5"
 
-    # OpenAI: portraits, page vision, and the DM agent until it moves to Claude.
+    # OpenAI: portraits and page vision only; every text call is Claude's.
     openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
-    #: The portrait model; separate from `openai_model` (different price and failure).
     openai_image_model: str = "gpt-image-1"
     openai_embedding_model: str = "text-embedding-3-small"
     openai_vision_model: str = "gpt-4o"
