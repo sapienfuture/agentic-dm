@@ -7,9 +7,9 @@ No book text is used here.
 """
 
 from backend.canon.srd import Span, is_heading, read_spans
-from backend.system.dnd5e import DOCUMENTS
+from backend.system.dnd5e import RULE_DOCUMENTS
 
-SPEC = DOCUMENTS["srd52"].spec
+SPEC = RULE_DOCUMENTS["srd52"].spec
 HEAD = "GillSans-SemiBold"
 
 

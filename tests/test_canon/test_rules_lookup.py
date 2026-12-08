@@ -13,7 +13,7 @@ from backend.core.database import neo4j_session
 from backend.graph.schema import GRAPH_SCHEMA
 from backend.scripts.embed_sections import embed_book
 from backend.scripts.load_srd import write
-from backend.system.dnd5e import DOCUMENTS
+from backend.system.dnd5e import RULE_DOCUMENTS
 
 pytestmark = pytest.mark.neo4j
 
@@ -47,7 +47,7 @@ def book():
         for statement in GRAPH_SCHEMA["indexes"]:
             session.run(statement).consume()
         _wipe(session)
-        write(report, DOCUMENTS["srd52"], prefix=PREFIX)
+        write(report, RULE_DOCUMENTS["srd52"], prefix=PREFIX)
         yield session
         _wipe(session)
 
