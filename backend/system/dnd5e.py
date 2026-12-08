@@ -101,33 +101,3 @@ DOCUMENTS: dict[str, RuleDocument] = {
         sha256="8974902d109d6e63672d7c490bde9ccf052410503d9cfa768237154fbc5e3d87",
     ),
 }
-
-
-#: How players say a rule, keyed by the word the rule is headed with in the glossary.
-#: A question that holds every word of a phrase (any order) searches for the rule's word
-#: too. Search words and the meaning query only: a phrase is a guess, never a name anchor.
-#: Written from the glossary's own headings, small and general. Never add a phrase to fix
-#: one eval question (docs/plans/rules-reader-free-fixes.md).
-RULE_PHRASES: dict[str, tuple[str, ...]] = {
-    "dehydration": ("run out of water", "no water", "without water", "nothing to drink"),
-    "stable": ("stop rolling death saves", "stabilize", "stop dying", "stop bleeding out"),
-    "influence": ("talk into", "persuade", "convince", "sweet talk"),
-    "prone": ("knocked down", "fall over", "lying on the ground"),
-    "unconscious": ("knocked out", "passed out", "out cold"),
-    "frightened": ("scared", "terrified", "afraid"),
-    "petrified": ("turned to stone", "turn to stone"),
-    "deafened": ("can't hear", "cannot hear"),
-    "blinded": ("can't see", "cannot see", "lose my sight"),
-    "exhaustion": ("worn out", "too tired"),
-    "long rest": ("sleep for the night", "full night's rest", "night's sleep"),
-    "initiative": ("who goes first", "turn order"),
-    "surprise": ("ambush", "caught off guard"),
-    "critical hit": ("natural 20", "nat 20"),
-    "concentration": ("stop concentrating", "break concentration", "lose focus on a spell"),
-    "two-weapon fighting": ("dual wield", "fight with two weapons"),
-    "mounted": ("ride a horse", "riding a horse", "on horseback"),
-    "ready": ("hold my action", "delay my turn", "wait for a trigger"),
-    "dodge": ("focus on defense", "defend myself"),
-    "help": ("assist an ally", "lend a hand"),
-    "hide": ("sneak past", "stay out of sight"),
-}

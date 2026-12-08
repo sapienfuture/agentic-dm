@@ -12,7 +12,7 @@ Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 impo
 
 | Need | What it means | Owner area | Guard test |
 |---|---|---|---|
-| N1 rules lookup | Quote an exact rule from Seth's own books; canon reads books only, a campaign's material is laid over it from campaign (`campaign/overlay.py`) | canon (srd, passage, lookup) | `evals/canon-questions.yaml` (adventure retrieval; a rulings eval is milestone 1), `evals/rules-questions.yaml` and the held-out `evals/rules-practice.yaml` (SRD rules lookup) |
+| N1 rules lookup | Quote an exact rule from Seth's own books; canon reads books only, a campaign's material is laid over it from campaign (`campaign/overlay.py`) | canon (srd, passage, lookup) | `evals/canon-questions.yaml` (adventure retrieval; a rulings eval is milestone 1) |
 | N2 solo DM | Play a solo game with Claude as DM | agents | `tests/test_agents` |
 | N3 campaign memory | Sessions, characters, what was told | campaign | `tests/test_campaign` |
 | N4 book to canon | Turn a book into searchable canon | canon | `tests/test_canon` |

@@ -10,7 +10,6 @@ that opted in, a local embedding model's ranking is merged with word search by r
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -26,7 +25,7 @@ from backend.canon.lookup import (
     type_labels,
 )
 from backend.canon.passage import derive_passage, derive_section
-from backend.canon.questions import content_terms, lucene_query, phrase_terms, terms_present
+from backend.canon.questions import content_terms, lucene_query, terms_present
 from backend.canon.spine import mention_pattern
 from backend.core.config import settings
 
@@ -39,15 +38,6 @@ MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity)
 WHERE e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book)
 RETURN DISTINCT a.name AS name, e.id AS entity_id
 """
-
-def _with_terms(question: str, terms: Sequence[str]) -> str:
-    """The question for the meaning search, with the rule terms its phrases named."""
-    return " ".join([question, *terms])
-
-
-def _joined(terms: list[str], more: Sequence[str]) -> list[str]:
-    return [*terms, *(t for t in more if t not in terms)]
-
 
 def book_prefix(book: str | None) -> str | None:
     """One book's id prefix: `cos:`, so a query never reaches `cosx`."""
@@ -85,9 +75,6 @@ RETURN s.id AS section_id, s.heading AS section, s.index AS section_index,
 ORDER BY score DESC
 LIMIT $limit
 """
-
-#: The game system's phrase table, written onto the book at load time (like its edition).
-BOOK_PHRASES = "MATCH (b:Book {slug:$book_slug}) RETURN b.rule_phrases AS table"
 
 BOOK_EMBEDDED = "MATCH (b:Book {slug:$book_slug}) RETURN b.embedded = true AS embedded"
 
@@ -156,13 +143,6 @@ CHAPTER_WEIGHT = 4
 #: anchored on the WRONG entity can still be rescued. The graph gets the rest and any
 #: slack. 1 because larger reserves bought nothing measurable.
 TEXT_SLOTS = 1
-
-#: "Not in your books": a question that names nothing, whose best section is both far by
-#: meaning (raw cosine score of the nearest section) and weak by words (raw Lucene score),
-#: gets no passages. Read before fusion, because fused rank scores cannot be thresholded.
-#: Calibrated on the eval sets (docs/plans/rules-reader-free-fixes.md); 0.0 is off.
-MEANING_CUTOFF = 0.0
-WORDS_CUTOFF = 0.0
 
 
 @dataclass(frozen=True)
@@ -254,10 +234,6 @@ class Retrieval:
     campaign_entities: tuple[dict, ...] = ()
     #: The book's display name, so prompts never hard-code a book title.
     book_title: str = ""
-    #: The best raw meaning (cosine) and word (Lucene) scores of an unanchored search,
-    #: so a "not in your books" cutoff can be calibrated and traced. `None`: not searched.
-    top_meaning: float | None = None
-    top_words: float | None = None
 
     @property
     def found(self) -> bool:
@@ -708,8 +684,7 @@ class CanonRetriever:
         ids = sorted({a.entity_id for a in anchors})
         # Minus the anchors' own words, so a name is not counted twice in ranking.
         anchor_words = {word for a in anchors for word in a.surface.lower().split()}
-        found = self._phrased(session, question)
-        terms = _joined([t for t in content_terms(question) if t not in anchor_words], found)
+        terms = [t for t in content_terms(question) if t not in anchor_words]
         passages = self._passages(
             session,
             ids,
@@ -720,7 +695,7 @@ class CanonRetriever:
         # The text path runs even though a name resolved: anchoring on the wrong
         # entity needs a way back. Searched on the full question terms, since Lucene
         # never sees the graph's occurrence counts.
-        text_terms = _joined(content_terms(question), found)
+        text_terms = content_terms(question)
         text_passages = self._text_passages(session, text_terms, limit)
         # In an anthology, a keyword hit in another adventure is noise and risks a
         # false citation, so text hits are narrowed to the anchors' home chapters.
@@ -734,7 +709,7 @@ class CanonRetriever:
         kept = combine_passages(passages, text_passages, limit)
         # Not in an anthology: a nearest section may sit in another adventure.
         if in_lower_case and not self._anthology() and (
-            meaning := self._by_meaning(session, _with_terms(question, found), limit)
+            meaning := self._by_meaning(session, question, limit)
         ):
             kept = lead_with(meaning, kept, limit)
 
@@ -758,12 +733,6 @@ class CanonRetriever:
             terms=tuple(text_terms),
             miss_reason="" if kept else "anchored, but no section mentions the anchors",
         )
-
-    def _phrased(self, session, question: str) -> list[str]:
-        """Rule terms for the players' phrases in the question: search words, never anchors."""
-        rows = self._rows(session, BOOK_PHRASES)
-        stored = rows[0]["table"] if rows else None
-        return phrase_terms(question, json.loads(stored)) if stored else []
 
     def _anthology(self) -> bool:
         """Does this book say its chapters are unrelated? Read from its scheme, cached."""
@@ -816,21 +785,15 @@ class CanonRetriever:
             path=path,
         )
 
-    def _fused(
-        self, session, question: str, terms: list[str], limit: int
-    ) -> tuple[list[Passage], float | None, float | None]:
-        """The fused passages, with the best raw meaning and word scores before fusion."""
+    def _fused(self, session, question: str, terms: list[str], limit: int) -> list[Passage]:
         words = self._text_passages(session, terms, limit)
         meaning = self._by_meaning(session, question, limit)
-        top_words = words[0].score if words else 0.0
-        top_meaning = meaning[0].score if meaning else None
         if not meaning:
-            return words, top_meaning, top_words
+            return words
         found = {p.section_id: p for p in [*meaning, *words]}
         merged = reciprocal_rank_fusion(
             [[p.section_id for p in words], [p.section_id for p in meaning]])
-        fused = [replace(found[i], score=score, path=PATH_FUSED) for i, score in merged[:limit]]
-        return fused, top_meaning, top_words
+        return [replace(found[i], score=score, path=PATH_FUSED) for i, score in merged[:limit]]
 
     def _text_passages(self, session, terms: list[str], limit: int) -> list[Passage]:
         """The prose search itself, shared by the fallback and the `TEXT_SLOTS` reservation.
@@ -869,22 +832,8 @@ class CanonRetriever:
         Reports `path='text'` with no anchors, but still carries the graph's edges for the
         entities those sections name. Passages anchor at offset 0, as in `_text_passages`.
         """
-        found = self._phrased(session, question)
-        terms = _joined(content_terms(question), found)
-        passages, top_meaning, top_words = self._fused(
-            session, _with_terms(question, found), terms, limit)
-        scores = {"top_meaning": top_meaning, "top_words": top_words}
-        if (
-            passages and top_meaning is not None
-            and top_meaning < MEANING_CUTOFF and top_words < WORDS_CUTOFF
-        ):
-            return Retrieval(
-                question=question, terms=tuple(terms), **scores,
-                miss_reason=(
-                    "this looks like it is not in your books: nothing in them is close "
-                    "in meaning or shares the question's words"
-                ),
-            )
+        terms = content_terms(question)
+        passages = self._fused(session, question, terms, limit)
         if not terms and not passages:
             return Retrieval(
                 question=question,
@@ -910,7 +859,6 @@ class CanonRetriever:
             passages=tuple(passages),
             path=_path_of(passages),
             terms=tuple(terms),
-            **scores,
             miss_reason=(
                 ""
                 if passages

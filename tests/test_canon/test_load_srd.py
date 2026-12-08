@@ -141,14 +141,3 @@ def test_only_an_item_gets_a_singular_name(session):
         "MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity) WHERE e.id STARTS WITH $p "
         "RETURN a.name AS n", {"p": PREFIX})}
     assert names == {"Tiers of Play"}
-
-
-def test_the_book_carries_the_systems_phrase_table_for_canon_to_read(session):
-    import json
-
-    from backend.system.dnd5e import RULE_PHRASES
-
-    write(_report(), DOCUMENTS["srd52"], prefix=PREFIX)
-    stored = session.run("MATCH (b:Book {slug:$p}) RETURN b.rule_phrases AS t",
-                         {"p": PREFIX}).single()["t"]
-    assert json.loads(stored) == {k: list(v) for k, v in RULE_PHRASES.items()}

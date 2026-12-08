@@ -13,8 +13,6 @@ from backend.canon.retrieval import PATH_FUSED, PATH_TEXT, CanonRetriever
 from backend.core.config import settings
 from backend.core.database import neo4j_session
 from backend.graph.schema import GRAPH_SCHEMA
-from backend.scripts import apply_schema
-from backend.scripts.apply_schema import rebuild_stale_text_index
 from backend.scripts.embed_sections import embed_book
 
 pytestmark = pytest.mark.neo4j
@@ -33,7 +31,6 @@ SECTIONS = {
     "pytest-fuse:rules#0": ("Zzblind", "A creature that cannot see has no sight at all."),
     "pytest-fuse:rules#1": ("Zzhold", "Held by a grip, a creature's speed becomes 0."),
     "pytest-fuse:rules#2": ("Zzrest", "A long camp at night lets a body recover."),
-    "pytest-fuse:rules#3": ("Zzresistance", "Damage of a kind is halved."),
 }
 
 
@@ -69,7 +66,6 @@ def _wipe(session):
 @pytest.fixture
 def book():
     with neo4j_session() as session:
-        rebuild_stale_text_index(session)
         for statement in GRAPH_SCHEMA["indexes"]:
             session.run(statement).consume()
         _wipe(session)
@@ -217,65 +213,3 @@ def test_the_retrieval_session_logs_no_neo4j_notifications(book, caplog):
     assert result.found
     noise = [r.getMessage() for r in caplog.records if r.name == "neo4j.notifications"]
     assert noise == []
-
-
-def test_a_heading_is_found_by_another_form_of_its_word(book):
-    """Stemming: "resistant" finds the section headed "Zzresistance"."""
-    result = CanonRetriever(book=BOOK, embeddings=False).retrieve("am I zzresistant")
-    assert "pytest-fuse:rules#3" in result.section_ids
-
-
-def test_apply_schema_rebuilds_a_text_index_made_with_the_wrong_analyzer(book):
-    book.run("DROP INDEX section_text IF EXISTS").consume()
-    book.run("CREATE FULLTEXT INDEX section_text FOR (s:Section) "
-             "ON EACH [s.heading, s.text]").consume()
-    assert apply_schema.main() == 0
-    analyzer = book.run(
-        "SHOW FULLTEXT INDEXES YIELD name, options WHERE name = 'section_text' "
-        "RETURN options.indexConfig['fulltext.analyzer'] AS analyzer").single()["analyzer"]
-    assert analyzer == "english"
-    assert rebuild_stale_text_index(book) is False
-
-
-class FarEmbedder(FakeEmbedder):
-    """Puts every question in a direction no section uses, so meaning finds nothing near."""
-
-    def embed_query(self, text):
-        vector = [0.0] * DIMS
-        vector[DIMS - 2] = 1.0
-        return vector
-
-
-def _cutoffs(monkeypatch, meaning, words):
-    from backend.canon import retrieval
-
-    monkeypatch.setattr(retrieval, "MEANING_CUTOFF", meaning)
-    monkeypatch.setattr(retrieval, "WORDS_CUTOFF", words)
-
-
-def test_a_question_far_from_every_section_by_meaning_and_words_comes_back_empty(
-        book, monkeypatch):
-    embed_book(BOOK, embedder=FakeEmbedder())
-    _cutoffs(monkeypatch, meaning=0.9, words=99.0)
-    result = CanonRetriever(book=BOOK, embedder=FarEmbedder()).retrieve(
-        "what about the zork gizmo")
-    assert result.passages == ()
-    assert "not in" in result.miss_reason and "books" in result.miss_reason
-    assert result.top_meaning is not None and result.top_meaning < 0.9
-
-
-def test_a_close_meaning_or_a_strong_word_match_keeps_its_answer(book, monkeypatch):
-    embed_book(BOOK, embedder=FakeEmbedder())
-    _cutoffs(monkeypatch, meaning=0.9, words=99.0)
-    near = CanonRetriever(book=BOOK, embedder=FakeEmbedder()).retrieve(LOOSE_QUESTION)
-    assert near.found
-    _cutoffs(monkeypatch, meaning=0.9, words=0.0)
-    word_only = CanonRetriever(book=BOOK, embedder=FarEmbedder()).retrieve("is it zzhold")
-    assert word_only.found
-
-
-def test_the_cutoff_never_applies_without_meaning_scores(book, monkeypatch):
-    """With embeddings off there is no cosine to read, so the words alone never empty it."""
-    _cutoffs(monkeypatch, meaning=0.9, words=99.0)
-    result = CanonRetriever(book=BOOK, embeddings=False).retrieve("is it zzhold")
-    assert result.found

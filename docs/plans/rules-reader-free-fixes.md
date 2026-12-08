@@ -91,3 +91,7 @@ Rows of `docs/design-map.md` this touches: N1 rules lookup (its eval column gain
 - `evals/rules-practice.yaml` (this PR), `evals/baselines/` (new baselines)
 - `docs/design-map.md` (N1 eval column)
 - Tests: `tests/test_canon/test_fused_retrieval.py`, `tests/test_canon/test_eval_rules_scoring.py`, `tests/test_system/test_dnd5e.py`, and a new `tests/test_canon/test_rule_phrases.py`
+
+## Outcome (2026-12-08)
+
+Built, measured, then slimmed on Seth's card "Slim it to timing and scoring". With all four steps, main blended first hit went from 84.1% to 88.6%, but the practice set stayed at 4 of 17. The phrase table fixed only the questions it was written for (r35, r37, r41). Stemming gained nothing and moved p02 from rank 2 to rank 5. No raw-score cutoff separated the no-answer questions: p16 scores above every answerable question. This PR keeps per-lookup timing with CI budgets, the quiet retrieval session, the no-gold scoring fix, and the practice set as a second CI gate. Stemming, the phrase table and the cutoff are reverted. Look back: the outside proof held, and the practice set caught a gain that didn't generalize. The next lever is the DM putting questions into rulebook terms (milestone 2, measured with a cost card first).
