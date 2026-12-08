@@ -216,7 +216,7 @@ def book_of(question: dict) -> str:
     return str(first).split(":", 1)[0]
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--questions", type=Path, default=DEFAULT_QUESTIONS)
     parser.add_argument(
@@ -259,7 +259,11 @@ def main() -> int:
         help="report what moved between two saved runs. Spends nothing and "
              "reads no graph.",
     )
-    args = parser.parse_args()
+    return parser
+
+
+def main() -> int:
+    args = _parser().parse_args()
 
     if args.compare:
         return _compare(*args.compare)

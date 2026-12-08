@@ -23,11 +23,10 @@ def neo4j_session(*, quiet: bool = False) -> Generator:
     """Context manager for Neo4j sessions. FULL WRITE ACCESS.
 
     For building the graph. Reads on a model's behalf use `read_only_session`.
-    `quiet` asks the server for no notifications (the "property does not exist" kind),
-    for readers whose queries name fields a books-only graph lacks.
     """
     driver = get_neo4j_driver()
-    session = driver.session(notifications_min_severity="OFF") if quiet else driver.session()
+    silent = {"notifications_min_severity": "OFF"} if quiet else {}
+    session = driver.session(**silent)
     try:
         yield session
     finally:
