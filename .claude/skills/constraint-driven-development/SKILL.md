@@ -5,7 +5,7 @@ description: Keeps this repo's quality bar from being quietly lowered. Use befor
 
 # Constraint-driven development (agentic-dm)
 
-Adapted from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) `skills/constraint-driven-development` at commit `301b02b` (MIT, © 2025 Addy Osmani; see `../LICENSE-agent-skills.txt`). Rewritten for agentic-dm. The upstream interview and web-performance parts are cut. This repo's bar lives in `CONSTRAINTS.md` (baselines for ruff errors, skips/xfails, `noqa`, `eslint-disable`).
+Adapted from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) `skills/constraint-driven-development` at commit `301b02b` (MIT, © 2025 Addy Osmani; see `../LICENSE-agent-skills.txt`). Rewritten for agentic-dm. The upstream interview and web-performance parts are cut. This repo's bar lives in `CONSTRAINTS.md` (ruff errors at 0, per-file ignores, skips/xfails, `noqa`, `eslint-disable` counts). CI enforces part of it with `scripts/check_no_weakening.py`.
 
 ## Why this matters here
 
@@ -13,14 +13,15 @@ When an agent writes the code and the tests, "green" only means something if the
 
 ## Before you push
 
-Read `CONSTRAINTS.md`, then check your own diff:
+Read `CONSTRAINTS.md`, then run the same gate CI runs, and check your own diff:
 
 ```bash
+python scripts/check_no_weakening.py origin/main HEAD
 git diff origin/main...HEAD -- . ':!CONSTRAINTS.md' | grep -nE '^\+.*(# noqa|eslint-disable|@ts-(ignore|expect-error|nocheck)|pytest\.mark\.(skip|xfail)|pytest\.skip\(|\.(skip|only|todo)\()'
 git diff --name-status origin/main...HEAD | grep -E '^D.*(test_.*\.py|\.test\.tsx?)'
 ```
 
-Any hit is a weakening. Do one of these:
+Any hit, or a gate failure, is a weakening. The gate checks the diff only; a loosened ruff, tsc or eslint config (rule selection, ignores, `--max-warnings`) is on you and the reviewer. Do one of these:
 
 1. **Fix the code** so the check passes as it stands. This is the default.
 2. **Fix the test** when it is genuinely wrong. Say in the PR what was wrong, and make the replacement at least as strong.

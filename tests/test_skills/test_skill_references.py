@@ -5,9 +5,8 @@ files under .claude/skills and .claude/agents, pulls out the repo paths, the
 `python -m backend.scripts.<name>` modules and their flags, and the pytest and
 docker compose targets, and checks each against the tree. No Neo4j needed.
 
-Paths the skills name for files a sibling PR adds (AGENTS.md, CONSTRAINTS.md,
-docs/plans/) are listed in PENDING_SIBLING_PR; drop each from the list once it
-is on main.
+Paths named for files that land in a sibling PR go in PENDING_SIBLING_PR until
+they are on main (empty now).
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ FILES = sorted(
     [*(ROOT / ".claude/skills").rglob("*.md"), *(ROOT / ".claude/agents").glob("*.md")]
     + [ROOT / ".claude/skills/LICENSE-agent-skills.txt"]
 )
-PENDING_SIBLING_PR = {"AGENTS.md", "CONSTRAINTS.md", "docs/plans/"}
+PENDING_SIBLING_PR: set[str] = set()
 # Illustrative placeholders inside examples, not real files.
 EXAMPLE_PATHS = {
     "evals/baselines/YYYY-MM-DD-before-<change>.json",
@@ -103,3 +102,8 @@ def test_skeptic_names_its_triggers():
     text = (ROOT / ".claude/agents/skeptic.md").read_text()
     for trigger in ["rules quoting", "DM agent", "backend/player/", "access", "protected actions"]:
         assert trigger in text, trigger
+
+
+def test_constraint_skill_runs_the_ci_gate():
+    text = (ROOT / ".claude/skills/constraint-driven-development/SKILL.md").read_text()
+    assert "python scripts/check_no_weakening.py origin/main HEAD" in text
