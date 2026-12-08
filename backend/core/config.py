@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     #: Off means names and word search only, exactly as before embeddings.
     embeddings_enabled: bool = True
 
+    local_reranker_model: str = "Xenova/ms-marco-MiniLM-L-12-v2"
+    reranker_enabled: bool = True
+    reranker_pool: int = 30
+    #: Candidates under this score are dropped.
+    reranker_floor: float = 0.0
+    #: "first" keeps name hits ahead of the reranked rest; "pooled" reranks them together.
+    reranker_names: str = "first"
+
     # Neo4j
     neo4j_uri: str = "bolt://localhost:7687"
     neo4j_user: str = "neo4j"

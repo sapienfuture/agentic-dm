@@ -119,3 +119,17 @@ Rows of `docs/design-map.md` this touches: N1 rules lookup (its eval column beco
 - Neo4j's vector index works in the Community edition the fork runs; the builder confirms this first. If not, PR E stops and comes back.
 - The embedding model is small enough to run on CPU on Seth's Mac and in CI within a few minutes per run.
 - Retrieval's own notes say "no embeddings, by design"; PR E rewrites that note, since this plan changes the rule on purpose.
+
+## Reranker (PR F)
+
+A small cross-encoder (`Xenova/ms-marco-MiniLM-L-12-v2`, Apache-2.0, ~120 MB, CPU, through fastembed beside the embedding model) reorders rulebook search results. It never writes text; passages stay verbatim slices.
+
+- Applies only to a `:Book {reference: true}` rulebook. The adventure path is unchanged.
+- It scores the top `reranker_pool` (30) word and meaning candidates. In `first` mode the sections the question names stay ahead of the reranked rest; `pooled` reranks them together.
+- `reranker_floor` drops candidates under a score, so a question the book does not answer returns nothing. The floor is fit to the 44 frozen questions, and the PR says so.
+- `reranker_enabled` off reproduces PR D exactly. The model name, switch, pool, floor and mode all live in `backend/core/config.py`.
+- CI scores three ways (names and words, blended, blended plus reranker), each with its own baseline that blocks drops.
+
+### Design map
+
+Area: canon. New module `backend/canon/rerank.py` imports only `core`; `retrieval.py` imports it. No new loop.

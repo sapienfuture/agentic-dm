@@ -26,6 +26,7 @@ from backend.canon.lookup import (
 )
 from backend.canon.passage import derive_passage, derive_section
 from backend.canon.questions import content_terms, lucene_query, terms_present
+from backend.canon.rerank import Reranker, get_reranker, rerank_passages
 from backend.canon.spine import mention_pattern
 from backend.core.config import settings
 
@@ -77,6 +78,9 @@ LIMIT $limit
 """
 
 BOOK_EMBEDDED = "MATCH (b:Book {slug:$book_slug}) RETURN b.embedded = true AS embedded"
+
+#: Only reference rulebooks are reranked; an adventure keeps the graph's own order.
+BOOK_REFERENCE = "MATCH (b:Book {slug:$book_slug}) RETURN b.reference = true AS reference"
 
 VECTOR_FETCH = 200
 
@@ -431,6 +435,8 @@ class CanonRetriever:
         book: str = "cos",
         embeddings: bool | None = None,
         embedder: Embedder | None = None,
+        rerank: bool | None = None,
+        reranker: Reranker | None = None,
     ) -> None:
         """`book` is the ONE book this retriever reads.
 
@@ -443,6 +449,9 @@ class CanonRetriever:
         #: `None` follows the settings switch; a bool overrides it (the eval scores both).
         self.embeddings = embeddings
         self._embedder = embedder
+        #: `None` follows the settings switch; a bool overrides it (the eval scores both).
+        self.rerank = rerank
+        self._reranker = reranker
         #: Whether this book's chapters are unrelated, read once on demand.
         self._is_anthology: bool | None = None
         self._book_wide: frozenset[str] = frozenset()
@@ -707,8 +716,11 @@ class CanonRetriever:
             allowed = home | self._book_wide_chapters()
             text_passages = [p for p in text_passages if p.chapter in allowed]
         kept = combine_passages(passages, text_passages, limit)
+        names = [p for p in kept if p.path in (PATH_GRAPH, PATH_FOCUS)]
+        if (ranked := self._reranked(session, question, names, limit)) is not None:
+            kept = ranked
         # Not in an anthology: a nearest section may sit in another adventure.
-        if in_lower_case and not self._anthology() and (
+        if ranked is None and in_lower_case and not self._anthology() and (
             meaning := self._by_meaning(session, question, limit)
         ):
             kept = lead_with(meaning, kept, limit)
@@ -769,6 +781,41 @@ class CanonRetriever:
             logger.warning("embedding search failed; word search answers alone", exc_info=True)
             return []
         return [self._passage_of(row, PATH_FUSED) for row in rows]
+
+    def _reranked(
+        self, session, question: str, names: list[Passage], limit: int
+    ) -> list[Passage] | None:
+        """The final passages after the cross-encoder, or None when it does not apply.
+
+        Applies to a reference rulebook only. It scores the word and meaning candidates
+        (`reranker_pool` of them), drops those under the floor, and reorders; it never
+        edits text. `names` are the sections the question's names found: in `first` mode
+        they stay ahead of the reranked rest, in `pooled` mode they are scored with it.
+        Any failure falls back to the order the search gave.
+        """
+        on = settings.reranker_enabled if self.rerank is None else self.rerank
+        if not on:
+            return None
+        flag = self._rows(session, BOOK_REFERENCE)
+        if not (flag and flag[0]["reference"]):
+            return None
+        try:
+            held = {p.section_id for p in names}
+            pool = [
+                p for p in self._fused(
+                    session, question, content_terms(question), settings.reranker_pool)
+                if p.section_id not in held
+            ]
+            reranker = self._reranker or get_reranker()
+            if settings.reranker_names == "pooled":
+                return rerank_passages(
+                    reranker, question, [*names, *pool], floor=settings.reranker_floor
+                )[:limit]
+            rest = rerank_passages(reranker, question, pool, floor=settings.reranker_floor)
+            return [*names, *rest][:limit]
+        except Exception:
+            logger.warning("reranking failed; the search order answers", exc_info=True)
+            return None
 
     def _passage_of(self, row: dict, path: str) -> Passage:
         return Passage(
@@ -834,6 +881,9 @@ class CanonRetriever:
         """
         terms = content_terms(question)
         passages = self._fused(session, question, terms, limit)
+        ranked = self._reranked(session, question, [], limit)
+        if ranked is not None:
+            passages = ranked
         if not terms and not passages:
             return Retrieval(
                 question=question,
@@ -862,7 +912,11 @@ class CanonRetriever:
             miss_reason=(
                 ""
                 if passages
-                else f"the question names nothing, and no section matches {terms}"
+                else (
+                    "no section scored well enough against the question"
+                    if ranked is not None
+                    else f"the question names nothing, and no section matches {terms}"
+                )
             ),
         )
 

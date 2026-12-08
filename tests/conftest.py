@@ -237,3 +237,9 @@ def graph():
             "MATCH (n:Entity) WHERE n.id STARTS WITH $p DETACH DELETE n",
             {"p": TEST_ID_PREFIX},
         )
+
+
+@pytest.fixture(autouse=True)
+def _reranker_off_unless_a_test_turns_it_on(monkeypatch):
+    """The cross-encoder is a real model download; only tests that name a stand-in use it."""
+    monkeypatch.setattr(settings, "reranker_enabled", False)

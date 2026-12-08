@@ -86,11 +86,11 @@ jobs:
         run: uv run python -m backend.scripts.apply_schema
         env:
           NEO4J_URI: bolt://localhost:7688
-      - name: Cache the local embedding model (free, public, never committed)
+      - name: Cache the local embedding and reranker models (free, public, never committed)
         uses: actions/cache@v4
         with:
           path: data/models
-          key: embedding-model-bge-small-en-v1.5
+          key: local-models-bge-small-en-v1.5-ms-marco-minilm-l12
       - name: Fetch the SRD 5.2.1 PDF (checksum-pinned, never committed)
         # The `srd52` tests read the real PDF; the dry run prints what the reader found.
         run: |
@@ -140,11 +140,11 @@ jobs:
           enable-cache: true
       - run: uv sync --all-extras --dev
       - run: uv run python -m backend.scripts.apply_schema
-      - name: Cache the local embedding model (free, public, never committed)
+      - name: Cache the local embedding and reranker models (free, public, never committed)
         uses: actions/cache@v4
         with:
           path: data/models
-          key: embedding-model-bge-small-en-v1.5
+          key: local-models-bge-small-en-v1.5-ms-marco-minilm-l12
       - run: uv run python -m backend.scripts.fetch_srd
       - run: uv run python -m backend.scripts.load_srd --doc srd52 --apply
       - name: Every gold id names a real section
@@ -167,10 +167,19 @@ jobs:
             ${BASELINE:+--check "$BASELINE"} | tee rules-eval-blended.txt
         env:
           BASELINE: ${{ hashFiles('evals/baselines/rules-first-hit-blended.json') != '' && 'evals/baselines/rules-first-hit-blended.json' || '' }}
+      - name: Score blended plus the local reranker, and fail on any drop from its own baseline
+        shell: bash
+        run: |
+          uv run python -m backend.scripts.eval_retrieval --embeddings on --rerank on \
+            --questions evals/rules-questions.yaml --verbose \
+            --save rules-run-reranked.json --label "ci blended plus reranker ${GITHUB_SHA}" \
+            ${BASELINE:+--check "$BASELINE"} | tee rules-eval-reranked.txt
+        env:
+          BASELINE: ${{ hashFiles('evals/baselines/rules-first-hit-reranked.json') != '' && 'evals/baselines/rules-first-hit-reranked.json' || '' }}
       - name: Print the saved runs (ids and outcomes only), so a baseline can be copied from the log
         # Also when the gate fails: a RISE fails it, and that is when a baseline is copied.
         if: always()
-        run: cat rules-run.json rules-run-blended.json
+        run: cat rules-run.json rules-run-blended.json rules-run-reranked.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -180,6 +189,8 @@ jobs:
             rules-eval.txt
             rules-run-blended.json
             rules-eval-blended.txt
+            rules-run-reranked.json
+            rules-eval-reranked.txt
 
   guards:
     # The shrink-only baselines (vulture, complexity, size, comment share, the

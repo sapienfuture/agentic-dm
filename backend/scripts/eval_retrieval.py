@@ -225,6 +225,10 @@ def main() -> int:
         "--embeddings", choices=("on", "off"),
         help="override the settings switch, to score the lookup both ways",
     )
+    parser.add_argument(
+        "--rerank", choices=("on", "off"),
+        help="override the settings switch for the local reranker (reference books only)",
+    )
     parser.add_argument("--label", default="", help="what this run is testing")
     parser.add_argument(
         "--check-gold", action="store_true",
@@ -262,7 +266,7 @@ def main() -> int:
             return 1
         print(f"every gold id exists ({len(questions)} questions)")
 
-    rows = _run(questions, args.limit, args.embeddings)
+    rows = _run(questions, args.limit, args.embeddings, args.rerank)
     books = sorted({book_of(q) for q in questions})
     print(f"canon retrieval @ limit={args.limit}, {len(questions)} questions")
     print()
@@ -290,15 +294,20 @@ def main() -> int:
     return 0
 
 
-def _run(questions: list[dict], limit: int, embeddings: str | None) -> list[dict]:
+def _run(
+    questions: list[dict], limit: int, embeddings: str | None, rerank: str | None = None
+) -> list[dict]:
     """One retriever per book, chosen by the question's gold id, not a flag."""
     switch = None if embeddings is None else embeddings == "on"
+    rerank_switch = None if rerank is None else rerank == "on"
     retrievers: dict[str, CanonRetriever] = {}
     rows = []
     for question in questions:
         book = book_of(question)
         if book not in retrievers:
-            retrievers[book] = CanonRetriever(limit=limit, book=book, embeddings=switch)
+            retrievers[book] = CanonRetriever(
+                limit=limit, book=book, embeddings=switch, rerank=rerank_switch
+            )
         rows.append(score(question, retrievers[book].retrieve(question["question"])))
     return rows
 
