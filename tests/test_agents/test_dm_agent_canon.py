@@ -86,6 +86,32 @@ def agent(monkeypatch):
     return built
 
 
+def a_model(completions=None):
+    """A stand-in for the OpenAI client: the network edge, and nothing past it."""
+    return SimpleNamespace(chat=SimpleNamespace(completions=completions or FakeCompletions()))
+
+
+@pytest.mark.asyncio
+class TestTheModelClientIsInjected:
+    """The model is an outside service, so it comes in through the door the
+    canon does. Building an agent must not need a key: CI has none, and a
+    test that stubs the model should never have to reach past it."""
+
+    async def test_an_agent_builds_without_a_key_when_given_a_client(self, monkeypatch):
+        monkeypatch.setattr("backend.agents.dm_agent.settings.openai_api_key", "")
+        model = a_model()
+        built = DMAgent(canon=FakeRetriever(a_retrieval()), client=model)
+        assert built.openai is model
+
+    async def test_the_injected_client_is_the_one_called(self, monkeypatch):
+        monkeypatch.setattr("backend.agents.dm_agent.settings.openai_api_key", "")
+        completions = FakeCompletions()
+        built = DMAgent(canon=FakeRetriever(a_retrieval()), client=a_model(completions))
+        response = await built.process_message("Who is Ismark?")
+        assert response.message == "an answer"
+        assert completions.messages, "the injected client was never asked"
+
+
 def system_text(agent) -> str:
     sent = agent.openai.chat.completions.messages
     return "\n".join(m["content"] for m in sent if m["role"] == "system")

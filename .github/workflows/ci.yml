@@ -37,6 +37,9 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      # Next generates the route types (LayoutProps, PageProps) that the app
+      # imports; without them tsc reports names it cannot find.
+      - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npx eslint src --max-warnings 0
       - run: npx vitest run
@@ -69,6 +72,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-extras --dev
+      - run: uv run ruff check
       - name: Apply the graph's constraints
         # A fresh instance has none, and several tests exist to prove a
         # collision is refused rather than silently doubling a node.
