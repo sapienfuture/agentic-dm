@@ -1,8 +1,8 @@
 """Database connection management for Neo4j."""
 
+from collections.abc import Generator
 from contextlib import contextmanager
 from functools import lru_cache
-from typing import Generator
 
 from neo4j import READ_ACCESS, Driver, GraphDatabase
 

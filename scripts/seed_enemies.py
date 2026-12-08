@@ -3,6 +3,7 @@
 
 import json
 import sys
+
 sys.path.insert(0, "/Users/csinger/projects/agentic-dm")
 
 from backend.graph.operations import CampaignGraphOps
@@ -138,7 +139,9 @@ def create_orc(graph_ops: CampaignGraphOps, name: str, variant: str = "warrior")
     return entity
 
 
-def create_wizard(graph_ops: CampaignGraphOps, name: str, school: str = "evocation", friendly: bool = False) -> dict:
+def create_wizard(
+    graph_ops: CampaignGraphOps, name: str, school: str = "evocation", friendly: bool = False
+) -> dict:
     """Create a level 3 wizard NPC with spellcasting."""
 
     stat_block = {
@@ -189,7 +192,10 @@ def create_wizard(graph_ops: CampaignGraphOps, name: str, school: str = "evocati
                 "damage_type": "lightning",
                 "range": 5,
                 "attack_type": "melee spell attack",
-                "effect": "Target can't take reactions until start of its next turn. Advantage if target wearing metal armor.",
+                "effect": (
+                    "Target can't take reactions until start of its next turn. Advantage if "
+                    "target wearing metal armor."
+                ),
             },
         ],
         "spell_slots": {
@@ -202,13 +208,19 @@ def create_wizard(graph_ops: CampaignGraphOps, name: str, school: str = "evocati
                 "level": 1,
                 "damage": "3d4+3",
                 "damage_type": "force",
-                "description": "Three darts of magical force automatically hit. Each deals 1d4+1 force damage.",
+                "description": (
+                    "Three darts of magical force automatically hit. Each deals 1d4+1 force "
+                    "damage."
+                ),
                 "auto_hit": True,
             },
             {
                 "name": "Shield",
                 "level": 1,
-                "description": "Reaction: +5 AC until start of next turn, including against triggering attack.",
+                "description": (
+                    "Reaction: +5 AC until start of next turn, including against triggering "
+                    "attack."
+                ),
                 "casting_time": "reaction",
             },
             {
@@ -224,35 +236,54 @@ def create_wizard(graph_ops: CampaignGraphOps, name: str, school: str = "evocati
                 "damage_type": "fire",
                 "save": "DEX",
                 "area": "15-foot cone",
-                "description": "Each creature in cone makes DEX save. 3d6 fire on fail, half on success.",
+                "description": (
+                    "Each creature in cone makes DEX save. 3d6 fire on fail, half on success."
+                ),
             },
             {
                 "name": "Scorching Ray",
                 "level": 2,
                 "damage": "2d6",
                 "damage_type": "fire",
-                "description": "Three rays, each requires ranged spell attack. 2d6 fire damage per ray. Can target same or different creatures.",
+                "description": (
+                    "Three rays, each requires ranged spell attack. 2d6 fire damage per ray. "
+                    "Can target same or different creatures."
+                ),
                 "num_attacks": 3,
             },
             {
                 "name": "Misty Step",
                 "level": 2,
-                "description": "Bonus action: Teleport up to 30 feet to unoccupied space you can see.",
+                "description": (
+                    "Bonus action: Teleport up to 30 feet to unoccupied space you can see."
+                ),
                 "casting_time": "bonus action",
             },
         ],
         "special_abilities": [
             {
                 "name": "Arcane Recovery",
-                "description": "Once per day during short rest, recover spell slots up to half wizard level (1 slot).",
+                "description": (
+                    "Once per day during short rest, recover spell slots up to half wizard "
+                    "level (1 slot)."
+                ),
             },
             {
                 "name": "Evocation Savant" if school == "evocation" else "School Savant",
-                "description": "Copying evocation spells costs half time and gold." if school == "evocation" else f"Specializes in {school} magic.",
+                "description": (
+                    "Copying evocation spells costs half time and gold."
+                    if school == "evocation"
+                    else f"Specializes in {school} magic."
+                ),
             },
             {
                 "name": "Sculpt Spells" if school == "evocation" else "School Feature",
-                "description": "When casting evocation spell, can choose Int mod (3) creatures to auto-succeed on saves and take no damage." if school == "evocation" else "School-specific ability.",
+                "description": (
+                    "When casting evocation spell, can choose Int mod (3) creatures to "
+                    "auto-succeed on saves and take no damage."
+                    if school == "evocation"
+                    else "School-specific ability."
+                ),
             },
         ],
     }
@@ -287,7 +318,10 @@ def create_wizard(graph_ops: CampaignGraphOps, name: str, school: str = "evocati
     entity = graph_ops.create_entity(
         name=name,
         entity_type=EntityType.NPC,
-        description=f"A cunning {school} wizard in dark robes, arcane symbols glowing faintly on the fabric. Eyes gleam with dangerous intelligence.",
+        description=(
+            f"A cunning {school} wizard in dark robes, arcane symbols glowing faintly on the "
+            "fabric. Eyes gleam with dangerous intelligence."
+        ),
         properties={
             "race": "human",
             "class": "wizard",
@@ -338,7 +372,9 @@ def create_guard(graph_ops: CampaignGraphOps, name: str, rank: str = "guard") ->
         "special_abilities": [
             {
                 "name": "Protection",
-                "description": "Can impose disadvantage on attack roll against adjacent ally as reaction",
+                "description": (
+                    "Can impose disadvantage on attack roll against adjacent ally as reaction"
+                ),
             }
         ],
     }
@@ -361,7 +397,10 @@ def create_guard(graph_ops: CampaignGraphOps, name: str, rank: str = "guard") ->
     entity = graph_ops.create_entity(
         name=name,
         entity_type=EntityType.NPC,
-        description=f"A disciplined {rank} in polished armor, standing ready to protect those under their charge.",
+        description=(
+            f"A disciplined {rank} in polished armor, standing ready to protect those under "
+            "their charge."
+        ),
         properties={
             "race": "human",
             "role": rank,

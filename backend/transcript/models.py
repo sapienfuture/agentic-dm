@@ -1,12 +1,8 @@
 """Data models for transcript processing."""
 
-from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 from pydantic import BaseModel, Field
-
-from backend.graph.schema import EntityType
 
 
 class SpeakerRole(str, Enum):
@@ -22,7 +18,7 @@ class Speaker(BaseModel):
 
     name: str
     role: SpeakerRole = SpeakerRole.UNKNOWN
-    character_name: Optional[str] = None  # Character they're playing
+    character_name: str | None = None  # Character they're playing
     aliases: list[str] = Field(default_factory=list)  # Other names they might use
 
     def matches(self, name: str) -> bool:
@@ -39,11 +35,11 @@ class TranscriptSegment(BaseModel):
     """A single segment/turn in the transcript."""
 
     index: int  # Position in transcript
-    speaker: Optional[str] = None  # Speaker name/identifier
+    speaker: str | None = None  # Speaker name/identifier
     speaker_role: SpeakerRole = SpeakerRole.UNKNOWN
     text: str
-    timestamp: Optional[str] = None  # Original timestamp if present
-    character_name: Optional[str] = None  # Character being played
+    timestamp: str | None = None  # Original timestamp if present
+    character_name: str | None = None  # Character being played
 
     # Extraction results (populated during processing)
 

@@ -1,21 +1,22 @@
 # server.py  — FastMCP, minimal graph tools
-import os, yaml
-from typing import List, Dict, Any
+import os
+from typing import Any
 
+import yaml
 from dotenv import load_dotenv
-from neo4j import GraphDatabase, Driver
 
 # ✨ FastMCP API
 from mcp.server.fastmcp import FastMCP
+from neo4j import Driver, GraphDatabase
 
 load_dotenv()
 
 # ---- Config (schema.yml) ----
 SCHEMA = yaml.safe_load(open("schema.yml"))
 E_LABEL: str = SCHEMA["entity_label"]
-NODE_FIELDS: List[str] = SCHEMA["node_properties"]
-NAV_RELS: List[str] = SCHEMA["nav_relationships"]
-SEARCH_FIELDS: List[str] = SCHEMA.get(
+NODE_FIELDS: list[str] = SCHEMA["node_properties"]
+NAV_RELS: list[str] = SCHEMA["nav_relationships"]
+SEARCH_FIELDS: list[str] = SCHEMA.get(
     "searchable_node_properties", ["name", "summary", "tags"]
 )
 
@@ -74,13 +75,13 @@ mcp = FastMCP("neo4j-mcp-basic")
 
 
 @mcp.tool()
-def schema_describe() -> Dict[str, Any]:
+def schema_describe() -> dict[str, Any]:
     """Return the configured graph schema."""
     return SCHEMA
 
 
 @mcp.tool()
-def graph_get_node(id: str) -> Dict[str, Any] | None:
+def graph_get_node(id: str) -> dict[str, Any] | None:
     """Fetch a node by id."""
     with driver.session() as s:
         rec = s.run(CYPHER_GET_NODE, id=id).single()
@@ -89,8 +90,8 @@ def graph_get_node(id: str) -> Dict[str, Any] | None:
 
 @mcp.tool()
 def graph_neighbors(
-    id: str, max_hops: int = 1, types: List[str] = []
-) -> Dict[str, Any] | None:
+    id: str, max_hops: int = 1, types: list[str] = []
+) -> dict[str, Any] | None:
     """Fetch neighboring nodes within N hops (optionally filter by labels)."""
     with driver.session() as s:
         rec = s.run(
@@ -102,7 +103,7 @@ def graph_neighbors(
 
 
 @mcp.tool()
-def graph_search(q: str, k: int = 8, types: List[str] = []) -> List[Dict[str, Any]]:
+def graph_search(q: str, k: int = 8, types: list[str] = []) -> list[dict[str, Any]]:
     """Substring search over name/summary/tags."""
     with driver.session() as s:
         rows = s.run(CYPHER_SEARCH, q=q, k=k, types=types)

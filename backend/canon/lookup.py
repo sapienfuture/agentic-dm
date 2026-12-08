@@ -331,7 +331,8 @@ ORDER BY chapter_index, section_index, mention_id
 #: sentence writes (mention_a, b) and (mention_b, a) -- and drawing it twice
 #: would put two identical lines between the same two dots.
 TOGETHER = """
-MATCH (a:Entity {plane:$plane})<-[:REFERS_TO]-(m:Mention)-[:CO_OCCURS_WITH]->(b:Entity {plane:$plane})
+MATCH (a:Entity {plane:$plane})<-[:REFERS_TO]-(m:Mention)
+      -[:CO_OCCURS_WITH]->(b:Entity {plane:$plane})
 WHERE a.id IN $ids AND b.id IN $ids AND a.id < b.id
 RETURN a.name AS source, b.name AS target, count(DISTINCT m) AS sentences
 ORDER BY sentences DESC, source, target

@@ -62,8 +62,8 @@ import re
 import sys
 
 from backend.canon.assembler import slugify
-from backend.graph.schema import EntityType
 from backend.core.database import neo4j_session, read_only_session
+from backend.graph.schema import EntityType
 
 KEYED = re.compile(r"^[a-z]{1,2}\d+[a-z]?-")
 

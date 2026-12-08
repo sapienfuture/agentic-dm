@@ -52,8 +52,8 @@ def read_source() -> tuple[list[dict], list[dict]]:
         nodes = [
             {"key": r["key"], "labels": r["labels"], "props": dict(r["props"])}
             for r in session.run(
-                f"MATCH (n) RETURN elementId(n) AS key, labels(n) AS labels, "
-                f"properties(n) AS props"
+                "MATCH (n) RETURN elementId(n) AS key, labels(n) AS labels, "
+                "properties(n) AS props"
             )
         ]
         edges = [

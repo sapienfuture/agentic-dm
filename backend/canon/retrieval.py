@@ -1075,7 +1075,6 @@ class CanonRetriever:
             if not named:
                 named = find_names(question, forms, fold_case=True)
                 loose = bool(named)
-            carried = False
             # THE FOCUS IS TRIED BEFORE THE CONVERSATION AND BEFORE THE TEXT
             # FALLBACK, because it is better evidence than either. What the DM
             # is looking at right now beats what they were talking about three

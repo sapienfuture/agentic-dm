@@ -81,9 +81,33 @@ def a_retrieval(text="Ismark sits by himself at a corner table.") -> Retrieval:
 @pytest.fixture
 def agent(monkeypatch):
     """A DMAgent whose model is inert."""
-    built = DMAgent(canon=FakeRetriever(a_retrieval()))
-    built.openai = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
-    return built
+    return DMAgent(canon=FakeRetriever(a_retrieval()), client=a_model())
+
+
+def a_model(completions=None):
+    """A stand-in for the OpenAI client: the network edge, and nothing past it."""
+    return SimpleNamespace(chat=SimpleNamespace(completions=completions or FakeCompletions()))
+
+
+@pytest.mark.asyncio
+class TestTheModelClientIsInjected:
+    """The model is an outside service, so it comes in through the door the
+    canon does. Building an agent must not need a key: CI has none, and a
+    test that stubs the model should never have to reach past it."""
+
+    async def test_an_agent_builds_without_a_key_when_given_a_client(self, monkeypatch):
+        monkeypatch.setattr("backend.agents.dm_agent.settings.openai_api_key", "")
+        model = a_model()
+        built = DMAgent(canon=FakeRetriever(a_retrieval()), client=model)
+        assert built.openai is model
+
+    async def test_the_injected_client_is_the_one_called(self, monkeypatch):
+        monkeypatch.setattr("backend.agents.dm_agent.settings.openai_api_key", "")
+        completions = FakeCompletions()
+        built = DMAgent(canon=FakeRetriever(a_retrieval()), client=a_model(completions))
+        response = await built.process_message("Who is Ismark?")
+        assert response.message == "an answer"
+        assert completions.messages, "the injected client was never asked"
 
 
 def system_text(agent) -> str:
@@ -131,10 +155,7 @@ class TestWhenTheGraphIsUnreachable:
     async def test_a_dead_neo4j_degrades_rather_than_crashing_mid_session(
         self, monkeypatch
     ):
-        agent = DMAgent(canon=FakeRetriever(boom=True))
-        agent.openai = SimpleNamespace(
-            chat=SimpleNamespace(completions=FakeCompletions())
-        )
+        agent = DMAgent(canon=FakeRetriever(boom=True), client=a_model())
         response = await agent.process_message("Who is Ismark?")
         assert response.message == "an answer"
 
@@ -148,10 +169,7 @@ class TestWhenTheGraphIsUnreachable:
         whole path exists to prevent, appearing only when the database is down
         and only in production.
         """
-        agent = DMAgent(canon=FakeRetriever(boom=True))
-        agent.openai = SimpleNamespace(
-            chat=SimpleNamespace(completions=FakeCompletions())
-        )
+        agent = DMAgent(canon=FakeRetriever(boom=True), client=a_model())
         await agent.process_message("Who is Ismark?")
         assert BLOCK_MARK in system_text(agent)
         assert "nothing retrieved" in system_text(agent)
@@ -192,8 +210,7 @@ class TestTheReportSaysWhichPathFoundWhat:
         )
 
     async def _report(self, monkeypatch, retrieval: Retrieval) -> dict:
-        built = DMAgent(canon=FakeRetriever(retrieval))
-        built.openai = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+        built = DMAgent(canon=FakeRetriever(retrieval), client=a_model())
         result = await built.process_message("q", use_canon=True)
         return result.retrieval
 
@@ -255,9 +272,7 @@ class TestTheToolLoop:
     into the subgraph; the transcript of finding it does not."""
 
     async def _agent(self, monkeypatch, completions):
-        built = DMAgent(canon=FakeRetriever(a_retrieval()))
-        built.openai = SimpleNamespace(chat=SimpleNamespace(completions=completions))
-        return built
+        return DMAgent(canon=FakeRetriever(a_retrieval()), client=a_model(completions))
 
     async def test_a_turn_with_no_tool_calls_is_one_call(self, monkeypatch):
         """The common case must not have become more expensive."""
