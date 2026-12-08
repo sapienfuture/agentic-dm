@@ -65,8 +65,9 @@ interface TurnEvent extends EventBase {
   replied_at: string | null
 }
 
-/** A quote the server verified: the ids, the model's words as written in the
- *  reply, and the section's own words, which are what may be shown as the book. */
+/** A quote the server verified: the one section id whose text holds it, the
+ *  model's words as written in the reply, and the section's own words, which are
+ *  what may be shown as the book. */
 export interface VerifiedQuote {
   cite: string[]
   quote: string
@@ -179,9 +180,6 @@ export type Voice =
 //: write a quoted rule and as `backend/agents/checks.py` reads one.
 const CITED_QUOTE = /["“]([^"“”]{1,800})["”]\s*[,.;:]?\s*\[([^\]]+)\]/g
 
-const sameIds = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((id, i) => id === b[i])
-
 /**
  * Split a GM reply into the DM's voice (DESIGN.md §6): story stays plain, and a
  * quoted rule becomes a book block only when the server verified it
@@ -199,7 +197,7 @@ export function voiceOf(reply: string, quotes: VerifiedQuote[] = []): Voice[] {
   }
   for (const m of reply.matchAll(CITED_QUOTE)) {
     const ids = m[2].split(/[;,]/).map((s) => s.trim()).filter(Boolean)
-    const found = quotes.find((q) => q.quote === m[1].trim() && sameIds(q.cite, ids))
+    const found = quotes.find((q) => q.quote === m[1].trim() && q.cite.every((id) => ids.includes(id)))
     if (!found) continue
     story(reply.slice(at, m.index))
     out.push({ kind: 'book', slice: found.slice, cite: found.cite.join('; ') })

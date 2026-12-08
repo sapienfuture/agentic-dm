@@ -125,20 +125,30 @@ def _slice_of(quote: str, text: str) -> str | None:
     return " … ".join(pieces) if pieces else None
 
 
+#: A scrap like "0" or "the" is in nearly every section; a book block needs words.
+MIN_QUOTE_WORDS = 2
+_WORDS = re.compile(r"[^\W\d_]{2,}")
+
+
 def verified_quotes(reply: str, sections: Mapping[str, str]) -> list[dict]:
     """Each cited quote that is a slice of a section this turn's lookup RETURNED.
 
     `sections` is `{id: text}` from `sections_returned`, never the canon shown with
     the question: with no text there is nothing to check the words against. Returns
-    `{cite, quote, slice}`: the ids, the model's words as written (to find them in
-    the reply) and the book's own words (what a screen may show as the book).
+    `{cite, quote, slice}`: the one id whose text holds it, the model's words as
+    written (to find them in the reply) and the book's own words (what a screen may
+    show as the book).
     """
     out = []
     for match in _CITED_QUOTE.finditer(reply):
         quote, ids = match.group(1).strip(), _ids_in(match.group(2))
+        if len(_WORDS.findall(quote)) < MIN_QUOTE_WORDS:
+            continue
         for section_id in ids:
             if section_id in sections and (cut := _slice_of(quote, sections[section_id])):
-                out.append({"cite": ids, "quote": quote, "slice": cut})
+                # Only the section that holds the words: naming a second id from
+                # the same bracket would attribute the book's words to it too.
+                out.append({"cite": [section_id], "quote": quote, "slice": cut})
                 break
     return out
 

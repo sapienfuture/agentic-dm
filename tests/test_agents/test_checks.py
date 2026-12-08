@@ -4,6 +4,10 @@ and a roll in the reply is one the roller made.
 Each check reports; none hides or fixes the reply. Pure functions, no model.
 """
 
+import re
+
+import pytest
+
 from backend.agents import checks
 
 FIREBALL = (
@@ -204,3 +208,23 @@ class TestVerifiedQuotes:
         # No text was returned to check the words against, so they stay the model's.
         reply = '"Anything at all." [srd52:rules/shown-only]'
         assert checks.verified_quotes(reply, LOOKED_UP) == []
+
+    def test_the_block_names_only_the_section_that_holds_the_words(self):
+        two = {"x:a": "While grappled, your Speed is 0.", "x:b": "Something else entirely."}
+        (got,) = checks.verified_quotes('"your Speed is 0" [x:a; x:b]', two)
+        assert got["cite"] == ["x:a"]
+
+    def test_a_scrap_too_short_to_be_a_rule_is_not_verified(self):
+        # "0" or "the" is in nearly every section; a book block needs words.
+        for scrap in ('"0"', '"the"', '"."'):
+            assert checks.verified_quotes(f"{scrap} [srd52:spells/fireball]", LOOKED_UP) == []
+
+    @pytest.mark.parametrize("section", [
+        "While *grappled*, your Speed\n\n  is 0.",
+        "While grap­pled, your _Speed_ is 0.",
+        "While grappled,   your Speed is 0*",
+    ])
+    def test_the_slice_is_always_inside_the_section_with_markers_removed(self, section):
+        reply = '"While grappled, your Speed is 0." [x:a]'
+        (got,) = checks.verified_quotes(reply, {"x:a": section})
+        assert got["slice"] in re.sub(r"[_*­]+", "", section)

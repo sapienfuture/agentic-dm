@@ -146,6 +146,14 @@ describe("the DM's voice (§6)", () => {
     expect(container.querySelector('[data-source="book"]')).toBeNull()
   })
 
+  it('a bracket naming more ids still matches, and the block names only the verified one', () => {
+    const reply = `"${VERIFIED[0].quote}" [${CITE}; 13a2e-hh:combat/rounds]`
+    render(<SoloChat events={[turn(reply, VERIFIED)]} {...props} />)
+    const block = screen.getByText(/the escalation die rises by one/).closest('[data-source="book"]')
+    expect(block?.textContent).toContain(CITE)
+    expect(block?.textContent).not.toContain('combat/rounds')
+  })
+
   it('a reply with no quoted rule is one plain paragraph', () => {
     const { container } = render(<SoloChat events={[turn('The goblin flees.')]} {...props} />)
     expect(container.querySelector('[data-source]')).toBeNull()
