@@ -39,6 +39,7 @@ If the change touches rules quoting, the DM agent, `backend/player/`, access or 
 - Backend: `docker compose up -d neo4j-test`, then the tests for what you touched (`uv run pytest -q tests/<area>`), `uv run ruff check`, and `uv run pytest -q tests/test_guards -m "not ci_only"`. CI runs the rest.
 - Web (in `web/`): `npx next typegen && npx tsc --noEmit`, `npx eslint src --max-warnings 0`, vitest on the touched files.
 - Retrieval, rules or DM agent changed: `rules-eval-check`.
+- Added or changed a guard (a refusal, a grant clause, a sign-in branch, "waits for an OK"): `mutation-check`, and list it in `tools/mutation/guards.yaml`.
 - Then check the diff with `constraint-driven-development`.
 
 ## 6. Draft PR

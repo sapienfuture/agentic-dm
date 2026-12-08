@@ -3,7 +3,6 @@
   "backend/agents/dm_agent.py::clear_history::method",
   "backend/agents/dm_agent.py::get_conversation_history::method",
   "backend/agents/generator.py::kind_of::function",
-  "backend/api/auth.py::require_reader::function",
   "backend/api/routes/access.py::looks_like_an_address::method",
   "backend/api/routes/homebrew.py::_askable::method",
   "backend/api/routes/lab.py::_askable::method",

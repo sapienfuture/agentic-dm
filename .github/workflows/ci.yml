@@ -220,6 +220,55 @@ jobs:
           origin/${{ github.base_ref }} ${{ github.event.pull_request.head.sha }}
           --event-path "$GITHUB_EVENT_PATH"
 
+  mutation:
+    # Proves the guards in tools/mutation/guards.yaml are tested: each one is
+    # changed in a scratch copy and its tests must fail. Runs only the targets
+    # whose source or tests this pull request changes (all of them when the
+    # checker or its list changes), so any other PR skips it in seconds: the
+    # test Neo4j is started by a step, not as a service, for that reason.
+    name: mutation — guards fail their tests when removed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      NEO4J_URI: bolt://localhost:7688
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Which guarded files changed
+        id: scope
+        run: |
+          targets=$(uv run --no-project --with pyyaml python tools/mutation/mutation_check.py \
+            --list tools/mutation/guards.yaml --changed-since origin/${{ github.base_ref }} --dry-run)
+          echo "$targets"
+          if [ -n "$targets" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "No guarded file changed; nothing to check."; fi
+      - name: Start the test Neo4j
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          docker run -d --name neo4j-test -p 7688:7687 -p 7474:7474 -e NEO4J_AUTH=neo4j/testpassword \
+            -e 'NEO4J_PLUGINS=["apoc"]' neo4j:5-community
+      - if: steps.scope.outputs.run == 'true'
+        run: uv sync --all-extras --dev
+      - name: Wait for Neo4j, then apply the graph's constraints
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:7474 > /dev/null && break
+            sleep 3
+          done
+          curl -sf http://localhost:7474 > /dev/null || { docker logs neo4j-test | tail -40; exit 1; }
+          uv run python -m backend.scripts.apply_schema
+      - name: Remove each guard and run its tests
+        if: steps.scope.outputs.run == 'true'
+        run: >-
+          uv run python tools/mutation/mutation_check.py
+          --list tools/mutation/guards.yaml --changed-since origin/${{ github.base_ref }}
+
   security:
     # gitleaks over the whole history (--redact: a secret is never printed) and
     # osv-scanner over the lockfiles. Both binaries are pinned by version and
