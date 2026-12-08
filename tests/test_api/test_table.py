@@ -505,3 +505,72 @@ class TestImaginedPortraits:
         got = client.post("/api/table/portrait/draft", json={
             "campaign": SLUG, "entity_id": f"{PREFIX}:nobody"})
         assert got.status_code == 404
+
+
+class TestADraftPortraitClaimsNothing:
+    """`/portrait/draft` stores nothing, so it must not claim an unowned table.
+
+    `guard` claims as it checks; a dry run uses `may_touch`, as `draft_expansion`
+    does. The image call is faked: no key, no model, no cost.
+    """
+
+    PIXEL = TestImaginedPortraits.PIXEL
+
+    @pytest.fixture
+    def alice(self, monkeypatch):
+        from backend.api import auth
+        from backend.core.config import settings
+
+        token = auth.mint_token()
+        monkeypatch.setattr(settings, "access_tokens", f"alice:{auth.fingerprint(token)}")
+        return {"Authorization": f"Bearer {token}"}
+
+    @pytest.fixture
+    def no_model(self, monkeypatch):
+        import openai
+
+        pixel = self.PIXEL
+
+        class _Images:
+            async def generate(self, **_):
+                return type("Made", (), {"data": [type("P", (), {"b64_json": pixel})()]})()
+
+        class _Client:
+            def __init__(self, **_):
+                self.images = _Images()
+
+        monkeypatch.setattr(openai, "AsyncOpenAI", _Client)
+
+    def _owner(self, session):
+        return session.run("MATCH (c:Campaign {slug:$s}) RETURN c.owner AS o",
+                           {"s": SLUG}).single()["o"]
+
+    def test_a_draft_leaves_an_unowned_table_unowned(self, table, alice, no_model):
+        got = client.post("/api/table/portrait/draft", headers=alice,
+                          json={"campaign": SLUG, "entity_id": NPC})
+        assert got.status_code == 200
+        assert got.json()["image"] == self.PIXEL
+        assert not self._owner(table)
+
+    def test_a_draft_for_nobody_leaves_it_unowned_too(self, table, alice):
+        got = client.post("/api/table/portrait/draft", headers=alice,
+                          json={"campaign": SLUG, "entity_id": f"{PREFIX}:nobody"})
+        assert got.status_code == 404
+        assert not self._owner(table)
+
+    def test_keeping_one_still_claims_it(self, table, alice):
+        """The write still goes through `guard`, so ownership arrives with the
+        first thing actually stored."""
+        got = client.post("/api/table/portrait/keep", headers=alice, json={
+            "campaign": SLUG, "entity_id": NPC, "prompt": "a weary man",
+            "generator": "gpt-image-1", "image": self.PIXEL})
+        assert got.status_code == 200
+        assert self._owner(table) == "alice"
+
+    def test_a_draft_on_someone_elses_table_is_still_refused(self, table, alice):
+        """`may_touch` drops the claim, not the check."""
+        table.run("MATCH (c:Campaign {slug:$s}) SET c.owner = 'bob'", {"s": SLUG}).consume()
+        got = client.post("/api/table/portrait/draft", headers=alice,
+                          json={"campaign": SLUG, "entity_id": NPC})
+        assert got.status_code == 403
+        assert self._owner(table) == "bob"
