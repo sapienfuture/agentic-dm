@@ -28,6 +28,7 @@ silhouetted, because a blurred pin is a spoiler of EXISTENCE.
 
 from __future__ import annotations
 
+
 def map_id(slug: str, name: str) -> str:
     """`hb:<campaign>:map-<slug>`, self-identifying like every campaign node."""
     from backend.canon.assembler import slugify

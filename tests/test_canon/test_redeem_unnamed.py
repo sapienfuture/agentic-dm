@@ -34,7 +34,7 @@ def graph():
 
 def _entity(session, suffix, name, marked=True, alias=None):
     session.run(
-        f"CREATE (e:Entity:NPC {{id:$id, plane:'canon', name:$n}}) "
+        "CREATE (e:Entity:NPC {id:$id, plane:'canon', name:$n}) "
         + (f"SET e.{NAMED_BY_BOOK} = false " if marked else "")
         + ("CREATE (a:Alias {name:$a, normalized:$norm}) "
            "CREATE (a)-[:ALIAS_OF]->(e)" if alias else ""),

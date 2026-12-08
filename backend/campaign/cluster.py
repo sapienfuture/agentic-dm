@@ -40,7 +40,6 @@ so they are dropped and counted rather than written somewhere nobody looks.
 from __future__ import annotations
 
 from collections.abc import Mapping
-
 from dataclasses import dataclass, field
 
 #: A generated name that slugifies to nothing has no id to be given.
@@ -195,7 +194,7 @@ def plan_cluster(
     resolutions: dict[str, str] | None = None,
     #: What the campaign already holds, by id -- read by the caller, since this
     #: function touches no database. See `_kind_of`.
-    reused_kinds: "Mapping[str, str] | None" = None,
+    reused_kinds: Mapping[str, str] | None = None,
 ) -> ClusterPlan:
     """Turn a declared manifest into the exact write it implies.
 
@@ -320,7 +319,7 @@ def plan_cluster(
     )
 
 
-def _kind_of(entity_id: str, kinds: "Mapping[str, str] | None") -> str:
+def _kind_of(entity_id: str, kinds: Mapping[str, str] | None) -> str:
     """What a reused endpoint IS, from what the caller read out of the graph.
 
     A PARAMETER, WHICH IT WAS NOT. This module's whole claim is that
@@ -350,7 +349,7 @@ def _plan_edges(
     root_kind: str,
     accept_reversed: frozenset[str] = frozenset(),
     reused: list[tuple[str, str]] | None = None,
-    reused_kinds: "Mapping[str, str] | None" = None,
+    reused_kinds: Mapping[str, str] | None = None,
 ) -> tuple[tuple[tuple[str, str, str], ...], dict, tuple[tuple[str, str, str], ...]]:
     """Which declared relationships are writable. `(kept, dropped_by_reason)`.
 

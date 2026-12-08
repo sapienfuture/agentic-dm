@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.agents import canon_context
 from backend.api.routes import lab
 from backend.canon.retrieval import PATH_GRAPH, Anchor, Passage, Retrieval
 

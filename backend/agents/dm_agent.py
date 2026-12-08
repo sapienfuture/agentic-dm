@@ -307,7 +307,9 @@ class DMAgent:
             dice: DiceResult = result
             message = f"**Rolled {dice.expression}:** {dice.rolls}"
             if dice.modifier != 0:
-                message += f" + {dice.modifier}" if dice.modifier > 0 else f" - {abs(dice.modifier)}"
+                message += (
+                f" + {dice.modifier}" if dice.modifier > 0 else f" - {abs(dice.modifier)}"
+            )
             message += f" = **{dice.total}**"
             if dice.critical:
                 message += " (Critical!)" if dice.total > 10 else " (Critical Fail!)"

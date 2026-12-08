@@ -354,7 +354,7 @@ class Subgraph:
         }
 
     @classmethod
-    def restore(cls, payload: dict | None) -> "Subgraph":
+    def restore(cls, payload: dict | None) -> Subgraph:
         """A subgraph from a `snapshot`, or an empty one.
 
         TOLERANT OF A PARTIAL PAYLOAD, deliberately. This reads state written by

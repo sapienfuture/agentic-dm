@@ -172,7 +172,7 @@ def shares_only_a_surname(a: str, b: str) -> bool:
     return longer[-len(shorter):] != shorter
 
 
-def _partition(name: str, kinds: "Mapping[str, frozenset[str]] | None") -> str:
+def _partition(name: str, kinds: Mapping[str, frozenset[str]] | None) -> str:
     """`task`, `group`, or `thing`. Blocks never mix any two.
 
     AT BLOCKING, not at validation, for the reason `weak_words` is: a question
@@ -201,7 +201,7 @@ def blocks(
     *,
     cap: int = 40,
     common: int = 6,
-    kinds: "Mapping[str, frozenset[str]] | None" = None,
+    kinds: Mapping[str, frozenset[str]] | None = None,
 ) -> list[tuple[str, tuple[str, ...]]]:
     """Names that COULD be one thing, grouped by a word they share.
 

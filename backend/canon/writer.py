@@ -27,7 +27,8 @@ from typing import TYPE_CHECKING
 from neo4j.exceptions import Neo4jError
 
 from backend.canon.assembler import slugify
-from backend.canon.books import LEGACY as LEGACY_BOOK, BookScheme
+from backend.canon.books import LEGACY as LEGACY_BOOK
+from backend.canon.books import BookScheme
 from backend.canon.constraints import check_edges, exclusive_conflicts
 from backend.canon.gazetteer import Gazetteer
 from backend.canon.models import CandidateEdge, CandidateNode

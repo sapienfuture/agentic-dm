@@ -43,11 +43,9 @@ class TestDiceRolling:
     def test_critical_detection(self, tools):
         """Test critical detection on d20."""
         # Roll many times to catch critical
-        criticals_found = False
         for _ in range(100):
             result = tools.roll_dice("1d20")
             if result.critical:
-                criticals_found = True
                 assert result.rolls[0] in (1, 20)
                 break
         # It's possible but unlikely to not find any criticals in 100 rolls
@@ -98,11 +96,9 @@ class TestNPCGeneration:
 
     def test_npc_sometimes_has_secret(self, tools):
         """Test some NPCs have secrets."""
-        has_secret = False
         for _ in range(10):
             result = tools.generate_npc(role="merchant")
             if result.secret:
-                has_secret = True
                 break
         # At least one should have a secret in 10 generations
 

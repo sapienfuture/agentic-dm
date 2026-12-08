@@ -1,10 +1,9 @@
 """Tests for PDF processor."""
 
-import pytest
-from pathlib import Path
-from unittest.mock import MagicMock, patch
 
-from backend.ingestion.pdf_processor import PDFProcessor, DocumentChunk
+import pytest
+
+from backend.ingestion.pdf_processor import DocumentChunk, PDFProcessor
 
 
 class TestPDFProcessor:

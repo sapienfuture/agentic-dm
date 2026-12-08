@@ -3,6 +3,7 @@
 
 import json
 import sys
+
 sys.path.insert(0, "/Users/csinger/projects/agentic-dm")
 
 from backend.graph.operations import CampaignGraphOps
