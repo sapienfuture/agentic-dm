@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 """Load the System Reference Document as the rules everybody may read.
 
-    uv run python -m backend.scripts.load_srd --dry-run
-    uv run python -m backend.scripts.load_srd --apply
+    uv run python -m backend.scripts.load_srd --doc srd52 [--apply]
 
-The SRD's licence permits redistribution, so players may read it without the DM
-revealing it; `reference: true` on its `:Book` (read by `player/reader.py`) and the
-recorded `licence` say so. Owned books stay behind a token. No model runs:
-`canon/srd.py` reads headings. Re-runs replace everything under `srd:` in one
-transaction, and every write is bounded by that prefix, so no adventure is touched.
+The licence permits redistribution, so `reference: true` on the `:Book` (read by
+`player/reader.py`) makes it public; `licence` and `edition` are recorded beside it.
+No model runs. Re-runs replace everything under the document's prefix only.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -21,21 +19,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from backend.canon.assembler import slugify
-from backend.canon.srd import read
+from backend.canon.srd import Report, read
 from backend.core.database import neo4j_session
-
-PREFIX = "srd"
-TITLE = "System Reference Document 5.1"
-
-#: What makes it public, in the document's own words; recorded beside the mark.
-LICENCE = "Open Gaming License v1.0a"
-ATTRIBUTION = (
-    "System Reference Document 5.1 Copyright 2023, Wizards of the Coast, LLC. "
-    "Authors Mike Mearls, Jeremy Crawford, Chris Perkins, Rodney Thompson, "
-    "Peter Lee, James Wyatt, Robert J. Schwalb, Bruce R. Cordell, "
-    "Chris Sims, and Steve Townshend, based on original material by "
-    "E. Gary Gygax and Dave Arneson."
-)
+from backend.system.dnd5e import DOCUMENTS, RuleDocument, edition_label
 
 CLEAR = """
 MATCH (n) WHERE n.id STARTS WITH $prefix DETACH DELETE n
@@ -49,7 +35,8 @@ MERGE (b:Book {slug:$slug})
 SET b.id = $slug, b.title = $title, b.display_name = $title,
     b.plane = 'canon',
     // THE MARK THAT MAKES IT PUBLIC, and the reason it is allowed.
-    b.reference = true, b.licence = $licence, b.attribution = $attribution
+    b.reference = true, b.licence = $licence, b.attribution = $attribution,
+    b.edition = $edition
 RETURN b.slug AS slug
 """
 
@@ -61,7 +48,9 @@ MERGE (b)-[:HAS_CHAPTER]->(c)
 RETURN c.id AS id
 """
 
-#: Labels can't be Cypher parameters: a kind is interpolated only if it is in here.
+#: Labels can't be Cypher parameters, so a kind is interpolated only if listed here.
+BRACKET_TAG = re.compile(r"\s*\[[^\]]*\]\s*$")
+
 KINDS = ("SPELL", "ITEM", "MONSTER", "RULE")
 
 #: Section, entity and the mention joining them, or `player/retrieval.py` can't reach it.
@@ -70,7 +59,7 @@ ENTRY_PLAIN = """
 MATCH (c:Chapter {id:$chapter_id})
 CREATE (s:Section {
   id:$section_id, heading:$name, text:$text, plane:'canon',
-  index:$index, chapter_slug:$chapter
+  index:$index, chapter_slug:$chapter, edition:$edition
 })
 MERGE (c)-[:HAS_SECTION]->(s)
 CREATE (e:Entity:%s {id:$entity_id, name:$name, plane:'canon', kind:$kind,
@@ -84,44 +73,43 @@ RETURN e.id AS id
 """
 
 
-def write_entry_alias(tx, entity_id: str, name: str) -> None:
+def write_entry_aliases(tx, entity_id: str, name: str) -> None:
     from backend.canon.aliases import WriteAlias, write_aliases
 
-    write_aliases(tx, [WriteAlias(entity_id, name)], plane="canon")
+    write_aliases(tx, [WriteAlias(entity_id, form) for form in _aliases(name)],
+                  plane="canon")
 
 
-def load(pdf: Path, apply: bool) -> dict:
-    report = read(pdf)
-    counts = Counter(e.kind for e in report.entries)
-    totals = {
-        "entries": len(report.entries), "chapters": len(report.chapters),
-        "dropped_footers": report.dropped_footers,
-        "dropped_page_numbers": report.dropped_page_numbers,
-        "passed_over": report.passed_over, **counts,
-    }
-    if not apply:
-        return totals
+def _aliases(name: str) -> list[str]:
+    """`Blinded [Condition]` is asked for as `Blinded`."""
+    bare = BRACKET_TAG.sub("", name).strip()
+    return [name] if bare == name else [name, bare]
 
+
+def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
+    """Replace everything under `prefix` (the document's own by default)."""
+    prefix = prefix or doc.prefix
     # Names collide across kinds (`Shield`), so a repeat takes a suffix and is counted.
     seen: Counter[str] = Counter()
+    totals: dict = {}
     with neo4j_session() as session:
         removed = session.execute_write(
-            lambda tx: tx.run(CLEAR, {"prefix": f"{PREFIX}:"}).single()["n"])
+            lambda tx: tx.run(CLEAR, {"prefix": f"{prefix}:"}).single()["n"])
         session.execute_write(
-            lambda tx: tx.run(CLEAR_BOOK, {"slug": PREFIX}).single()["n"])
+            lambda tx: tx.run(CLEAR_BOOK, {"slug": prefix}).single()["n"])
         totals["removed_first"] = removed
 
         session.execute_write(lambda tx: tx.run(BOOK, {
-            "slug": PREFIX, "title": TITLE, "licence": LICENCE,
-            "attribution": ATTRIBUTION}).consume())
+            "slug": prefix, "title": doc.title, "licence": doc.licence,
+            "attribution": doc.attribution, "edition": doc.edition}).consume())
 
         chapters = {}
         for index, title in enumerate(report.chapters):
             slug = slugify(title)
-            chapter_id = f"{PREFIX}:{slug}"
+            chapter_id = f"{prefix}:{slug}"
             session.execute_write(lambda tx, i=index, t=title, s=slug,
                                   cid=chapter_id: tx.run(CHAPTER, {
-                                      "slug": PREFIX, "id": cid, "chapter": s,
+                                      "slug": prefix, "id": cid, "chapter": s,
                                       "title": t, "index": i}).consume())
             chapters[title] = (chapter_id, slug)
 
@@ -135,8 +123,8 @@ def load(pdf: Path, apply: bool) -> dict:
             if seen[slug] > 1:
                 slug = f"{slug}-{seen[slug]}"
                 duplicates += 1
-            entity_id = f"{PREFIX}:{slug}"
-            section_id = f"{PREFIX}:{chapter_slug}#{index}"
+            entity_id = f"{prefix}:{slug}"
+            section_id = f"{prefix}:{chapter_slug}#{index}"
             session.execute_write(lambda tx, e=entry, eid=entity_id,
                                   sid=section_id, cid=chapter_id,
                                   cs=chapter_slug, i=index: tx.run(
@@ -145,31 +133,50 @@ def load(pdf: Path, apply: bool) -> dict:
                                           "entity_id": eid, "name": e.name,
                                           "text": e.text, "kind": e.kind,
                                           "index": i, "chapter": cs,
+                                          "edition": doc.edition,
                                           "mention_id": f"{eid}@{sid}",
                                       }).consume())
             session.execute_write(lambda tx, eid=entity_id, n=entry.name:
-                                  write_entry_alias(tx, eid, n))
+                                  write_entry_aliases(tx, eid, n))
         totals["duplicate_names"] = duplicates
+    return totals
+
+
+def load(pdf: Path, doc: RuleDocument, apply: bool) -> dict:
+    report = read(pdf, doc.spec)
+    counts = Counter(e.kind for e in report.entries)
+    totals = {
+        "entries": len(report.entries), "chapters": len(report.chapters),
+        "dropped_footers": report.dropped_footers,
+        "dropped_page_numbers": report.dropped_page_numbers,
+        "passed_over": report.passed_over, **counts,
+    }
+    if apply:
+        totals.update(write(report, doc))
     return totals
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pdf", default="data/SRD-OGL_V5.1.pdf")
+    parser.add_argument("--doc", default="srd51", choices=sorted(DOCUMENTS),
+                        help="which rule document (srd51 = 2014, srd52 = 2024)")
+    parser.add_argument("--pdf", help="default: data/<the document's file>")
     parser.add_argument("--apply", action="store_true",
                         help="write it; without this nothing is stored")
     args = parser.parse_args()
 
-    pdf = Path(args.pdf)
+    doc = DOCUMENTS[args.doc]
+    pdf = Path(args.pdf or Path("data") / doc.filename)
     if not pdf.exists():
         print(f"no such file: {pdf}", file=sys.stderr)
         return 1
 
-    totals = load(pdf, apply=args.apply)
+    totals = load(pdf, doc, apply=args.apply)
     for key in sorted(totals):
         print(f"  {key:22} {totals[key]}")
     print("\nnothing written -- pass --apply" if not args.apply
-          else f"\nwritten as '{PREFIX}', marked reference under {LICENCE}")
+          else f"\nwritten as '{doc.prefix}' ({edition_label(doc.edition)}), "
+          f"marked reference under {doc.licence}")
     return 0
 
 

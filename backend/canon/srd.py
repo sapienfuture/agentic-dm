@@ -10,17 +10,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-#: Measured off the file: `GillSans-SemiBold` at four sizes carries every heading.
-LADDER = {25.9: 1, 18.0: 2, 13.9: 3, 12.0: 4}
-
-#: The page number, which shares the heading font and is not a heading.
-PAGE_NUMBER_SIZE = 10.8
-
-#: The running footer, in its own face.
-FOOTER_FONTS = ("Calibri-Italic",)
-
-HEADING_FONT = "GillSans"
-
 #: Typesetting whitespace between words: tab, CR, space, non-breaking space.
 SPACING = re.compile(r"[\t\r\u00a0 ]+")
 
@@ -67,12 +56,6 @@ class Report:
     passed_over: int = 0
 
 
-#: The SRD is typeset twice: stat-block names are `Calibri-Bold` 12pt, the same
-#: size as a GillSans spell name, so sizes alone read one of them wrong.
-STATBLOCK_FONT = "Calibri-Bold"
-STATBLOCK_SIZE = 12.0
-
-
 @dataclass(frozen=True)
 class Spec:
     """Where a chapter keeps its entries, and what they are."""
@@ -91,9 +74,25 @@ class Spec:
     statblock: bool = False
 
 
+@dataclass(frozen=True)
+class DocSpec:
+    """How one SRD PDF is typeset, measured off the file."""
+
+    ladder: dict[float, int]
+    heading_font: str
+    page_number_size: float
+    footer_fonts: tuple[str, ...]
+    entries: dict[str, Spec]
+    footer_size: float | None = None
+    statblock_font: str = "Calibri-Bold"
+    statblock_size: float = 12.0
+    #: The heading face also sets table heads: drop only the page number.
+    keep_other_heading_font: bool = False
+
+
 #: A table, not a heuristic: guessing "the deepest heading" breaks when a
 #: heading is added. Labels are `EntityType` members.
-ENTRIES: dict[str, Spec] = {
+SRD51_ENTRIES: dict[str, Spec] = {
     "Spellcasting": Spec("SPELL", under=("Spell Descriptions",), level=4),
     "Magic Items": Spec("ITEM", under=("Magic Items A-Z",), level=4),
     "Appendix PH-A: Conditions": Spec("RULE", level=4),
@@ -101,6 +100,17 @@ ENTRIES: dict[str, Spec] = {
     "Appendix MM-A: Miscellaneous Creatures": Spec("MONSTER", statblock=True),
     "Appendix MM-B: Nonplayer Characters": Spec("MONSTER", statblock=True),
 }
+
+
+#: The 2014 SRD 5.1. Measured off the file: `GillSans-SemiBold` at four sizes
+#: carries every heading.
+SRD51 = DocSpec(
+    ladder={25.9: 1, 18.0: 2, 13.9: 3, 12.0: 4},
+    heading_font="GillSans",
+    page_number_size=10.8,
+    footer_fonts=("Calibri-Italic",),
+    entries=SRD51_ENTRIES,
+)
 
 
 def clean(text: str) -> str:
@@ -114,22 +124,22 @@ def clean(text: str) -> str:
     return SPACING.sub(" ", text).strip()
 
 
-def is_heading(span: Span) -> int:
+def is_heading(span: Span, spec: DocSpec = SRD51) -> int:
     """The heading level of this span, or 0.
 
     Page numbers share the heading face, so they are excluded by size.
     """
-    if HEADING_FONT not in span.font:
+    if spec.heading_font not in span.font:
         return 0
-    if abs(span.size - PAGE_NUMBER_SIZE) < 0.2:
+    if abs(span.size - spec.page_number_size) < 0.2:
         return 0
-    for size, level in LADDER.items():
+    for size, level in spec.ladder.items():
         if abs(span.size - size) < 0.2:
             return level
     return 0
 
 
-def read_spans(spans: list[Span]) -> Report:
+def read_spans(spans: list[Span], spec: DocSpec = SRD51) -> Report:
     """Everything the SRD defines, with the prose that defines it.
 
     A heading wrapped across two lines is one heading.
@@ -146,29 +156,38 @@ def read_spans(spans: list[Span]) -> Report:
         text = clean(span.text)
         if not text:
             continue
-        if any(f in span.font for f in FOOTER_FONTS):
+        # 5.2's footer face name is a prefix of its heading face's.
+        if spec.heading_font not in span.font and any(
+                f in span.font for f in spec.footer_fonts) and (
+                spec.footer_size is None
+                or abs(span.size - spec.footer_size) < 0.2):
             report.dropped_footers += 1
             continue
 
-        level = is_heading(span)
-        if level == 0 and HEADING_FONT in span.font:
-            report.dropped_page_numbers += 1
-            continue
-
-        spec = ENTRIES.get(chapter)
+        chapter_spec = spec.entries.get(chapter)
 
         # A stat block names itself in its own face: found by font, not level.
-        if (spec and spec.statblock and STATBLOCK_FONT in span.font
-                and abs(span.size - STATBLOCK_SIZE) < 0.2):
-            if spec.under_prefix and not container.startswith(spec.under_prefix):
+        # Before the page number: 5.2 sets both in one face.
+        if (chapter_spec and chapter_spec.statblock
+                and spec.statblock_font in span.font
+                and abs(span.size - spec.statblock_size) < 0.2):
+            if (chapter_spec.under_prefix
+                    and not container.startswith(chapter_spec.under_prefix)):
                 report.passed_over += 1
                 continue
             if current is not None and current.name == text:
                 continue
-            current = Entry(name=text, kind=spec.kind, chapter=chapter,
+            current = Entry(name=text, kind=chapter_spec.kind, chapter=chapter,
                             page=span.page)
             report.entries.append(current)
             pending_level = 0
+            continue
+
+        level = is_heading(span, spec)
+        if level == 0 and spec.heading_font in span.font and (
+                not spec.keep_other_heading_font
+                or abs(span.size - spec.page_number_size) < 0.2):
+            report.dropped_page_numbers += 1
             continue
 
         if level == 0:
@@ -200,12 +219,13 @@ def read_spans(spans: list[Span]) -> Report:
             container, current = text, None
             continue
 
-        if spec and not spec.statblock and level == spec.level:
+        if (chapter_spec and not chapter_spec.statblock
+                and level == chapter_spec.level):
             # The container is the gate: casting rules must not become spells.
-            if spec.under and container not in spec.under:
+            if chapter_spec.under and container not in chapter_spec.under:
                 report.passed_over += 1
                 continue
-            current = Entry(name=text, kind=spec.kind, chapter=chapter,
+            current = Entry(name=text, kind=chapter_spec.kind, chapter=chapter,
                             page=span.page)
             report.entries.append(current)
             continue
@@ -213,13 +233,13 @@ def read_spans(spans: list[Span]) -> Report:
         if current is not None:
             # Deeper than an entry, so part of it ("At Higher Levels", "Actions").
             current.text = f"{current.text} {text}.".strip()
-        elif spec:
+        elif chapter_spec:
             report.passed_over += 1
 
     return report
 
 
-def read(path) -> Report:
+def read(path, spec: DocSpec = SRD51) -> Report:
     """Read the PDF. The only part that touches a file."""
     import pymupdf
 
@@ -232,4 +252,4 @@ def read(path) -> Report:
                         spans.append(Span(
                             text=span["text"], font=span["font"],
                             size=round(span["size"], 1), page=number))
-    return read_spans(spans)
+    return read_spans(spans, spec)
