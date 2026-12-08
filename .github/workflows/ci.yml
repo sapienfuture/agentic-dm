@@ -170,12 +170,15 @@ jobs:
           BASELINE: ${{ hashFiles('evals/baselines/rules-first-hit-blended.json') != '' && 'evals/baselines/rules-first-hit-blended.json' || '' }}
       - name: Every practice gold id names a real section
         run: uv run python -m backend.scripts.eval_retrieval --questions evals/rules-practice.yaml --check-gold
-      - name: Score the held-out practice set, blended (the check against overfitting the main set)
+      - name: Score the held-out practice set, blended, and fail on any drop from its baseline (the check against overfitting the main set)
         shell: bash
         run: |
           uv run python -m backend.scripts.eval_retrieval --embeddings on \
             --questions evals/rules-practice.yaml --verbose \
-            --save rules-practice-run.json --label "ci practice ${GITHUB_SHA}" | tee rules-practice.txt
+            --save rules-practice-run.json --label "ci practice ${GITHUB_SHA}" \
+            ${BASELINE:+--check "$BASELINE"} | tee rules-practice.txt
+        env:
+          BASELINE: ${{ hashFiles('evals/baselines/rules-practice-first-hit.json') != '' && 'evals/baselines/rules-practice-first-hit.json' || '' }}
       - name: Print the saved runs (ids and outcomes only), so a baseline can be copied from the log
         # Also when the gate fails: a RISE fails it, and that is when a baseline is copied.
         if: always()
