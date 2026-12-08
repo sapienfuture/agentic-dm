@@ -18,9 +18,7 @@ Report-only by default. Seth runs `--apply`; CI never does.
 
 from __future__ import annotations
 
-import argparse
-
-from backend.core.database import neo4j_session
+from backend.scripts._common import add_write_mode, neo4j_session, script_parser
 
 CANON_PLANE = "canon"
 
@@ -70,10 +68,8 @@ def apply(tx) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--apply", action="store_true",
-                        help="Write the missing planes. Without it, only report.")
+    parser = script_parser(__doc__)
+    add_write_mode(parser, "Write the missing planes")
     args = parser.parse_args()
     with neo4j_session() as session:
         for key, value in report(session).items():

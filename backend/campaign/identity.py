@@ -9,7 +9,7 @@ from __future__ import annotations
 import secrets
 
 from backend.api import accounts
-from backend.api.auth import fingerprint
+from backend.api.accounts import fingerprint
 
 CREATE = """
 MERGE (a:Account {email: $email})

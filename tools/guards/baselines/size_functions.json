@@ -8,8 +8,6 @@
   "backend/campaign/homebrew.py::write_cluster",
   "backend/canon/grade.py::_grade",
   "backend/canon/structure.py::derive_structure",
-  "backend/canon/writer.py::_delete_chapter",
-  "backend/canon/writer.py::plan_write",
   "backend/scripts/extract_canon.py::run",
   "backend/scripts/measure_citations.py::main",
   "backend/scripts/reclassify.py::run",

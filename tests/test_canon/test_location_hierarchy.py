@@ -20,9 +20,11 @@ import pytest
 
 from backend.canon.assembler import slugify
 from backend.canon.gazetteer import Gazetteer, GazetteerEntry
+from backend.canon.ids import mint_id
 from backend.canon.models import CandidateEdge, CandidateNode
 from backend.canon.structure import STRUCTURAL_EVIDENCE
-from backend.canon.writer import WriteNode, mint_id, plan_write
+from backend.canon.write_plan import plan_write
+from backend.canon.write_types import WriteNode
 from backend.graph.schema import EntityType, LocationSubtype
 
 SLUG = "the-village-of-barovia"

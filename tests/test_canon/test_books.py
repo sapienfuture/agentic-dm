@@ -112,7 +112,7 @@ class TestMintingUnderAScheme:
 
     @staticmethod
     def _mint(*args, **kwargs):
-        from backend.canon.writer import mint_id
+        from backend.canon.ids import mint_id
 
         return mint_id(*args, **kwargs)
 

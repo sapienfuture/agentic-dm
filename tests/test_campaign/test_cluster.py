@@ -314,7 +314,7 @@ class TestHomebrewSlugsMatchCanonSlugs:
     )
     def test_the_same_name_slugifies_the_same_way(self, name):
         from backend.campaign.homebrew import slugify
-        from backend.canon.writer import mint_id
+        from backend.canon.ids import mint_id
 
         assert mint_id("a-chapter", name).split(":", 1)[1] == slugify(name)
 

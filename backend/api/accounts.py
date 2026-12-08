@@ -10,12 +10,16 @@ import hmac
 import os
 import secrets
 
-#: Deliberately slow: ~50ms per login, costly across a stolen table of hashes.
-SCRYPT_N = 2**14
+SCRYPT_N = 2**14  # deliberately slow: ~50ms a login, costly across stolen hashes
 SCRYPT_R = 8
 SCRYPT_P = 1
 _DKLEN = 32
 _SALT_BYTES = 16
+
+
+def fingerprint(token: str) -> str:
+    """The stored form of a token. SHA-256, hex, lower case."""
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def hash_password(password: str, *, salt: bytes | None = None) -> str:

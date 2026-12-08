@@ -38,7 +38,6 @@
   "backend/canon/retrieval.py::SEARCH_CAMPAIGN_SECTIONS::variable",
   "backend/canon/retrieval.py::WIDTH_SENTENCE::variable",
   "backend/canon/retrieval.py::node_status::variable",
-  "backend/canon/writer.py::keyed_place_slugs::function",
   "backend/core/config.py::api_host::variable",
   "backend/core/config.py::api_port::variable",
   "backend/core/config.py::debug::variable",

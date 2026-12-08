@@ -1,38 +1,36 @@
 """Record a human's decision on proposed canon.
 
     uv run python -m backend.scripts.accept_edges the-village-of-barovia \
-        --accept "Mirabel|OWNS|Blood of the Vine Tavern"
-    uv run python -m backend.scripts.accept_edges the-village-of-barovia --reject "..."
+        --accept "Mirabel|OWNS|Blood of the Vine Tavern"            # report
+    uv run python -m backend.scripts.accept_edges the-village-of-barovia --reject "..." --apply
 
-The other half of `review_queue.py`. Acceptance means a person read the edge
-against the book's sentence and found it true; votes measure agreement, not truth.
-`reviewed_by`/`reviewed_at` stamp the decision, and a rejected edge is stamped
-and kept, since "examined and refused" beats absence.
+The other half of `review_queue.py`: a person read the edge against the book and
+found it true (votes measure agreement, not truth). Both decisions are stamped and
+kept, since "examined and refused" beats absence.
 """
 
 from __future__ import annotations
 
-import argparse
 import os
 from datetime import date
-from pathlib import Path
 
-from dotenv import load_dotenv
-from neo4j import GraphDatabase
-
-from backend.canon.writer import CANON_PLANE
+from backend.canon.ids import CANON_PLANE
+from backend.scripts._common import add_write_mode, neo4j_session, script_parser
 
 ACCEPTED = "accepted"
 REJECTED = "rejected"
 
 #: Matched on names (what the queue prints), scoped to the chapter.
-SET_STATUS = """
+MATCH_EDGE = """
 MATCH (a:Entity {plane:$plane})-[r]->(b:Entity {plane:$plane})
 WHERE a.name = $source AND b.name = $target AND type(r) = $rel_type
   AND r.chapter_slug = $slug
+"""
+SET_STATUS = MATCH_EDGE + """
 SET r.status = $status, r.reviewed_by = $who, r.reviewed_at = $when
 RETURN count(r) AS c
 """
+COUNT = MATCH_EDGE + "RETURN count(r) AS c"
 
 
 def parse_spec(spec: str) -> tuple[str, str, str]:
@@ -48,10 +46,10 @@ def parse_spec(spec: str) -> tuple[str, str, str]:
     return parts[0], parts[1], parts[2]
 
 
-def set_status(session, slug: str, spec: str, status: str, who: str) -> int:
+def set_status(session, slug: str, spec: str, status: str, who: str, *, apply: bool) -> int:
     source, rel_type, target = parse_spec(spec)
     return session.run(
-        SET_STATUS,
+        SET_STATUS if apply else COUNT,
         {
             "plane": CANON_PLANE,
             "slug": slug,
@@ -65,8 +63,8 @@ def set_status(session, slug: str, spec: str, status: str, who: str) -> int:
     ).single()["c"]
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv: list[str] | None = None) -> int:
+    parser = script_parser(__doc__)
     parser.add_argument("chapter", metavar="SLUG")
     parser.add_argument("--accept", action="append", default=[], metavar="SPEC")
     parser.add_argument("--reject", action="append", default=[], metavar="SPEC")
@@ -75,29 +73,24 @@ def main() -> int:
         default=os.getenv("USER", "unknown"),
         help="Who reviewed it. Recorded on the edge.",
     )
-    args = parser.parse_args()
+    add_write_mode(parser, "Record the decisions")
+    args = parser.parse_args(argv)
 
     if not args.accept and not args.reject:
         parser.error("nothing to do: pass --accept or --reject")
 
-    load_dotenv(Path.cwd() / ".env")
-    driver = GraphDatabase.driver(
-        os.getenv("NEO4J_URI", "bolt://localhost:7687"),
-        auth=(os.getenv("NEO4J_USER", "neo4j"), os.getenv("NEO4J_PASSWORD")),
-    )
     missed = 0
-    try:
-        with driver.session() as session:
-            for status, specs in ((ACCEPTED, args.accept), (REJECTED, args.reject)):
-                for spec in specs:
-                    changed = set_status(session, args.chapter, spec, status, args.by)
-                    # A spec that matched nothing is reported loudly.
-                    mark = "ok" if changed else "NO MATCH"
-                    print(f"  {status:<8} {spec}  [{mark}]")
-                    if not changed:
-                        missed += 1
-    finally:
-        driver.close()
+    with neo4j_session() as session:
+        for status, specs in ((ACCEPTED, args.accept), (REJECTED, args.reject)):
+            verb = status if args.apply else f"would {status[:-2]}"
+            for spec in specs:
+                changed = set_status(session, args.chapter, spec, status, args.by,
+                                     apply=args.apply)
+                mark = "ok" if changed else "NO MATCH"
+                print(f"  {verb:<14} {spec}  [{mark}]")
+                missed += not changed
+    if not args.apply:
+        print("  report only; pass --apply to record")
     return 1 if missed else 0
 
 

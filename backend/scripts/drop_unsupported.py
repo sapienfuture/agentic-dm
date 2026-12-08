@@ -15,12 +15,17 @@ held back for an alias instead. Anything a campaign touches is refused.
 
 from __future__ import annotations
 
-import argparse
 import re
 from collections import Counter
 
-from backend.canon.writer import CANON_PLANE
-from backend.core.database import neo4j_session, read_only_session
+from backend.scripts._common import (
+    add_book,
+    add_plane,
+    add_write_mode,
+    neo4j_session,
+    read_only_session,
+    script_parser,
+)
 
 #: The invariant's query, unlimited and per book: a repair must see every row.
 FIND = """
@@ -95,12 +100,10 @@ def _held_by_a_campaign(row: dict) -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--book", default="", help="Book slug, e.g. kftgv. "
-                        "Omitted means every book.")
-    parser.add_argument("--plane", default=CANON_PLANE)
-    parser.add_argument("--apply", action="store_true",
-                        help="Without this nothing is written.")
+    parser = script_parser(__doc__)
+    add_book(parser)
+    add_plane(parser)
+    add_write_mode(parser, "Delete them")
     args = parser.parse_args()
 
     prefix = f"{args.book}:" if args.book else ""

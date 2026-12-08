@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 
 from backend.canon.cooccurrence import plan_co_occurrences
+from backend.canon.ids import CANON_PLANE
 from backend.canon.spine import (
     AliasUse,
     EntityNames,
@@ -23,7 +24,6 @@ from backend.canon.spine import (
     mention_id,
     scan_mentions,
 )
-from backend.canon.writer import CANON_PLANE
 from backend.core.database import neo4j_session, read_only_session
 from backend.graph.schema import NAMED_BY_BOOK
 
@@ -136,7 +136,7 @@ def main() -> int:
 
 def _recompute_co_occurrence(section_ids, by_chapter, plane: str) -> int:
     """Redo sentence-level pairs from all mentions of each section that gained one."""
-    from backend.canon.writer import _write_co_occurrence
+    from backend.canon.writer import write_co_occurrence
 
     if not section_ids:
         return 0
@@ -159,7 +159,7 @@ def _recompute_co_occurrence(section_ids, by_chapter, plane: str) -> int:
     planned = plan_co_occurrences(wanted, mentions)
     with neo4j_session() as session:
         for pair in planned:
-            session.execute_write(lambda tx, p=pair: _write_co_occurrence(tx, p))
+            session.execute_write(lambda tx, p=pair: write_co_occurrence(tx, p))
     return len(planned)
 
 

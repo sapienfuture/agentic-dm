@@ -13,7 +13,7 @@ from backend.campaign.model import (
     mint_id,
     start_matches_chain,
 )
-from backend.canon.writer import ACCEPTED, CANON_PLANE, PROPOSED
+from backend.canon.ids import ACCEPTED, CANON_PLANE, PROPOSED
 
 
 class TestIds:

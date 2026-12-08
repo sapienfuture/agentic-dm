@@ -13,7 +13,7 @@ half-broken mentions the sweep for the second was too narrow to see.
 import pytest
 
 from backend.campaign import invariants
-from backend.canon.writer import CANON_PLANE
+from backend.canon.ids import CANON_PLANE
 from backend.core.database import neo4j_session
 from backend.graph.schema import NAMED_BY_BOOK
 
@@ -327,7 +327,7 @@ class TestEveryCheckAgreesWithTheRowLimit:
 
 class TestAMentionJoinsOneBook:
     """`mint_id` promises entities "merge across the chapters of one book but
-    never across books". The scan did not keep it: `_known_entities` filtered on
+    never across books". The scan did not keep it: `known_entities` filtered on
     plane alone, so writing one book's chapter scanned the other book's entities
     against its prose, and multi-word forms fold case. 332 mentions claimed that
     Keys from the Golden Vault names Curse of Strahd entities -- `cos:key` 82

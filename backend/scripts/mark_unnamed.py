@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 
-from backend.canon.writer import CANON_PLANE
+from backend.canon.ids import CANON_PLANE
 from backend.core.database import neo4j_session, read_only_session
 from backend.graph.schema import NAMED_BY_BOOK
 

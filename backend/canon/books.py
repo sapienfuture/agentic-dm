@@ -8,10 +8,18 @@ hand-authored exception for what is genuinely book-wide in an anthology.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
+
+LEADING_ARTICLE = re.compile(r"^the\s+", re.IGNORECASE)  # never part of what a place IS
+
+
+def thing_key(name: str) -> str:
+    """The key two names of one thing share. Folds less than `aliases.normalize`, on purpose."""
+    return LEADING_ARTICLE.sub("", name.strip()).casefold()
 
 
 @dataclass(frozen=True)
@@ -43,21 +51,17 @@ class BookScheme:
 
     def __post_init__(self) -> None:
         """Normalise the allowlist on the type, so every construction path agrees."""
-        from backend.canon.duplicates import normalize
-
         object.__setattr__(
-            self, "global_names", frozenset(normalize(n) for n in self.global_names)
+            self, "global_names", frozenset(thing_key(n) for n in self.global_names)
         )
 
     def is_global(self, name: str) -> bool:
         """Is this one of the few names an anthology shares?
 
-        Normalised like `duplicates.normalize`: an allowlist names a THING, so
+        Normalised by `thing_key`: an allowlist names a THING, so
         every spelling of it (with or without the article) must match.
         """
-        from backend.canon.duplicates import normalize
-
-        return normalize(name) in self.global_names
+        return thing_key(name) in self.global_names
 
     def scopes_to_chapter(self, name: str) -> bool:
         """Should an UNKEYED entity of this name be scoped to its chapter?

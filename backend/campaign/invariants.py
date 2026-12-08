@@ -188,7 +188,7 @@ CHECKS: tuple[Check, ...] = (
           "picture whose provenance is unknown reads as the book's"),
     Check("a mention joins one book", CROSS_BOOK_MENTIONS,
           "delete them; the scan that made them read every book's entities "
-          "against one book's prose, and `_known_entities` now filters"),
+          "against one book's prose, and `known_entities` now filters"),
     Check("a canon claim carries its evidence", UNSOURCED_CANON_CLAIMS,
           "delete them -- a canon edge citing no sentence was not written by "
           "the canon writer, and reads to a DM exactly like one that was"),

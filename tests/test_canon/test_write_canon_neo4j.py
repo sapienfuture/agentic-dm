@@ -18,15 +18,14 @@ import pytest
 from backend.canon.aliases import WriteAlias
 from backend.canon.assembler import slugify
 from backend.canon.cooccurrence import plan_co_occurrences
+from backend.canon.ids import CANON_PLANE
 from backend.canon.models import Section
 from backend.canon.passage import derive_passage
 from backend.canon.spine import ChapterSpine, plan_spine, section_id
+from backend.canon.write_types import WriteEdge, WriteNode
 from backend.canon.writer import (
-    CANON_PLANE,
     CampaignDataAttached,
     ChapterAlreadyWritten,
-    WriteEdge,
-    WriteNode,
     count_canon_nodes,
     count_mentions,
     ensure_schema,
@@ -1240,7 +1239,7 @@ class TestSilentNoOpsRaise:
 
     def test_a_mention_of_an_entity_that_is_not_there_raises(self, graph):
         from backend.canon.spine import WriteMention
-        from backend.canon.writer import _write_mention
+        from backend.canon.writer import write_mention
 
         write(graph, CHAPTER_A, [node("Church")], [])
         orphan = WriteMention(
@@ -1254,7 +1253,7 @@ class TestSilentNoOpsRaise:
             section_heading="A Section",
         )
         with pytest.raises(ValueError, match="mention endpoint missing"):
-            graph.execute_write(_write_mention, orphan)
+            graph.execute_write(write_mention, orphan)
 
     def test_a_section_describing_a_place_that_is_not_there_raises(self, graph):
         """A MERGE on the target instead of a MATCH would invent a bare place
@@ -1274,7 +1273,7 @@ class TestSilentNoOpsRaise:
         mentions it just wrote -- and asserted anyway, because the guard is what
         makes that ordering safe to rely on rather than merely true today."""
         from backend.canon.cooccurrence import CoOccurrence
-        from backend.canon.writer import _write_co_occurrence
+        from backend.canon.writer import write_co_occurrence
 
         church = node("Church")
         write(graph, CHAPTER_A, [church], [])
@@ -1283,7 +1282,7 @@ class TestSilentNoOpsRaise:
             entity_id=church.id,
         )
         with pytest.raises(ValueError, match="co-occurrence endpoint missing"):
-            graph.execute_write(_write_co_occurrence, orphan)
+            graph.execute_write(write_co_occurrence, orphan)
 
 
 class TestCoOccurrenceInTheGraph:
@@ -1682,7 +1681,7 @@ class TestAliases:
         write one transaction per chapter exists to forbid.
 
         Measured rather than asserted about ordering: the mention below can only
-        exist if the alias was already in the graph when `_known_entities` ran.
+        exist if the alias was already in the graph when `known_entities` ran.
         """
         strahd = node("Strahd von Zarovich", entity_type="NPC")
         chapter_spine = spine(
@@ -1884,7 +1883,7 @@ class TestAliases:
         """The scan reads names through `ALIAS_OF` and nowhere else -- one path.
         An entity that reaches it with none can never be found, so it is a loud
         failure rather than an entity that quietly stops appearing."""
-        from backend.canon.writer import _known_entities
+        from backend.canon.writer import known_entities
 
         graph.run(
             "CREATE (e:Entity {id:$id, name:$name, plane:$plane})",
@@ -1895,4 +1894,4 @@ class TestAliases:
             },
         )
         with pytest.raises(ValueError, match="carry no :Alias"):
-            graph.execute_write(_known_entities)
+            graph.execute_write(known_entities)

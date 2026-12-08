@@ -16,10 +16,10 @@ from dataclasses import dataclass
 
 from backend.canon.books import LEGACY as LEGACY_BOOK
 from backend.canon.books import BookScheme
+from backend.canon.ids import CANON_PLANE, mint_id
 from backend.canon.models import Section
 from backend.canon.sections import LEGACY_SCHEME, KeyScheme
 from backend.canon.structure import place_of_section
-from backend.canon.writer import CANON_PLANE, mint_id
 
 #: The book's possessive and the extractor's. One-for-one, so offsets survive folding.
 CURLY_APOSTROPHE = "’"

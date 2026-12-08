@@ -1,24 +1,16 @@
 """Carry newly authored aliases into a graph whose chapters are already written.
 
-    uv run python -m backend.scripts.sync_authored_aliases --dry-run
-    uv run python -m backend.scripts.sync_authored_aliases
+    uv run python -m backend.scripts.sync_authored_aliases            # report
+    uv run python -m backend.scripts.sync_authored_aliases --apply
 
-Adds aliases and nothing else, since a chapter re-write changes canon (gate G6).
-Mentions under a new spelling wait for the next full write: this does not re-scan.
-"""
+Aliases only (a chapter re-write changes canon, gate G6); new spellings' mentions wait."""
 
 from __future__ import annotations
 
-import argparse
-import os
-from pathlib import Path
-
-from dotenv import load_dotenv
-from neo4j import GraphDatabase
-
 from backend.canon.aliases import plan_aliases, write_aliases
+from backend.canon.ids import CANON_PLANE
 from backend.canon.seed_loader import load_aliases
-from backend.canon.writer import CANON_PLANE
+from backend.scripts._common import add_write_mode, neo4j_session, script_parser
 
 ENTITIES = """
 MATCH (e:Entity {plane:$plane})
@@ -46,26 +38,18 @@ def sync(session, *, dry_run: bool = False) -> list[tuple[str, str]]:
     return [(a.name, a.entity_id) for a in missing]
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
+def main(argv: list[str] | None = None) -> int:
+    parser = script_parser(__doc__)
+    add_write_mode(parser, "Write the missing aliases")
+    args = parser.parse_args(argv)
 
-    load_dotenv(Path.cwd() / ".env")
-    driver = GraphDatabase.driver(
-        os.getenv("NEO4J_URI", "bolt://localhost:7687"),
-        auth=(os.getenv("NEO4J_USER", "neo4j"), os.getenv("NEO4J_PASSWORD")),
-    )
-    try:
-        with driver.session() as session:
-            missing = sync(session, dry_run=args.dry_run)
-    finally:
-        driver.close()
+    with neo4j_session() as session:
+        missing = sync(session, dry_run=not args.apply)
 
-    verb = "would add" if args.dry_run else "added"
+    verb = "added" if args.apply else "would add"
     for name, entity_id in sorted(missing):
         print(f"  {verb}: {name!r} -> {entity_id}")
-    tail = "missing" if args.dry_run else "added"
+    tail = "added" if args.apply else "missing"
     print(f"  {len(missing)} alias{'' if len(missing) == 1 else 'es'} {tail}")
     return 0
 
