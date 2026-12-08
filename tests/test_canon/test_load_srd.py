@@ -75,3 +75,38 @@ def test_two_documents_with_the_same_chapter_titles_load_side_by_side_and_reload
     left = session.run("MATCH (b:Book {slug:$p}) RETURN b.edition AS e",
                        {"p": f"{PREFIX}-a"}).single()
     assert left["e"] == "2014"
+
+
+def _section_ids(session):
+    return {r["id"] for r in session.run(
+        "MATCH (s:Section) WHERE s.id STARTS WITH $p RETURN s.id AS id",
+        {"p": PREFIX})}
+
+
+def test_a_section_id_names_its_chapter_and_entry_not_its_position(session):
+    """Eval gold is section ids, so an id must not move when the reader finds
+    a new entry or the order changes."""
+    write(_report(), DOCUMENTS["srd52"], prefix=PREFIX)
+    assert _section_ids(session) == {
+        f"{PREFIX}:spells/fireball", f"{PREFIX}:rules-glossary/blinded-condition"}
+
+
+def test_reordering_or_adding_entries_leaves_every_section_id_alone(session):
+    first = _report()
+    write(first, DOCUMENTS["srd52"], prefix=PREFIX)
+    before = _section_ids(session)
+
+    extra = Entry("Acid Arrow", "SPELL", "Spells", 100, "Zap.")
+    write(Report(chapters=first.chapters,
+                 entries=[extra, *reversed(first.entries)]),
+          DOCUMENTS["srd52"], prefix=PREFIX)
+    assert before <= _section_ids(session)
+
+
+def test_a_repeated_name_gets_its_own_section_id(session):
+    report = Report(chapters=["Spells"], entries=[
+        Entry("Shield", "SPELL", "Spells", 1, "One."),
+        Entry("Shield", "SPELL", "Spells", 2, "Two.")])
+    write(report, DOCUMENTS["srd52"], prefix=PREFIX)
+    assert _section_ids(session) == {
+        f"{PREFIX}:spells/shield", f"{PREFIX}:spells/shield-2"}
