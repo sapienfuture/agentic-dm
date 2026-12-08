@@ -55,8 +55,8 @@ would read "no section at all" while claiming to mean "no section of the book",
 and a scene the DM wrote would quietly protect an entity from a list it belongs
 on. It errs safe either way; it was still saying something it did not mean.
 
-NO EDGE IS DROPPED SILENTLY, and the reason that matters is the ruling above: 70 of them carry canon edges -- `GUARDS`,
-`CONTAINS`, `GAVE_QUEST` -- and every one is printed with the entity that held
+NO EDGE IS DROPPED SILENTLY, and the reason that matters is the ruling above: 70 of them carry canon
+edges -- `GUARDS`, `CONTAINS`, `GAVE_QUEST` -- and every one is printed with the entity that held
 it, because a claim removed without being named is one the DM cannot decide to
 put back. What is lost, stated plainly: some of those edges point at a real
 thing on the other end and say something true about it. They are lost here and

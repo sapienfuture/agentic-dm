@@ -612,9 +612,8 @@ class TestTheGuardActuallyRefuses:
     def test_the_first_identified_writer_claims_it(self, table):
         """Protection arrives without a migration, and without a DM losing a
         table they made before any of this existed."""
-        from backend.core.database import neo4j_session
-
         from backend.api.routes.homebrew import guard
+        from backend.core.database import neo4j_session
 
         assert guard(self._request("alice"), table) == "alice"
         with neo4j_session() as session:
@@ -625,9 +624,8 @@ class TestTheGuardActuallyRefuses:
     def test_an_open_deployment_claims_nothing(self, table):
         """With `ACCESS_TOKENS` unset nobody is identified, so there is nobody
         to record and nothing to check."""
-        from backend.core.database import neo4j_session
-
         from backend.api.routes.homebrew import guard
+        from backend.core.database import neo4j_session
 
         assert guard(self._request(""), table) == ""
         with neo4j_session() as session:
@@ -638,9 +636,8 @@ class TestTheGuardActuallyRefuses:
     def test_a_campaign_that_does_not_exist_is_not_conjured(self, table):
         """Claiming is a MATCH, not a MERGE: a typo in a slug must not create an
         empty table owned by whoever made the typo."""
-        from backend.core.database import neo4j_session
-
         from backend.api.routes.homebrew import guard
+        from backend.core.database import neo4j_session
 
         guard(self._request("alice"), f"{self.PREFIX}-typo")
         with neo4j_session() as session:

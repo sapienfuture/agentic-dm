@@ -28,8 +28,8 @@ import pytest
 
 from backend.canon.models import Chapter
 from backend.canon.sections import (
-    EXTRACTION_BUDGET_TOKENS,
     _FIT_FRACTION,
+    EXTRACTION_BUDGET_TOKENS,
     area_depth,
     split_chapter,
     split_sections,

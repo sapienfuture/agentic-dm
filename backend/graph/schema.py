@@ -1,8 +1,7 @@
 """Knowledge graph schema definitions for D&D campaigns."""
 
-from enum import Enum
-from typing import Optional
 from datetime import datetime
+from enum import Enum
 
 from pydantic import BaseModel, Field
 
@@ -522,10 +521,10 @@ class Entity(BaseModel):
     id: str
     name: str
     entity_type: EntityType
-    description: Optional[str] = None
+    description: str | None = None
     aliases: list[str] = Field(default_factory=list)
     properties: dict = Field(default_factory=dict)
-    source: Optional[str] = None  # Where this info came from
+    source: str | None = None  # Where this info came from
     confidence: float = 1.0  # NER confidence score
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
@@ -535,23 +534,23 @@ class PlayerEntity(Entity):
     """Real-world player entity."""
 
     entity_type: EntityType = EntityType.PLAYER
-    email: Optional[str] = None
-    discord_id: Optional[str] = None
-    joined_at: Optional[datetime] = None
-    active_pc_id: Optional[str] = None  # Current active character
-    notes: Optional[str] = None
+    email: str | None = None
+    discord_id: str | None = None
+    joined_at: datetime | None = None
+    active_pc_id: str | None = None  # Current active character
+    notes: str | None = None
 
 
 class PCEntity(Entity):
     """Player Character entity."""
 
     entity_type: EntityType = EntityType.PC
-    player_id: Optional[str] = None  # Link to Player entity
-    player_name: Optional[str] = None  # Denormalized for convenience
-    character_class: Optional[str] = None
+    player_id: str | None = None  # Link to Player entity
+    player_name: str | None = None  # Denormalized for convenience
+    character_class: str | None = None
     level: int = 1
-    hp: Optional[int] = None
-    max_hp: Optional[int] = None
+    hp: int | None = None
+    max_hp: int | None = None
     initiative_bonus: int = 0
     status: str = "alive"  # alive, dead, unknown
 
@@ -562,33 +561,33 @@ class NPCEntity(Entity):
     entity_type: EntityType = EntityType.NPC
     disposition: str = "neutral"  # friendly, neutral, hostile
     importance: str = "minor"  # major, minor, background
-    race: Optional[str] = None
-    role: Optional[str] = None
+    race: str | None = None
+    role: str | None = None
 
     # Discord integration
-    discord_bot_token: Optional[str] = None
-    discord_application_id: Optional[str] = None
+    discord_bot_token: str | None = None
+    discord_application_id: str | None = None
     discord_guild_ids: list[str] = Field(default_factory=list)
-    discord_display_name: Optional[str] = None
+    discord_display_name: str | None = None
     discord_active: bool = False
 
     # Combat stats (stored as JSON string in graph)
-    stat_block: Optional[str] = None
+    stat_block: str | None = None
 
     # Personality config (stored as JSON string in graph)
-    personality_config: Optional[str] = None
+    personality_config: str | None = None
 
     # Runtime state
-    current_hp: Optional[int] = None
+    current_hp: int | None = None
     current_conditions: list[str] = Field(default_factory=list)
-    current_location_id: Optional[str] = None
+    current_location_id: str | None = None
 
 
 class LocationEntity(Entity):
     """Location entity."""
 
     entity_type: EntityType = EntityType.LOCATION
-    location_type: Optional[str] = None  # city, dungeon, building, region
+    location_type: str | None = None  # city, dungeon, building, region
     visited: bool = False
 
 
@@ -596,9 +595,9 @@ class ItemEntity(Entity):
     """Item entity."""
 
     entity_type: EntityType = EntityType.ITEM
-    rarity: Optional[str] = None  # common, uncommon, rare, etc.
+    rarity: str | None = None  # common, uncommon, rare, etc.
     magical: bool = False
-    owner_id: Optional[str] = None
+    owner_id: str | None = None
 
 
 class CampaignEntity(Entity):
@@ -606,20 +605,20 @@ class CampaignEntity(Entity):
 
     entity_type: EntityType = EntityType.CAMPAIGN
     # World & Setting
-    setting: Optional[str] = None          # e.g., "Forgotten Realms", "Eberron"
-    world_description: Optional[str] = None  # Broader world/setting description
-    theme: Optional[str] = None            # e.g., "dark fantasy", "political intrigue"
+    setting: str | None = None          # e.g., "Forgotten Realms", "Eberron"
+    world_description: str | None = None  # Broader world/setting description
+    theme: str | None = None            # e.g., "dark fantasy", "political intrigue"
     # Rules & Mechanics
     rule_system: str = "D&D 5e"            # e.g., "D&D 5e", "D&D 2024"
-    level_range: Optional[str] = None      # e.g., "1-10", "3-15"
-    house_rules: Optional[str] = None      # Freeform text for custom rules
-    allowed_sources: Optional[str] = None  # Sourcebooks allowed
+    level_range: str | None = None      # e.g., "1-10", "3-15"
+    house_rules: str | None = None      # Freeform text for custom rules
+    allowed_sources: str | None = None  # Sourcebooks allowed
     # Story Context
-    premise: Optional[str] = None          # Campaign synopsis/premise
-    current_story_arc: Optional[str] = None  # Where the party is in the narrative
-    dm_notes: Optional[str] = None         # Private DM notes
+    premise: str | None = None          # Campaign synopsis/premise
+    current_story_arc: str | None = None  # Where the party is in the narrative
+    dm_notes: str | None = None         # Private DM notes
     # Existing
-    start_date: Optional[datetime] = None
+    start_date: datetime | None = None
     status: str = "active"                 # active, paused, completed
 
 
@@ -628,10 +627,10 @@ class SessionEntity(Entity):
 
     entity_type: EntityType = EntityType.SESSION
     session_number: int
-    campaign_id: Optional[str] = None
-    date: Optional[datetime] = None
-    summary: Optional[str] = None
-    transcript_id: Optional[str] = None
+    campaign_id: str | None = None
+    date: datetime | None = None
+    summary: str | None = None
+    transcript_id: str | None = None
 
 
 class Relationship(BaseModel):
@@ -641,7 +640,7 @@ class Relationship(BaseModel):
     target_id: str
     relationship_type: RelationshipType
     properties: dict = Field(default_factory=dict)
-    source: Optional[str] = None  # Where this info came from
+    source: str | None = None  # Where this info came from
     confidence: float = 1.0
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
@@ -681,10 +680,12 @@ GRAPH_SCHEMA = {
     "indexes": [
         "CREATE INDEX entity_name IF NOT EXISTS FOR (e:Entity) ON (e.name)",
         "CREATE INDEX entity_type IF NOT EXISTS FOR (e:Entity) ON (e.entity_type)",
-        "CREATE FULLTEXT INDEX entity_search IF NOT EXISTS FOR (e:Entity) ON EACH [e.name, e.description, e.aliases]",
+        "CREATE FULLTEXT INDEX entity_search IF NOT EXISTS FOR (e:Entity) "
+        "ON EACH [e.name, e.description, e.aliases]",
         # NPC Discord indexes
         "CREATE INDEX npc_discord_active IF NOT EXISTS FOR (e:Entity) ON (e.discord_active)",
-        "CREATE INDEX npc_discord_app_id IF NOT EXISTS FOR (e:Entity) ON (e.discord_application_id)",
+        "CREATE INDEX npc_discord_app_id IF NOT EXISTS FOR (e:Entity) "
+        "ON (e.discord_application_id)",
         # Canon/campaign resolver indexes
         "CREATE INDEX entity_plane IF NOT EXISTS FOR (e:Entity) ON (e.plane)",
         "CREATE INDEX entity_canon_id IF NOT EXISTS FOR (e:Entity) ON (e.canon_id)",

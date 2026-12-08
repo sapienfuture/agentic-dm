@@ -7,7 +7,6 @@ LRU eviction was amnesia mid-campaign -- and `/elements` is documented as "THE
 FRESH-SESSION ENTRY POINT" precisely because of it.
 """
 
-import json
 
 import pytest
 

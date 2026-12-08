@@ -3,7 +3,6 @@
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 import fitz  # pymupdf
 import tiktoken
@@ -360,7 +359,7 @@ class PDFProcessor:
 
         return chunks
 
-    def _get_overlap_text(self, chunks: list[str]) -> Optional[str]:
+    def _get_overlap_text(self, chunks: list[str]) -> str | None:
         """Get text for overlap from previous chunk."""
         if not chunks:
             return None

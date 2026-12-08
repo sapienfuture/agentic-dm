@@ -28,7 +28,6 @@ difference is which rows exist.
 
 from __future__ import annotations
 
-from backend.player.reader import PUBLIC as _PUBLIC
 from backend.canon.retrieval import (
     PATH_GRAPH,
     PATH_NONE,
@@ -38,6 +37,7 @@ from backend.canon.retrieval import (
     Retrieval,
     find_names,
 )
+from backend.player.reader import PUBLIC as _PUBLIC
 
 #: Reused from `player/reader.py` so the retriever and the reads cannot
 #: disagree about what a rulebook is.

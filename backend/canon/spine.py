@@ -66,10 +66,11 @@ from collections import Counter
 from collections.abc import Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from backend.canon.books import LEGACY as LEGACY_BOOK
+from backend.canon.books import BookScheme
 from backend.canon.models import Section
 from backend.canon.sections import LEGACY_SCHEME, KeyScheme
 from backend.canon.structure import place_of_section
-from backend.canon.books import LEGACY as LEGACY_BOOK, BookScheme
 from backend.canon.writer import CANON_PLANE, mint_id
 
 #: The right single quotation mark the book sets its possessives with, and the

@@ -15,7 +15,6 @@ from backend.canon.structure import place_from_chapter_title
 from backend.canon.writer import FilterReport, WriteEdge, WriteNode
 from backend.graph.schema import RelationshipType
 from backend.scripts.write_canon import (
-    DEFAULT_GAZETTEER,
     DEFAULT_RUNS_DIR,
     build_parser,
     chapter_place_of_run,

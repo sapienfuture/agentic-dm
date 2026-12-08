@@ -9,12 +9,18 @@ carry the answer beside each check so a reader can do it.
 from pathlib import Path
 
 import pytest
-
-from backend.scripts import eval_answers
 import yaml
 
-from backend.scripts.eval_answers import check, render, spend_of, verdict
-from backend.scripts.eval_answers import compare, resolvable, wilson
+from backend.scripts import eval_answers
+from backend.scripts.eval_answers import (
+    check,
+    compare,
+    render,
+    resolvable,
+    spend_of,
+    verdict,
+    wilson,
+)
 
 ANSWERS = Path("evals/canon-answers.yaml")
 

@@ -39,7 +39,7 @@ class Usage:
     def total(self) -> int:
         return self.input_tokens + self.output_tokens
 
-    def __add__(self, other: "Usage") -> "Usage":
+    def __add__(self, other: Usage) -> Usage:
         """Two calls' usage, summed.
 
         A turn is no longer one call: the agent may reach into the graph and
@@ -53,7 +53,7 @@ class Usage:
         )
 
     @classmethod
-    def from_response(cls, response: Any) -> "Usage":
+    def from_response(cls, response: Any) -> Usage:
         """Read an OpenAI response's usage block, tolerating its absence.
 
         A streamed or mocked response may carry no usage at all. Zeroes are the

@@ -35,8 +35,6 @@ from pathlib import Path
 import pytest
 
 from backend.canon.models import Chapter
-from pathlib import Path
-
 from backend.canon.sections import (
     KEY_PREFIX,
     LEGACY_SCHEME,
@@ -437,8 +435,10 @@ class TestKeyScheme:
 
     def test_a_sub_area_letter_splits_off_its_numbered_parent(self):
         keyed = KeyScheme(frozenset({"A#a", "#A"}))
-        assert (keyed.match("E5g. Undercroft").stem, keyed.match("E5g. Undercroft").suffix) == ("E5", "g")
-        assert (keyed.match("23A. Empty Crypt").stem, keyed.match("23A. Empty Crypt").suffix) == ("23", "A")
+        e5g = keyed.match("E5g. Undercroft")
+        assert (e5g.stem, e5g.suffix) == ("E5", "g")
+        crypt = keyed.match("23A. Empty Crypt")
+        assert (crypt.stem, crypt.suffix) == ("23", "A")
 
     def test_a_bare_letter_has_no_sub_area_to_be(self):
         """`G` is a whole region, not `G` suffixed onto nothing."""
@@ -491,7 +491,7 @@ class TestInferenceAgreesWithTheHandWrittenRegex:
             slug
             for slug, text in chapters
             for heading in self._headings(text)
-            if (scheme := KeyScheme.infer(text)).match(heading)
+            if KeyScheme.infer(text).match(heading)
             and not LEGACY_SCHEME.match(heading)
         }
         assert gained == {"appendix-b-death-house"}

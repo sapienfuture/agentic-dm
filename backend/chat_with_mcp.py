@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 # chat_with_mcp_compat.py
 from __future__ import annotations
-import asyncio, json, os
-from typing import Any, Dict, List, Optional
-from dotenv import load_dotenv
 
+import asyncio
+import json
+import os
+from typing import Any
+
+from dotenv import load_dotenv
+from openai import OpenAI
+
+# The client below reads nothing from the environment until it is built, so
+# importing it first changes nothing: load_dotenv only has to run before that.
 load_dotenv()
 
 # ----- OpenAI -----
-from openai import OpenAI
-
 OA_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 oa = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
@@ -99,7 +104,7 @@ class CompatSession:
     async def list_tools(self):
         return await self.impl.list_tools()
 
-    async def call_tool(self, name: str, arguments: Dict[str, Any]):
+    async def call_tool(self, name: str, arguments: dict[str, Any]):
         # New API: call_tool(name, args)
         if self.mode == "new":
             return await self.impl.call_tool(name, arguments or {})
@@ -112,7 +117,7 @@ class CompatSession:
 
 # ----- Bridge -----
 class MCPTool:
-    def __init__(self, name: str, description: str, schema: Dict[str, Any]):
+    def __init__(self, name: str, description: str, schema: dict[str, Any]):
         self.name = name
         self.description = description
         self.schema = schema or {
@@ -125,8 +130,8 @@ class MCPTool:
 class MCPBridge:
     def __init__(self, command: str):
         self.command = command
-        self.transport: Optional[CompatTransport] = None
-        self.session: Optional[CompatSession] = None
+        self.transport: CompatTransport | None = None
+        self.session: CompatSession | None = None
 
     async def __aenter__(self):
         self.transport = CompatTransport(self.command)
@@ -141,7 +146,7 @@ class MCPBridge:
         if self.transport:
             await self.transport.close()
 
-    async def list_tools(self) -> List[MCPTool]:
+    async def list_tools(self) -> list[MCPTool]:
         res = await self.session.list_tools()
         tools = []
         for t in res.tools:
@@ -161,11 +166,11 @@ class MCPBridge:
             )
         return tools
 
-    async def call(self, name: str, args: Dict[str, Any]) -> Any:
+    async def call(self, name: str, args: dict[str, Any]) -> Any:
         result = await self.session.call_tool(name, args or {})
         # Normalize MCP content → Python object
         first_json = None
-        texts: List[str] = []
+        texts: list[str] = []
         for c in result.content:
             ctype = getattr(c, "type", None)
             if ctype == "json" and first_json is None:
@@ -180,7 +185,7 @@ class MCPBridge:
 
 
 # ----- Convert MCP tools → OpenAI function tools -----
-def ensure_schema(schema: Dict[str, Any]) -> Dict[str, Any]:
+def ensure_schema(schema: dict[str, Any]) -> dict[str, Any]:
     s = dict(schema or {})
     s.setdefault("type", "object")
     s.setdefault("properties", {})
@@ -192,7 +197,7 @@ def safe_name(name: str) -> str:
     return name.replace(".", "_")
 
 
-def to_openai_tools(mcp_tools: List[MCPTool]) -> List[Dict[str, Any]]:
+def to_openai_tools(mcp_tools: list[MCPTool]) -> list[dict[str, Any]]:
     out = []
     for t in mcp_tools:
         out.append(

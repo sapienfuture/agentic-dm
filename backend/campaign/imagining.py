@@ -63,7 +63,7 @@ def prompt_for(*, name: str, labels: list[str], role: str = "",
     honest outcome, and better than padding it with detail nobody wrote.
     """
     parts = [frame_for(labels), f"Subject: {name}."]
-    kinds = [l for l in labels if l != "Entity"]
+    kinds = [label for label in labels if label != "Entity"]
     if kinds:
         parts.append(f"It is a {kinds[0].lower()}.")
     if role:

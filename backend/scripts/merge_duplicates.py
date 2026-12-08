@@ -58,7 +58,8 @@ import argparse
 from collections import Counter
 
 from backend.canon.aliases import normalize as normalize_alias
-from backend.canon.books import SEEDS, load as load_book
+from backend.canon.books import SEEDS
+from backend.canon.books import load as load_book
 from backend.canon.duplicates import Merge, plan_globals, plan_merges
 from backend.canon.lookup import CANON_PLANE
 from backend.core.database import neo4j_session, read_only_session
@@ -137,9 +138,9 @@ def _move_typed(tx, loser: str, survivor: str) -> int:
             continue
         rel = RelationshipType(row["rel_type"])  # raises on an unknown type
         if row["direction"] == "out":
-            pattern = "(s)-[new:%s]->(f)" % rel.value
+            pattern = f"(s)-[new:{rel.value}]->(f)"
         else:
-            pattern = "(f)-[new:%s]->(s)" % rel.value
+            pattern = f"(f)-[new:{rel.value}]->(s)"
         tx.run(
             f"""
             MATCH (s:Entity {{id:$survivor}}), (f:Entity {{id:$far}})

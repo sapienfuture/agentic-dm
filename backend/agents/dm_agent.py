@@ -96,6 +96,7 @@ class DMAgent:
         depth: canon_context.Depth | None = None,
         temperature: float = _TEMPERATURE,
         seed: int | None = None,
+        client: AsyncOpenAI | None = None,
     ):
         """Initialize the DM Agent.
 
@@ -104,12 +105,14 @@ class DMAgent:
             campaign_context: Optional campaign context fields to inject into system prompt.
             canon: Read path into the canon graph. Injectable so a test can
                 exercise the grounding without a live Neo4j.
+            client: The model client. Injectable for the same reason: a test
+                stubs the model at the network edge and needs no key.
         """
         self.campaign_id = campaign_id
         self.campaign_context = campaign_context
 
         # Initialize components
-        self.openai = AsyncOpenAI(api_key=settings.openai_api_key)
+        self.openai = client or AsyncOpenAI(api_key=settings.openai_api_key)
         self.model = model or settings.openai_model
         # Injected rather than read from settings: only the evaluation harness
         # pins these, and a global that changed sampling for every DM in order
@@ -307,7 +310,8 @@ class DMAgent:
             dice: DiceResult = result
             message = f"**Rolled {dice.expression}:** {dice.rolls}"
             if dice.modifier != 0:
-                message += f" + {dice.modifier}" if dice.modifier > 0 else f" - {abs(dice.modifier)}"
+                sign = "+" if dice.modifier > 0 else "-"
+                message += f" {sign} {abs(dice.modifier)}"
             message += f" = **{dice.total}**"
             if dice.critical:
                 message += " (Critical!)" if dice.total > 10 else " (Critical Fail!)"

@@ -25,10 +25,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from backend.canon.aliases import plan_aliases
-from backend.canon.books import SEEDS, BookScheme, load as load_book
+from backend.canon.books import SEEDS, BookScheme
+from backend.canon.books import load as load_book
 from backend.canon.gazetteer import load_gazetteer
 from backend.canon.models import CandidateEdge, CandidateNode, Chapter, Section
-from backend.canon.sections import split_chapter
+from backend.canon.sections import KeyScheme, split_chapter
 from backend.canon.seed_loader import (
     LOCATION_SUBTYPE_SEED,
     load_aliases,
@@ -38,7 +39,6 @@ from backend.canon.seed_loader import (
 from backend.canon.spine import ChapterSpine, plan_spine
 from backend.canon.structure import place_from_chapter_title
 from backend.canon.writer import (
-    BOOK,
     LOCATION_LABEL,
     CampaignDataAttached,
     ChapterAlreadyWritten,
@@ -132,7 +132,7 @@ def chapter_place_of_run(extraction_run: dict) -> str | None:
 
 def scheme_for(
     chapter_slug: str, corpus: str = "ddb", *, book_slug: str = "cos"
-) -> "KeyScheme":
+) -> KeyScheme:
     """The key shapes this chapter refers to, read off its own text.
 
     Per chapter rather than per book: chapter 2 keys regions with bare letters
@@ -142,7 +142,6 @@ def scheme_for(
     numbers rooms -- would become keyed places, and `3. The Sunsword` would be
     a room.
     """
-    from backend.canon.sections import KeyScheme
     from backend.scripts.extract_canon import load_chapters
 
     for chapter in load_chapters(corpus, book_slug=book_slug):
@@ -180,7 +179,6 @@ def book_names_of(
     separately as `chapter_place`.
     """
     from backend.canon.aliases import normalize
-    from backend.canon.sections import KeyScheme
     from backend.canon.seed_loader import SEED_DIR, load_structural_headings
     from backend.scripts.extract_canon import load_chapters
 
@@ -228,7 +226,9 @@ def chapter_places_of(
     from backend.scripts.extract_canon import load_chapters
 
     return frozenset(
-        p for c in load_chapters(corpus, book_slug=book_slug) if (p := place_from_chapter_title(c.title))
+        p
+        for c in load_chapters(corpus, book_slug=book_slug)
+        if (p := place_from_chapter_title(c.title))
     )
 
 

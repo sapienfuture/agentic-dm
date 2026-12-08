@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.main import app
-from backend.campaign import assets, roles
+from backend.campaign import assets
 from backend.core.database import neo4j_session
 
 PREFIX = "pytest-table"
