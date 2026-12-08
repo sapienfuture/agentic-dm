@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
 """Write one chapter's extracted canon candidates into Neo4j.
 
-Deliberately NOT folded into `extract_canon.py`. Extraction costs real API
-spend; this costs nothing. If a write fails -- bad credentials, a constraint
-bug, Neo4j restarting -- re-running it must not re-extract, so the expensive
-half runs once and the cheap half runs as often as it needs to.
+Separate from `extract_canon` so a failed write can be re-run without paying to
+re-extract. Every candidate that does not reach the graph is counted and printed.
 
     uv run python -m backend.scripts.extract_canon "Chapter 3" -o ch3.json
     uv run python -m backend.scripts.write_canon ch3.json --chapter the-village-of-barovia
-
-Every candidate that does not reach the graph is counted and printed. Silent
-filtering has twice hidden a defect in this project for weeks.
 """
 
 import argparse
@@ -54,49 +49,27 @@ from backend.core.database import neo4j_session
 from backend.graph.schema import EntityType
 
 DEFAULT_GAZETTEER = Path("data/gazetteer/curse-of-strahd.json")
-#: Where the verifier looks for the run artifact. `data/` is gitignored, and
-#: stays that way -- the corpus this is derived from is copyrighted.
+#: Run artifacts for the verifier. `data/` stays gitignored: the corpus is copyrighted.
 DEFAULT_RUNS_DIR = Path("data/canon/runs")
 
-#: The book the spine hangs off. One book per corpus directory today; the slug
-#: matches `writer.BOOK`, which is what every entity id is already prefixed with.
-#: The book written when `--book` is not given. A path rather than two string
-#: constants, because `BOOK` and `BOOK_TITLE` were two hardcoded facts about
-#: one book with nothing keeping them agreeing -- and because the scoping rule
-#: has to travel with them. See `backend/canon/books.py`.
+#: The book written when `--book` is not given; its YAML carries prefix, title and
+#: scoping rule together. See `backend/canon/books.py`.
 BOOKS_DIR = SEEDS
 DEFAULT_BOOK = BOOKS_DIR / "cos.yaml"
 
-#: The splitter the SPINE uses, which is not necessarily the one the EXTRACTION
-#: used. `depth` reads the document's own heading levels and knows nothing about
-#: Curse of Strahd; `key` exists for the retired vision transcription, whose
-#: heading levels were noise, and as the A/B baseline. The spine is the BOOK's
-#: structure rather than a record of how one extraction run was chunked, so it
-#: takes the general splitter -- and chapter 3, whose paid extraction happened to
-#: run under `key`, is 22 sections here against that run's 18. The consequence is
-#: that a candidate's `section_index` does NOT index the spine, which costs
-#: nothing: mentions come from re-reading the sections, not from where a
-#: candidate was emitted, and that is the entire point of the change.
+#: The spine's splitter, not necessarily the extraction's: the spine is the book's
+#: structure. So a candidate's `section_index` does NOT index the spine.
 DEFAULT_SPLITTER = "depth"
 
-#: How many of the top entities by mention count to print. Junk is deliberately
-#: not filtered out of the scan -- a bare noun matching forty sections is
-#: invisible in a node census and unmissable in this list.
+#: Top entities by mention count to print. Junk is not filtered, so it shows here.
 TOP_MENTIONS = 20
 
-#: How many of each drop kind to print. The COUNTS are always complete; this
-#: caps only the examples, which exist so a reader can see what a filter is
-#: actually removing rather than trusting the number.
+#: Examples per drop kind; the counts are always complete.
 EXAMPLES = 8
 
 
 def _only_known(raw: dict, cls) -> dict:
-    """Keep the keys the dataclass declares.
-
-    Artifacts written by later pipeline stages carry extra keys (stage B
-    records its decisions alongside each candidate), and an unknown key must not
-    make a perfectly good candidate set unloadable.
-    """
+    """Keep the keys the dataclass declares; later stages add extra keys."""
     known = {f.name for f in fields(cls)}
     return {k: v for k, v in raw.items() if k in known}
 
@@ -111,19 +84,8 @@ def parse_artifact(document: dict) -> tuple[list[CandidateNode], list[CandidateE
 def chapter_place_of_run(extraction_run: dict) -> str | None:
     """The place the chapter is about, re-derived from the title it recorded.
 
-    Every chapter-level CONTAINS edge in the artifact names this string as its
-    source, so the writer has to arrive at exactly the same one or the edges
-    dangle -- which is what they did, for every chapter, until this existed.
-    `place_from_chapter_title` is therefore the extractor's own function rather
-    than a second implementation of the same rule.
-
-    Re-derived rather than read from a `chapter_place` field, because the `run`
-    block is the EXTRACTION's record of what was paid for and this stage may not
-    rewrite it -- and because the chapters already extracted carry no such
-    field, so a stored copy would need this fallback anyway.
-
-    Not guarded here on whether the chapter keys anything: `plan_write` applies
-    that guard, in the same place as every other anti-fabrication rule.
+    Uses the extractor's own function so chapter-level CONTAINS edges don't dangle;
+    the `run` block is the extraction's paid record and is never rewritten.
     """
     title = extraction_run.get("chapter") or ""
     return place_from_chapter_title(title)
@@ -135,12 +97,8 @@ def scheme_for(
 ) -> KeyScheme:
     """The key shapes this chapter refers to, read off its own text.
 
-    Per chapter rather than per book: chapter 2 keys regions with bare letters
-    and Death House keys rooms with bare numbers, and inferring over the whole
-    corpus at once would hand every chapter every other chapter's shapes. Then
-    chapter 1's five tarokka positions -- numbered exactly as Death House
-    numbers rooms -- would become keyed places, and `3. The Sunsword` would be
-    a room.
+    Per chapter, not per book: a book-wide scheme would turn `3. The Sunsword`
+    into a room.
     """
     from backend.scripts.extract_canon import load_chapters
 
@@ -155,35 +113,15 @@ def book_names_of(
 ) -> frozenset[str]:
     """Every name the BOOK heads, anywhere in it, minus the structural seed.
 
-    BOOK-WIDE, not this chapter's. The book heading `Rictavio` in appendix D is
-    the book asserting Rictavio exists, and it goes on being that while chapter
-    5 is written. Scoping this to the chapter would make the admission depend on
-    which file happened to be written first, which is the ordering bug that kind
-    of scoping always is.
-
-    Reads through `load_chapters`, the corpus abstraction the rest of this
-    module uses, rather than globbing a directory. The first version took a PATH
-    and was handed `args.corpus`, which is the corpus NAME -- `ddb` -- so it
-    globbed a directory that does not exist, returned an empty set, and every
-    chapter was written as though the book had named nothing. Nothing failed;
-    the counter simply read 482 instead of 969. Hence the raise below: an empty
-    result here can only mean a misconfigured corpus, and this project has been
-    bitten too often by a filter that silently removes everything.
-
-    Keyed headings are NOT here and do not need to be: `plan_write` exempts a
-    keyed place through `keyed.place_slugs`, and `keyed_headings_of` mints every
-    keyed area the chapter heads whether or not a candidate survived from it.
-
-    A chapter or appendix title is refused by rule rather than by seed -- there
-    are 25, they are perfectly regular, and the chapter's own place is minted
-    separately as `chapter_place`.
+    Book-wide, so admission doesn't depend on which chapter is written first.
+    Keyed headings and chapter titles are excluded (handled elsewhere). An empty
+    result means a misconfigured corpus, so it raises.
     """
     from backend.canon.aliases import normalize
     from backend.canon.seed_loader import SEED_DIR, load_structural_headings
     from backend.scripts.extract_canon import load_chapters
 
-    # Per book: nothing in Barovia heads `Planning the Heist`, and one
-    # shared seed would be each book carrying the other's exceptions.
+    # Per-book seed: books don't share structural exceptions.
     structural = (
         load_structural_headings(SEED_DIR / structural_seed)
         if structural_seed
@@ -192,11 +130,7 @@ def book_names_of(
     title = re.compile(r"^(chapter \d+|appendix [a-f])\b", re.IGNORECASE)
     names: set[str] = set()
     for chapter in load_chapters(corpus, book_slug=book_slug):
-        # The chapter's OWN scheme, so a keyed room is left to the keyed path
-        # and does not arrive here under its full heading. `14. Storage Room`
-        # reaching this as the literal string `14. storage room` could never
-        # match a candidate named `Storage Room`, which is half of why Death
-        # House had nothing.
+        # The chapter's own scheme, so keyed rooms are left to the keyed path.
         scheme = KeyScheme.infer(chapter.markdown)
         for line in chapter.markdown.splitlines():
             if not line.startswith("#"):
@@ -218,11 +152,7 @@ def book_names_of(
 def chapter_places_of(
     corpus: str = "ddb", *, book_slug: str = "cos"
 ) -> frozenset[str]:
-    """The place each chapter is ABOUT, for every chapter in the book.
-
-    A keyed area naming one of these is a cross-reference to that chapter
-    rather than a place of its own -- see the use in `plan_write`.
-    """
+    """The place each chapter is ABOUT; a keyed area naming one is a cross-reference."""
     from backend.scripts.extract_canon import load_chapters
 
     return frozenset(
@@ -237,22 +167,13 @@ def keyed_headings_of(
 ) -> list[tuple[str, str]]:
     """`(key, place name)` for every keyed section the chapter heads.
 
-    READ FROM THE BOOK, not from the candidates. `keyed_index` derives the same
-    thing from `node.section_heading`, which means a room is only known to be a
-    room if the extractor emitted a surviving candidate from its section --
-    the most reliable evidence in the corpus made conditional on the least.
-    Castle Ravenloft heads 94 keyed rooms and the graph held 65.
+    Read from the book, not the candidates, so a room exists even when no
+    candidate survived from its section.
     """
     from backend.scripts.extract_canon import load_chapters
 
-    # Chapter 2 is the overland map, and nine of its twenty-six keyed areas are
-    # CROSS-REFERENCES rather than places: `V. Van Richten's Tower` is a
-    # one-sentence stub saying chapter 11 describes it. Minting those duplicates
-    # every major location, and the duplicate competes for the same name --
-    # "how does the elevator in Van Richten's Tower work" started resolving to
-    # BOTH, and the overland stub's sections crowded the real tower's out of the
-    # budget. A keyed area whose name is another chapter's own place is that
-    # chapter's place, referred to from the map.
+    # A keyed area named after another chapter's place is a cross-reference stub,
+    # not a second copy of that place.
     chapter_places = {
         place_from_chapter_title(c.title) for c in load_chapters(corpus, book_slug=book_slug)
     }
@@ -271,8 +192,7 @@ def keyed_headings_of(
         if match.name in chapter_places:
             continue
         key = match.key
-        # First occurrence wins, as `keyed_index` does: a duplicated key is a
-        # transcription artifact rather than two rooms.
+        # First occurrence wins: a duplicated key is a transcription artifact.
         if key in seen:
             continue
         seen.add(key)
@@ -283,16 +203,10 @@ def keyed_headings_of(
 def load_spine_sections(
     chapter_slug: str, corpus: str, splitter: str, *, book_slug: str = "cos"
 ) -> tuple[Chapter, int, list[Section]]:
-    """The chapter as the book wrote it, its index, and its sections.
+    """The chapter as the book wrote it, its manifest index, and its sections.
 
-    Read from the CORPUS rather than from the extraction artifact, because the
-    artifact holds candidates and the spine is about the document. The chapter's
-    index is its position in the manifest, which is the book's own order --
-    `(chapter.index, section.index)` is then the order the book reveals things,
-    and progression becomes a range query rather than bookkeeping.
-
-    Imported inside the function: `extract_canon` pulls in the whole extraction
-    stack, and this script exists precisely so that writing costs nothing.
+    `(chapter.index, section.index)` is book order. The import is local because
+    `extract_canon` pulls in the whole extraction stack.
     """
     from backend.scripts.extract_canon import load_chapters
 
@@ -317,10 +231,8 @@ def build_spine(
 ) -> ChapterSpine:
     """The spine for this chapter, with `DESCRIBES` resolved against the plan.
 
-    The location ids come from the WRITE PLAN rather than from the graph, so a
-    section can only describe a place this very transaction is creating. A
-    keyed heading naming something that is not a location -- `E5d. Trapdoor`,
-    which the extractor typed an ITEM -- correctly describes nothing.
+    Location ids come from the write plan, so a section only describes a place
+    this transaction creates.
     """
     return plan_spine(
         book_slug=book.prefix,
@@ -335,12 +247,7 @@ def build_spine(
 
 
 def format_mentions(summary: dict) -> str:
-    """The mention census, printed on every write.
-
-    Complete counts, capped examples -- the same rule the drop report follows.
-    Nothing filters junk out of the scan, so this list is where an absurd
-    entity announces itself.
-    """
+    """The mention census: complete counts, capped examples, junk left visible."""
     counts = summary.get("mention_counts", [])
     lines = [
         f"  spine: {summary['sections']} sections, "
@@ -354,9 +261,7 @@ def format_mentions(summary: dict) -> str:
     if len(counts) > TOP_MENTIONS:
         lines.append(f"    ... and {len(counts) - TOP_MENTIONS} more entities with fewer")
 
-    # THE ZERO THE LIST ABOVE CANNOT SHOW. It is built from a Counter over the
-    # mentions, so an entity that got none is simply absent from it -- and that
-    # is how 154 of them reached the graph without anyone counting.
+    # Entities with zero mentions are absent from the Counter above; list them.
     silent = summary.get("minted_without_mention", [])
     if silent:
         lines.append(
@@ -374,22 +279,10 @@ def format_mentions(summary: dict) -> str:
 
 
 def format_co_occurrence(summary: dict) -> str:
-    """The co-occurrence census, printed on every write beside the mentions.
+    """The co-occurrence census, printed beside the mentions.
 
-    THE POINT OF PRINTING IT IS THE RATIO AND THE WIDEST SENTENCE. A sentence
-    naming n entities is n(n-1) edges, so the total is quadratic in the widest
-    span the boundary rule admits -- and a rule that quietly swallowed a
-    paragraph would show up here as a "sentence" naming eight things long before
-    READ THE WIDEST SENTENCE, NOT THE RATIO. The ratio moved from 0.65 to 1.97
-    edges per mention the day a `:Mention` began storing every span instead of
-    the first, and nothing had come loose -- three times as many spans were
-    simply visible to the same one-sentence window. What would say the rule HAS
-    come loose is the width: three entities when only the first span counted,
-    five now, and a "sentence" naming eight is the alarm.
-
-    A ranking too, for the same reason the mention census has one: nothing
-    filters junk out of the scan, so a common noun promoted to an entity
-    dominates this list rather than hiding in the total.
+    Watch the widest sentence: edges are quadratic in it, so a sentence-boundary
+    rule that swallows a paragraph shows up there first.
     """
     pairs = summary.get("co_occurrences", 0)
     mentions = summary.get("mentions", 0)
@@ -421,11 +314,7 @@ def format_co_occurrence(summary: dict) -> str:
 
 
 def format_report(report: FilterReport) -> str:
-    """Every drop count, printed whether or not it is zero.
-
-    A silent pass is indistinguishable from a filter that never ran -- the same
-    reason `constraints.format_report` prints when clean.
-    """
+    """Every drop count, zeros included: a silent pass looks like a filter that never ran."""
     lines = [
         f"  candidates: {report.candidate_nodes} nodes, {report.candidate_edges} edges",
         "  nodes MINTED here (not candidates, not drops):",
@@ -434,9 +323,7 @@ def format_report(report: FilterReport) -> str:
         "       candidate never names it, so it is written or the hierarchy is severed)",
         "  node drops:",
         f"    gazetteer (not a known name, not a keyed place): {report.gazetteer_dropped}",
-        # Printed beside it rather than folded into it: a book with no
-        # name index is filtered by SHAPE, and a reader has to be able to
-        # see which of the two rejected what.
+        # Separate line: a book with no name index is filtered by shape instead.
         f"    shape (no capital letter -- a common noun):       {report.shape_dropped}",
         f"    unnameable (name slugifies to nothing):          {report.unnameable}",
         f"    undecidable keyed place (two keys, neither its):  {report.undecidable_keyed}",
@@ -462,8 +349,7 @@ def format_report(report: FilterReport) -> str:
         f" (of which {report.conflicted_edges} conflicted)",
         f"  to write: {report.written_nodes} nodes, {report.written_edges} edges",
     ]
-    # Complete, not capped: a contradiction the graph now holds ON PURPOSE is
-    # exactly what a human is here to read.
+    # Complete, not capped: kept contradictions are for a human to read.
     for conflict in report.conflicts:
         lines.append(f"    - conflict: {conflict}")
     for label, dropped in (
@@ -502,14 +388,9 @@ def run_artifact(
 ) -> dict:
     """The document the verifier reads to tell a complete run from a truncated one.
 
-    `run` is the EXTRACTION's block, carried through untouched: it is the only
-    record of what was paid for, and rewriting any of it here would let this
-    stage launder a run that lost 12 calls to a rate limit into a clean one.
-    What this stage did goes under `write`, beside it.
-
-    `nodes` and `edges` are the CANDIDATES, not the survivors: the verifier's
-    band check compares what landed against what was proposed, and a file that
-    listed only the survivors would score 100% by construction.
+    `run` is the extraction's paid record, carried untouched; this stage's work
+    goes under `write`. `nodes`/`edges` are the candidates, not the survivors, so
+    the verifier's band check means something.
     """
     return {
         "run": extraction_run,
@@ -518,21 +399,15 @@ def run_artifact(
             "source_artifact": str(source),
             "written_at": datetime.now(UTC).isoformat(),
             "filters": report.as_dict(),
-            # Counted over EVERY type each node carries, so a node the samples
-            # disputed appears under both -- these are label counts, and the
-            # column no longer sums to the node count. `written_nodes` is the
-            # figure that does.
+            # Label counts: a disputed node counts under each type, so this
+            # doesn't sum to `written_nodes`.
             "written_nodes_by_type": dict(
                 sorted(Counter(t for n in nodes for t in n.entity_types).items())
             ),
             "written_edges_by_type": dict(
                 sorted(Counter(e.rel_type.value for e in edges).items())
             ),
-            # The hierarchy census, read off `subtype_label` rather than
-            # `location_subtype` so it counts what actually reached the graph.
-            # Places with no rung are counted under `""`, deliberately visible:
-            # "how many places did this chapter leave unclassified" is the
-            # question the no-default rule exists to keep askable.
+            # What reached the graph; unclassified places count under `""`.
             "written_locations_by_subtype": dict(
                 sorted(
                     Counter(
@@ -544,20 +419,13 @@ def run_artifact(
             ),
             "deleted_nodes": replaced.get("deleted_nodes", 0),
             "deleted_edges": replaced.get("deleted_edges", 0),
-            # The spine and the scan. `mention_counts` is COMPLETE here, not
-            # capped the way the terminal output is: a terminal scrolls away and
-            # this is the record a reader comes back to when an entity turns out
-            # to be junk.
+            # `mention_counts` is complete here, unlike the terminal output.
             "sections": replaced.get("sections", 0),
             "describes": replaced.get("describes", 0),
             "mentions": replaced.get("mentions", 0),
             "scanned_entities": replaced.get("scanned_entities", 0),
             "mention_counts": replaced.get("mention_counts", []),
-            # Which entities the book names in the same SENTENCE. Recorded here
-            # rather than only printed, because the figure that matters is how
-            # it moves across chapters: the total is quadratic in the widest
-            # sentence, so a boundary rule coming loose in chapter 12 shows up
-            # as a ratio, and a terminal has scrolled away by then.
+            # Recorded so the ratio can be compared across chapters.
             "co_occurrences": replaced.get("co_occurrences", 0),
             "co_occurrence_counts": replaced.get("co_occurrence_counts", []),
             "widest_sentence": (
@@ -565,22 +433,16 @@ def run_artifact(
                 if replaced.get("widest_sentence") is None
                 else asdict(replaced["widest_sentence"])
             ),
-            # What the entities of this chapter are called, and how often the
-            # book reached for a name other than the canonical one.
             "aliases": replaced.get("aliases", 0),
             "alias_uses": replaced.get("alias_uses", 0),
             "ambiguous_names": report.ambiguous_names,
             # The edges on which the verifier's constraint check proves nothing.
             "resolved_endpoints": report.resolved_endpoints,
-            # What actually landed, split by trust. Read off the WRITTEN objects
-            # rather than the plan's counts, because `--accepted-only` narrows
-            # the write after planning and an artifact stating the plan's split
-            # would describe a graph that was never written.
+            # Read off the written objects: `--accepted-only` narrows after planning.
             "accepted_only": accepted_only,
             "written_nodes_by_status": dict(sorted(Counter(n.status for n in nodes).items())),
             "written_edges_by_status": dict(sorted(Counter(e.status for e in edges).items())),
-            # The contradictions the graph now holds on purpose. A human at gate
-            # G3 reads these; nothing automatic resolves them.
+            # Kept on purpose for a human at gate G3; nothing resolves them automatically.
             "conflicts": report.conflicts,
         },
         "nodes": candidate_nodes,
@@ -589,7 +451,7 @@ def run_artifact(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Built here rather than inline in `main` so the defaults are testable."""
+    """Separate from `main` so the defaults are testable."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path, help="Candidate JSON from extract_canon")
     parser.add_argument(
@@ -598,8 +460,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SLUG",
         help="Chapter slug to key the graph on, e.g. the-village-of-barovia",
     )
-    # Refusing by default is gate G6: overwriting canon a human may already have
-    # reviewed is a decision, not something a re-run does by accident.
+    # Gate G6: overwriting reviewed canon must be explicit.
     parser.add_argument(
         "--replace",
         action="store_true",
@@ -652,10 +513,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Plan and print every drop count; touch neither Neo4j nor the run artifact",
     )
-    # OFF by default, and it has to stay that way. The loop's goal predicate
-    # counts nodes, so an accepted-only write would tell it a chapter is done
-    # while most of the chapter is gone -- and throwing the proposed set away
-    # before a human has read it destroys the review queue this exists to build.
+    # Must stay off by default: it discards the proposed set before human review
+    # and fools the loop's node-count goal.
     parser.add_argument(
         "--accepted-only",
         action="store_true",
@@ -670,10 +529,7 @@ def main() -> None:
     document = json.loads(args.artifact.read_text())
     nodes, edges, extraction_run = parse_artifact(document)
 
-    # The slug the graph is keyed on is the CALLER's: the loop discovers
-    # chapters from the corpus filenames, while the extractor derived its own
-    # from the chapter title. They routinely differ -- and a silent override
-    # would make a chapter's provenance impossible to trace back.
+    # The caller's slug wins over the extractor's; the difference is printed.
     artifact_slugs = {n.chapter_slug for n in nodes if n.chapter_slug} - {args.chapter}
     if artifact_slugs:
         print(
@@ -689,9 +545,7 @@ def main() -> None:
         )
 
     book = load_book(args.book)
-    # None is a real answer, not a missing one: a book with no name index is
-    # filtered by shape in `plan_write`. Gating on a list that does not exist
-    # would drop the whole book.
+    # None means "filter by name shape", not "drop everything".
     gazetteer_path = args.gazetteer or (Path(book.gazetteer) if book.gazetteer else None)
     gazetteer = load_gazetteer(gazetteer_path) if gazetteer_path else None
     print(
@@ -703,8 +557,7 @@ def main() -> None:
     subtypes = load_location_subtypes(args.location_subtypes)
     print(f"  location subtypes: {len(subtypes)} authored from {args.location_subtypes}")
 
-    # The same file, read the same way: one hand-authored seed for every label a
-    # human authors, so the rung and the item label cannot drift apart.
+    # One hand-authored seed for every authored label, so they can't drift apart.
     artifacts = load_artifacts(args.location_subtypes)
     print(f"  artifacts: {len(artifacts)} authored from {args.location_subtypes}")
 
@@ -725,11 +578,7 @@ def main() -> None:
         chapter_place=chapter_place,
         subtypes=subtypes,
         artifacts=artifacts,
-        # The id prefix doubles as the harvest directory name -- `data/ddb/cos`,
-        # `data/ddb/kftgv` -- which is a convention rather than a coincidence
-        # and is worth keeping: a book whose cache is named after something
-        # other than its ids is a book two halves of this pipeline disagree
-        # about.
+        # The id prefix doubles as the harvest directory name (`data/ddb/cos`).
         keyed_headings=keyed_headings_of(
             args.chapter, args.corpus, args.splitter, book_slug=book.prefix
         ),
@@ -775,8 +624,7 @@ def main() -> None:
         f"{len(spine.describes)} describing a place"
     )
 
-    # Planned from the WRITTEN nodes rather than the candidates, so an entity the
-    # gazetteer dropped cannot take an authored spelling into the graph with it.
+    # From written nodes, so a dropped entity can't bring an authored alias along.
     canonical = {n.id: n.name for n in write_nodes}
     aliases = plan_aliases(canonical.items(), authored_aliases)
     extra = [a for a in aliases if a.name != canonical[a.entity_id]]

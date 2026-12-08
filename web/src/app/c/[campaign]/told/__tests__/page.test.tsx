@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 /**
- * QA finding 3/14's family, on Told: "You have told them nothing yet."
- * rendered off `grants.length === 0` alone, so a failed `revealed()` load
- * asserted the DM had told their table nothing -- true or false, the load
- * never actually answered. This test fails against the pre-fix code because
- * that render was never gated on `!failed`.
+ * Told: "You have told them nothing yet." must not render when the `revealed()`
+ * load failed (gated on `!failed`).
  */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'

@@ -4,12 +4,7 @@ import * as RadixSlider from '@radix-ui/react-slider'
 import * as RadixTooltip from '@radix-ui/react-tooltip'
 import type { ReactNode } from 'react'
 
-/**
- * The lab's primitives. Behaviour from Radix, appearance from here.
- *
- * Deliberately small: this is what the lab actually uses, not a design system.
- * A framework for four controls is more maintenance than the four controls.
- */
+/** The lab's primitives: behaviour from Radix, appearance from here. Not a design system. */
 
 export const TooltipProvider = RadixTooltip.Provider
 
@@ -55,12 +50,8 @@ export function Slider({
   )
 }
 
-/**
- * A hover explanation for a terse label.
- *
- * Every provenance mark in this lab is short because it sits inline, and short
- * is only honest when the full reason is one hover away.
- */
+/** A hover explanation for a terse label: short marks are honest only when the
+ *  full reason is one hover away. */
 export function Explain({ children, text }: { children: ReactNode; text: string }) {
   return (
     <RadixTooltip.Root delayDuration={150}>
@@ -110,13 +101,8 @@ export function Card({
   )
 }
 
-/**
- * Tabs that keep every pane MOUNTED.
- *
- * Radix `Tabs` unmounts the inactive one, which would throw away a
- * conversation every time you switched -- and comparing two settings means
- * switching back and forth.
- */
+/** Tabs that keep every pane mounted; Radix unmounts the inactive one, which
+ *  would throw away a conversation. */
 export function TabBar<T extends string>({
   tabs,
   active,
@@ -148,14 +134,8 @@ export function TabBar<T extends string>({
 }
 
 
-/**
- * The strip at the top of a pane: what it is, and what you can do to it.
- *
- * The explorer's cards have carried one of these all along; the viewer and the
- * chat did not, so two thirds of the screen read as loose regions beside a
- * sidebar rather than as panes of one thing. Same type, same height, same
- * casing — the sameness is the point.
- */
+/** The strip at the top of a pane: what it is and what you can do to it. The
+ *  same type, height and casing everywhere is the point. */
 export function PaneHeader({
   title,
   subtitle,

@@ -5,18 +5,9 @@ import type { BookInfo, CampaignInfo, Depth, ModelInfo } from '@/lib/api'
 import { Controls } from './Controls'
 
 /**
- * Which world, whose table, which model — one click away instead of on screen.
- *
- * THESE WERE THE TOP 1,512px OF A 288px RAIL, in a viewport 1,141px tall. The
- * consequence was not clutter but arithmetic: the campaign picker and the
- * running order could never be visible at the same time, so the panels a DM
- * works in during a session sat permanently below the fold behind the ones they
- * touch once.
- *
- * GATING THEM COSTS NOTHING because switching a book or a table already RESETS
- * the conversation — the rail was offering constant access to an action nobody
- * takes mid-session, and the warning saying so was standing text rather than
- * something said at the moment it applies.
+ * Which world, whose table, which model: one click away instead of on screen,
+ * so session panels stay above the fold. Gating costs nothing, since switching
+ * a book or table already resets the conversation.
  */
 export function Setup({
   open,
@@ -64,8 +55,7 @@ export function Setup({
             close (esc)
           </button>
         </div>
-        {/* SAID HERE, at the moment it applies, rather than standing in the
-            rail forever where it was read once and then cost space. */}
+        {/* Said here, at the moment it applies. */}
         <p className="mb-4 text-meta leading-relaxed text-ink-dim">
           Changing the book or the table starts a new conversation — a session
           reads one book, so what the agent is holding onto has to go with it.

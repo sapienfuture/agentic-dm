@@ -9,15 +9,9 @@ import { Card } from './ui'
 const PINS = 'agent-lab:playing'
 
 /**
- * What this table actually plays, in order: the book with your cuts and
- * insertions in it.
- *
- * SKIPPED SECTIONS ARE SHOWN WHERE THEY WOULD SIT, struck through, rather than
- * removed from the list. A section that vanished entirely would read as one
- * that never existed, and a DM would have no way to put it back.
- *
- * The order is DERIVED from the chain each time it is asked for, never cached
- * here. A running order held in two places is two running orders.
+ * What this table plays, in order: the book with your cuts and insertions.
+ * Skipped sections stay in place, struck through, so they can be put back.
+ * The order is derived from the chain on each ask, never cached here.
  */
 export function RunningOrder({
   campaign,
@@ -29,26 +23,14 @@ export function RunningOrder({
   onRead: (sectionId: string) => void
 }) {
   const [rows, setRows] = useState<OrderRow[]>([])
-  //: FINDING TONIGHT'S SCENE WAS FREEHAND SCROLLING through 547 rows. A DM
-  //  mid-session knows the name of what they want, so a filter beats any
-  //  amount of grouping -- and grouping is offered too, because between
-  //  sessions they are browsing rather than searching.
+  //: A filter for mid-session (the DM knows the name); grouping for browsing.
   const [filter, setFilter] = useState('')
   const [openChapters, setOpenChapters] = useState<Set<string>>(new Set())
-  //: WHERE THE TABLE ACTUALLY IS. Everything else in this panel describes the
-  //  book; this is the only thing that describes tonight. Kept in the browser
-  //  rather than the graph deliberately -- it is a fact about a session in
-  //  progress, not about the campaign, and writing it to Neo4j would make
-  //  "where are we" something two DMs at one table could disagree about.
-  //
-  //  ONE LAZY READ of every campaign's pin, rather than an effect that reloads
-  //  when `campaign` changes: an effect setting state on mount cascades a
-  //  second render on every switch, and reading storage during render breaks
-  //  hydration. A map read once and indexed is neither.
-  //: What is being dragged, and where it would land. `where` is the two axes
-  //  made visible: dropping ON a row puts the dragged thing INSIDE it, dropping
-  //  on the line BETWEEN rows puts it AFTER. A tree view has to offer both or
-  //  it can only express one of them, which is the whole defect this repairs.
+  //: Where the table is: kept in the browser, not the graph, since it is a fact
+  //  about a session in progress. One lazy read of every campaign's pin, which
+  //  neither cascades renders nor breaks hydration.
+  //: What is being dragged and where it would land: onto a row puts it inside,
+  //  between rows puts it after. A tree must offer both axes.
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<{ id: string; where: 'inside' | 'after' } | null>(null)
 
@@ -61,9 +43,7 @@ export function RunningOrder({
       else await labAPI.move(campaign, dragging, target.section_id)
       await load()
     } catch (error) {
-      // THE ONTOLOGY'S REFUSAL, SHOWN AS WRITTEN. "an encounter goes inside a
-      // scene, not inside an encounter" is the whole explanation and needs no
-      // rewording here.
+      // The ontology's refusal, shown as written.
       setFailed(error instanceof Error ? error.message : String(error))
     }
   }
@@ -149,10 +129,8 @@ export function RunningOrder({
     ? rows.filter((r) => r.heading.toLowerCase().includes(needle))
     : rows
   const groups = byChapter(shown)
-  // HOW DEEP EACH ROW SITS, walked from its parent chain. The book recorded
-  // this all along -- `Prisoner 13` holds `Varrin's Proposition` holds `The
-  // Breaker's Map` -- and a flat list threw it away, which is why an encounter
-  // that happens DURING a scene could only be drawn as its sibling.
+  // How deep each row sits, walked from its parent chain, so an encounter
+  // during a scene draws inside it rather than as a sibling.
   const depthOf = new Map<string, number>()
   const byId = new Map(rows.map((r) => [r.section_id, r]))
   const walk = (row: OrderRow): number => {
@@ -165,8 +143,7 @@ export function RunningOrder({
     return deep
   }
   rows.forEach(walk)
-  // A chapter holding the DM's own material opens by default -- it is the part
-  // of the book this table has actually touched, and the one they came for.
+  // A chapter holding the DM's own material opens by default.
   const isOpen = (chapter: string) =>
     openChapters.has(chapter) ||
     (openChapters.size === 0 &&
@@ -191,10 +168,7 @@ export function RunningOrder({
       <ol className="max-h-[26rem] overflow-y-auto p-1">
         {groups.map((group) => (
           <li key={group.chapter}>
-            {/* CHAPTERS COLLAPSE, and while filtering they do not: a search
-                result hidden inside a folded chapter is a search that failed.
-                The DM's own scenes keep their chapter open by default, since
-                that is the part of the book this table has actually touched. */}
+            {/* Chapters collapse, except while filtering: a hidden result is a failed search. */}
             {!filter && (
               <button
                 onClick={() =>
@@ -226,9 +200,7 @@ export function RunningOrder({
                 {group.rows.map((row) => (
                   <li
                     key={row.section_id}
-                    // ONLY YOUR OWN MOVES. The book's sections stay where the
-                    // book put them, so they are drop targets but never
-                    // draggable.
+                    // Only your own sections drag; the book's are drop targets only.
                     draggable={row.origin === 'campaign'}
                     onDragStart={() => setDragging(row.section_id)}
                     onDragEnd={() => { setDragging(null); setOver(null) }}
@@ -270,9 +242,7 @@ export function RunningOrder({
                     >
                       ▶
                     </button>
-            {/* THE HEADING IS THE DOOR. It listed 547 of these and clicking
-                one did nothing, so reading your own scene meant asking the
-                chat about text sitting one query away. */}
+            {/* The heading is the door to reading the section. */}
             <button
               onClick={() => onRead(row.section_id)}
               style={{ paddingLeft: `${(depthOf.get(row.section_id) ?? 1) - 1}rem` }}
@@ -321,21 +291,14 @@ function prettyChapter(slug: string) {
 }
 
 /**
- * The order as chapters, in the order the chain visits them.
- *
- * NOT SORTED, and that is the point: a running order is a sequence a DM
- * arranged, so the chapters come out in the order they are played rather than
- * alphabetically or by the book's own numbering.
+ * The order as chapters, in the order the chain visits them. Not sorted: a
+ * running order is a sequence the DM arranged.
  */
 function byChapter(rows: OrderRow[]) {
   const groups: { chapter: string; rows: OrderRow[]; mine: number }[] = []
   const index = new Map<string, number>()
-  // A CAMPAIGN ROW INHERITS THE CHAPTER IT WAS INSERTED INTO. It carries none
-  // of its own -- it hangs off a `:Campaign`, not a `:Chapter` -- and bucketing
-  // those into a "Yours" group at the end destroys the single thing this panel
-  // exists to show: a scene sitting WHERE THE DM PUT IT, between the book's
-  // sections. Same reasoning as showing a cut section struck through in place
-  // rather than removing it.
+  // A campaign row inherits the chapter it was inserted into, so a DM scene sits
+  // where they put it rather than in a "Yours" bucket at the end.
   let carried = 'elsewhere'
   for (const row of rows) {
     const chapter = row.chapter || carried

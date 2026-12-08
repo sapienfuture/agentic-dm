@@ -141,76 +141,42 @@ class DMTools:
     }
 
     def __init__(self, canon: CanonLookup | None = None):
-        """Initialize DM tools.
-
-        Args:
-            canon: Read path into the canon knowledge graph. Constructed by
-                default; it opens no connection until a question is asked, so a
-                DMTools used only for dice and combat never touches Neo4j.
-        """
+        """`canon` opens no connection until asked, so dice and combat never touch Neo4j."""
         self.combat_state: CombatState | None = None
         self.canon = canon or CanonLookup()
 
     def where_is(self, name: str) -> dict:
         """Look up where the book places an entity, and where to read about it.
 
-        Args:
-            name: Entity name. Resolved through the graph's `:Alias` nodes,
-                which is exact, case-insensitive and apostrophe-folded and
-                nothing more -- a misspelling resolves to nothing.
-
-        Returns:
-            Dict with `accepted` and `proposed` placements KEPT APART, plus
-            `passages` -- the chapters and section headings where the book
-            discusses it. Never merge the two lists: `proposed` is model output
-            measured at 30-50% wrong. An empty answer carries `miss_reason`.
+        `name` resolves through `:Alias` nodes (exact, case-insensitive,
+        apostrophe-folded; a misspelling resolves to nothing). Returns `accepted`
+        and `proposed` placements KEPT APART (proposed is model output, often
+        wrong) plus `passages`; an empty answer carries `miss_reason`.
         """
         return self.canon.where_is(name)
 
     def whats_here(self, place: str) -> dict:
         """Look up what the book puts in or under a place.
 
-        Args:
-            place: Place name, resolved the same way as `where_is`.
-
-        Returns:
-            Dict with `accepted` and `proposed` occupants kept apart, plus
-            `sections` -- the passage describing the place and what else it
-            mentions -- and a `miss_reason` on an empty answer.
+        Resolved like `where_is`. Returns `accepted` and `proposed` occupants kept
+        apart, plus `sections`, and `miss_reason` on an empty answer.
         """
         return self.canon.whats_here(place)
 
     def lookup_canon(self, name: str) -> dict:
         """Look an entity up: labels, rung, mentions with evidence, and edges.
 
-        Args:
-            name: Entity name, resolved the same way as `where_is`.
+        Resolved like `where_is`. A `None` rung means unclassified, not unknown;
+        `accepted` and `proposed` edges are kept apart.
 
-        Returns:
-            Dict with the entity's labels and hierarchy rung (`None` when it
-            carries none, which means unclassified rather than unknown), its
-            `mentions` with the sentence the book wrote, and its `accepted` and
-            `proposed` edges kept apart.
-
-            `named_by_book` is false when NO SECTION OF THE BOOK NAMES THIS
-            THING. The node came from extraction -- a common noun the extractor
-            title-cased, or a name it wrote for something the book only
-            describes -- so its `mentions` list is empty and there is no
-            sentence to quote. What it connects to may still be right. Say so
-            when you use one: the DM must be able to tell it from a thing the
-            book prints.
+        `named_by_book` is false when no section of the book names the thing (it
+        came from extraction), so there is no sentence to quote; the DM must be
+        able to tell it from a thing the book prints.
         """
         return self.canon.lookup(name)
 
     def roll_dice(self, expression: str) -> DiceResult:
-        """Roll dice using standard notation.
-
-        Args:
-            expression: Dice notation like "2d6+3", "1d20", "4d6 drop lowest".
-
-        Returns:
-            DiceResult with rolls and total.
-        """
+        """Roll dice in standard notation: "2d6+3", "1d20", "4d6 drop lowest"."""
         expression = expression.lower().strip()
 
         # Parse basic dice notation: NdM+X or NdM-X
@@ -222,7 +188,6 @@ class DMTools:
         die_size = int(match.group(2))
         modifier = int(match.group(3)) if match.group(3) else 0
 
-        # Roll the dice
         rolls = [random.randint(1, die_size) for _ in range(num_dice)]
 
         # Handle "drop lowest" for ability scores
@@ -232,7 +197,6 @@ class DMTools:
 
         total = sum(rolls) + modifier
 
-        # Check for critical on d20
         critical = False
         if die_size == 20 and num_dice == 1:
             critical = rolls[0] in (1, 20)
@@ -261,19 +225,15 @@ class DMTools:
         Returns:
             NPCResult with generated NPC details.
         """
-        # Pick race if not specified
         if not race:
             race = random.choice(list(self.FANTASY_NAMES.keys()))
 
-        # Generate name
         name_pool = self.FANTASY_NAMES.get(race.lower(), self.FANTASY_NAMES["human"])
         name = random.choice(name_pool)
 
-        # Generate personality
         traits = random.sample(self.PERSONALITY_TRAITS, 2)
         motivations = random.sample(self.NPC_MOTIVATIONS, 2)
 
-        # Generate appearance based on race
         appearances = {
             "human": "average height, weathered features",
             "elf": "tall and graceful, pointed ears",
@@ -283,10 +243,8 @@ class DMTools:
         }
         appearance = appearances.get(race.lower(), "unremarkable appearance")
 
-        # Voice notes based on traits
         voice_notes = self._generate_voice_notes(traits)
 
-        # Generate a secret
         secrets = [
             "is secretly a member of a thieves guild",
             "knows the location of a hidden treasure",
@@ -348,16 +306,13 @@ class DMTools:
         Returns:
             EncounterResult with monster selection.
         """
-        # Get XP budget
         level = min(party_level, 10)  # Cap at level 10 in our table
         thresholds = self.DIFFICULTY_THRESHOLDS.get(level, self.DIFFICULTY_THRESHOLDS[1])
         target_xp = thresholds.get(difficulty.lower(), thresholds["medium"])
         total_budget = target_xp * party_size
 
-        # Environment-appropriate monsters
         env_monsters = self._get_environment_monsters(environment)
 
-        # Select monsters to fill budget
         selected = []
         remaining_xp = total_budget
         attempts = 0
@@ -383,7 +338,6 @@ class DMTools:
             multiplier = 1.5 if len(selected) <= 2 else 2.0 if len(selected) <= 6 else 2.5
             total_xp = int(total_xp * multiplier)
 
-        # Generate description and tactics
         description = self._generate_encounter_description(selected, environment)
         tactics = self._generate_tactics(selected)
 
@@ -485,7 +439,6 @@ class DMTools:
         Returns:
             CombatState with initiative order.
         """
-        # Roll initiative for each combatant
         initiative_order = []
         for c in combatants:
             roll = self.roll_dice("1d20")
@@ -508,7 +461,6 @@ class DMTools:
                 "conditions": [],
             })
 
-        # Sort by initiative (descending)
         initiative_order.sort(key=lambda x: x["initiative"], reverse=True)
 
         self.combat_state = CombatState(
@@ -540,7 +492,6 @@ class DMTools:
         """
         combatants = []
 
-        # Add player characters
         for player in session_attendees:
             if player.get("active_pc"):
                 pc = player["active_pc"]
@@ -556,7 +507,6 @@ class DMTools:
                     "character_name": pc.get("name"),
                 })
 
-        # Add monsters/NPCs
         if additional_combatants:
             for c in additional_combatants:
                 combatants.append({
@@ -578,15 +528,12 @@ class DMTools:
         if not self.combat_state or not self.combat_state.active:
             return None
 
-        # Move to next combatant
         self.combat_state.current_turn_idx += 1
 
-        # Check for new round
         if self.combat_state.current_turn_idx >= len(self.combat_state.initiative_order):
             self.combat_state.current_turn_idx = 0
             self.combat_state.round += 1
 
-        # Skip dead combatants
         current = self.combat_state.initiative_order[self.combat_state.current_turn_idx]
         attempts = 0
         while current["hp"] <= 0 and attempts < len(self.combat_state.initiative_order):
@@ -827,7 +774,6 @@ class DMTools:
             if c["name"] != name and c.get("x") == x and c.get("y") == y and c["hp"] > 0:
                 return {"error": f"Cell ({x}, {y}) is occupied by {c['name']}"}
 
-        # Find and move
         for c in grid.initiative_order:
             if c["name"] == name:
                 c["x"] = x
@@ -850,7 +796,6 @@ class DMTools:
         if not self.combat_state or not self.combat_state.active:
             return {"error": "No active combat"}
 
-        # Roll initiative
         roll = self.roll_dice("1d20")
         init_total = roll.total + combatant.get("initiative_bonus", 0)
 

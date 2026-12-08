@@ -14,23 +14,9 @@ import {
 } from '@/lib/palette'
 
 /**
- * An entity, as a DM reads it.
- *
- * IT LEADS WITH THE BOOK'S OWN SENTENCES, NOT A BIOGRAPHY. D&D Beyond opens a
- * monster page with flavour prose; this cannot and should not. An entity here
- * holds no biography field -- it is a name, a role, and the sentences that name
- * it -- so a summary paragraph at the top would have to be composed by a model,
- * which is invented prose wearing the entity's name as a headline, on the one
- * screen whose job is telling those apart. Mid-session the quotes are the more
- * useful artifact anyway: they are what a DM reads aloud.
- *
- * WHOSE WORD IT IS COMES FIRST, before any content, which is the rule the
- * section reader already follows. A reader who learns the provenance after the
- * prose has already read the prose.
- *
- * ONE LAYOUT FOR EVERY KIND. An NPC, a place, an item and a faction are the
- * same shape in this graph -- five templates would be designing for structure
- * the data does not have, and each would mostly render quotes.
+ * An entity, as a DM reads it: provenance first, then the book's own sentences,
+ * never a model-composed biography (invented prose on the screen whose job is
+ * telling the two apart). One layout for every kind; the graph has one shape.
  */
 export function EntityProfile({
   entity,
@@ -40,28 +26,17 @@ export function EntityProfile({
 }: {
   entity: EntityRead
   campaign: string
-  /** The popout: the same identity, trimmed to what answers "who is this
-   *  again?" in five seconds. It carries no curation controls at all -- their
-   *  absence is the design telling a DM not to start gardening while their
-   *  players wait. */
+  /** The popout: what answers "who is this again?" in five seconds, with no
+   *  curation controls. */
   compact?: boolean
   onOpenSection?: (sectionId: string) => void
 }) {
-  // THE PROVENANCE LINE IS ADDRESSED TO SOMEBODY. "Yours. Written for this
-  // campaign." is the DM reading their own material; a player reading the same
-  // words is being told the campaign belongs to them, which is both wrong and
-  // confusing about the one thing this line exists to say.
+  // The provenance line is addressed to the DM; a player would read "Yours" wrongly.
   const runs = useRuns(campaign)
   const yours = entity.plane === 'campaign'
-  // `◇ INVENTED` IS THE DM'S MARK, AND THIS PAGE IS NOW INDEXED BY CAST.
-  // `named_by_book` IS sent to a player -- `reader.py` returns it right beside
-  // the deliberate `null AS invented` -- so nothing in the payload stops this
-  // component from telling a player "no section of the book says this name".
-  // The gate has to, and it is `runs === true` rather than `!== false`:
-  // `role.ts` documents `null` as "not known yet", so the in-flight state
-  // fails closed and a player never sees a rose mark blink in and out. Same
-  // shape as `Portraits.tsx`. A player reading a canon-plane figure gets the
-  // BOOK branch, which is what their payload actually supports.
+  // `◇ INVENTED` is the DM's mark, and `named_by_book` does reach players, so
+  // the gate is here: `runs === true` (not `!== false`) fails closed while the
+  // role is unknown. A player on a canon figure gets the BOOK branch.
   const unnamed = !yours && !entity.named_by_book && runs === true
   const quotes = entity.named_in.filter((n) => n.says.length > 0)
   const shown = compact ? quotes.slice(0, 3) : quotes
@@ -86,9 +61,7 @@ export function EntityProfile({
             {entity.name}
           </h1>
 
-          {/* THE GLYPH IS MANDATORY. A hue with no second channel is a bug,
-              not a style choice -- it is the whole of the promise for a reader
-              who cannot use colour. */}
+          {/* The glyph is mandatory: a hue alone fails a reader without colour. */}
           <p className="mt-1 flex flex-wrap items-baseline gap-x-2 label">
             {yours ? (
               <>
@@ -126,10 +99,7 @@ export function EntityProfile({
             <p className="mt-2 text-ui text-ink-dim">{entity.role}</p>
           )}
 
-          {/* WHAT THE TABLE KNOWS, decided where the DM is already reading.
-              Never on the popout: that exists to answer "who is this again?"
-              in five seconds while five people wait, and a visibility decision
-              is not a five-second question. */}
+          {/* What the table knows; never on the popout (not a five-second question). */}
           {!compact && (
             <div className="mt-3">
               <Reveal
@@ -142,11 +112,7 @@ export function EntityProfile({
         </div>
       </header>
 
-      {/* THE INVENTED BLOCK, in the grammar it exists to demonstrate: a dashed
-          left edge, the glyph and the word above it, body text in ink rather
-          than tinted. It was a filled box of part-transparent rose -- off-token
-          and off-grammar, on the one screen where a reader learns what
-          "invented" looks like. */}
+      {/* The invented block in its own grammar: dashed edge, glyph and word, ink body. */}
       {unnamed && !compact && (
         <div className={`mt-4 pl-4 ${SOURCE_EDGE.invented}`}>
           <p className={`label ${SOURCE.invented}`}>
@@ -160,9 +126,7 @@ export function EntityProfile({
         </div>
       )}
 
-      {/* WHAT IS ESTABLISHED, quoted exactly. The book's sections first: the
-          API already sorts canon before campaign, and a DM checking what is
-          settled wants the published word before their own. */}
+      {/* What is established, quoted exactly; the API sorts canon first. */}
       {shown.length > 0 && (
         <section className="mt-6">
           <h2 className="label text-ink-faint">
@@ -190,10 +154,7 @@ export function EntityProfile({
                       {where.heading || where.section_id}
                     </span>
                   </span>
-                  {/* THE BOOK'S SENTENCE, IN THE BOOK'S FACE. This is the
-                      one thing on the profile a DM reads aloud, and it was
-                      set in the app's own 13px UI face -- indistinguishable
-                      from a tooltip. */}
+                  {/* The book's sentence, in the book's face. */}
                   <p
                     className={`mt-1 ${
                       where.plane === 'campaign'
@@ -215,8 +176,7 @@ export function EntityProfile({
         </section>
       )}
 
-      {/* THE DM'S OWN NOTE, and the server does not send it to a player at
-          all -- this is the second lock on the same door. */}
+      {/* The DM's own note; the server never sends it to a player (second lock). */}
       {entity.invented.length > 0 && !compact && runs === true && (
         <section className="mt-6">
           <h2 className="label text-ink-faint">
@@ -232,8 +192,7 @@ export function EntityProfile({
               </li>
             ))}
           </ul>
-          {/* WHAT IT MEANS, said once at the end of the block rather than
-              trusted to the colour. */}
+          {/* What it means, said in words, not trusted to colour. */}
           <p className="mt-2 text-meta text-ink-faint">
             invented &mdash; nothing stands behind this.
           </p>
@@ -248,10 +207,7 @@ export function EntityProfile({
           <ul className="mt-2 flex flex-col gap-1">
             {connections.map((c, i) => (
               <li key={i} className="flex items-baseline gap-2 text-ui">
-                {/* A GUESS SAYS SO. The extractor is wrong about roughly a
-                    third of these, and a profile that rendered them like
-                    derived facts would be the tidiest place in the product to
-                    launder one. */}
+                {/* A guess says so; the extractor is often wrong. */}
                 <span
                   className={
                     c.status === 'accepted' ? 'text-ink-dim' : 'text-ink-faint'
@@ -268,8 +224,7 @@ export function EntityProfile({
                 >
                   {c.other}
                 </Link>
-                {/* THE GLYPH TRAVELS WITH THE HUE. A yellow name in a strip of
-                    grey ones was colour doing the whole job alone. */}
+                {/* The glyph travels with the hue. */}
                 {c.other_plane === 'campaign' && (
                   <span className={`text-label ${SOURCE.yours}`}>
                     {SOURCE_GLYPH.yours}

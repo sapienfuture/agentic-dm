@@ -3,23 +3,9 @@
     uv run python -m backend.scripts.sync_authored_aliases --dry-run
     uv run python -m backend.scripts.sync_authored_aliases
 
-An alias is written by `write_chapter`, so a spelling added to the seed after a
-chapter landed reaches the graph only on a re-write. Re-writing is not a free
-operation here -- the pipeline has moved since the live chapters were written,
-so a replay changes CANON, not just aliases -- and gate G6 owns that decision.
-
-So this adds the alias nodes and their `ALIAS_OF` edges and NOTHING else. No
-entity is created or changed, no mention is touched, no canon claim is
-re-derived. It is the same discipline as `backfill_display_names.py`.
-
-WHAT THIS DELIBERATELY DOES NOT DO, and it matters for reading the numbers.
-A new spelling can make the SCAN find mentions it previously missed -- a section
-that only ever said "Bildrath" has no mention of Bildrath Cantemir today, and
-this script does not create one, because creating mentions means re-scanning,
-and re-scanning changes occurrence counts, co-occurrence edges and passages.
-What it does fix immediately is RESOLUTION: a question or a lookup naming
-"Bildrath" now reaches the entity, and reaches every mention already recorded
-under his full name. The remaining mentions arrive with the next full write.
+Adds alias nodes and `ALIAS_OF` edges and nothing else, since a chapter
+re-write changes canon (gate G6). Fixes name resolution now; mentions under the
+new spelling wait for the next full write, because this does not re-scan.
 """
 
 from __future__ import annotations
@@ -41,8 +27,7 @@ WHERE e.name IS NOT NULL AND trim(e.name) <> ''
 RETURN e.id AS id, e.name AS name
 """
 
-#: MERGE on the surface form, exactly as `_write_alias` does, so running this
-#: and then re-writing the chapter converge on one node rather than two.
+#: MERGE on the surface form, as `_write_alias` does, so both converge on one node.
 WRITE = """
 MATCH (e:Entity {id:$entity_id})
 MERGE (a:Alias {name:$name})
@@ -61,10 +46,7 @@ RETURN a.name AS name, e.id AS id
 def sync(session, *, dry_run: bool = False) -> list[tuple[str, str]]:
     """Write every authored (entity, spelling) pair the graph is missing.
 
-    Returns the pairs that were missing, so a caller can print them. A silent
-    count would not let anyone check that the new spellings are the intended
-    ones -- and an alias is a hand-written claim about what something is called,
-    which is exactly the kind of thing that should be read rather than trusted.
+    Returns the pairs so a person can read the new spellings, not just a count.
     """
     authored = load_aliases()
     entities = [(row["id"], row["name"]) for row in session.run(ENTITIES, plane=CANON_PLANE)]

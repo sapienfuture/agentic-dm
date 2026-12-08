@@ -1,19 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Which nav tab lights up under a scene, read from a DM's chair or a
- * player's.
- *
- * ITS OWN FILE, BESIDE `page.test.tsx`. That file mounts the real `Shell` on
- * purpose -- it is about the reading column and the DM's rail -- and this one
- * needs `Shell` replaced by a probe to read the prop it is handed. Two
- * different mock shapes for one module cannot live in one file, and the
- * cheaper of the two answers is the one that got its own.
- *
- * THIS ROUTE HARDCODED `section="library"` -- a DM tab a player's nav does not
- * contain -- so a player following a scene row out of the reshaped Journal
- * landed with nothing selected. `log` is the player's own name for the room
- * those links come from. `runs === true`, never truthiness: the in-flight
- * `null` must land on the narrower tab, the idiom `m/[id]` set.
+ * Which nav tab lights up under a scene, from a DM's chair or a player's
+ * (`log` for players; in-flight `null` lands on the narrower tab). Its own
+ * file because it mocks `Shell` with a probe, which `page.test.tsx` cannot.
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -40,9 +29,7 @@ vi.mock('@/components/product/Shell', () => ({
   ),
 }))
 
-// THE SECTION FETCH FAILS ON PURPOSE. The tab is decided before any of the
-// scene arrives, so the reading column is not what is under test here -- and
-// a refusal renders the one paragraph this page draws with no section at all.
+// The section fetch fails on purpose: the tab is decided before the scene arrives.
 vi.mock('@/lib/api', async (orig) => {
   const real = await orig<typeof import('@/lib/api')>()
   return {

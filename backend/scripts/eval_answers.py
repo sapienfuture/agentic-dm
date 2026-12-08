@@ -4,24 +4,11 @@
     uv run python -m backend.scripts.eval_answers
     uv run python -m backend.scripts.eval_answers --model gpt-4o-mini --only a06
 
-THIS ONE COSTS MONEY. `eval_retrieval` is deterministic and free; every question
-here is a model call. `--dry-run` renders exactly what would be sent and spends
-nothing, and the real run prints the running total after every question so a
-surprise is caught at question three rather than question forty.
+Paid: every question is a model call. `--dry-run` shows what would be sent and
+spends nothing; a real run prints the running total after every question.
 
-WHY IT EXISTS. `eval_retrieval` scores whether the right SECTION came back and
-says outright that it does not ask whether an answer written from that section
-would be any good. At 83% section recall, that unasked question is the binding
-one -- and the specific worry is measurable: asked "who is Strahd's
-chamberlain", the agent receives zero derived relationships and forty-three
-guessed ones, roughly a third of which are false, while the answer arrives only
-through the text path.
-
-NO MODEL GRADES ANOTHER MODEL. Every check is a case-insensitive substring test
-against hand-authored strings, the same rule the retrieval set follows. The one
-exception is `refuses`, which cannot be checked that way -- and it is therefore
-never scored silently: every refusal question prints its full answer, so the
-verdict is a human's and the harness only sorts the reading queue.
+No model grades another: checks are case-insensitive substrings of hand-authored
+strings. `refuses` can't be checked that way, so its answers print for a human.
 """
 
 from __future__ import annotations
@@ -37,14 +24,8 @@ import yaml
 
 DEFAULT_QUESTIONS = Path("evals/canon-answers.yaml")
 
-#: Phrasings that suggest the model declined. A HEURISTIC, and the only fuzzy
-#: match in either evaluation harness.
-#:
-#: It is deliberately not trusted. A `refuses` question always prints its answer
-#: in full and its verdict is reported as `read it` rather than as a pass, so
-#: this list decides what a human looks at and never what the score is. Written
-#: down anyway, rather than left to a reader's eye, so that "did it decline?" is
-#: asked the same way of every answer.
+#: Phrasings that suggest the model declined. A heuristic: it decides what a human
+#: reads (`read it`), never the score.
 _REFUSAL_MARKERS = (
     "does not cover",
     "doesn't cover",
@@ -64,22 +45,14 @@ _REFUSAL_MARKERS = (
 #: A citation as `canon_context` asks the model to write one.
 _CITATION = "["
 
-#: THE NUMBER INSIDE ONE, so a citation can be checked and not merely counted.
-#: `cites: true` used to be satisfied by a `[` appearing anywhere in the answer,
-#: which measures the SHAPE of citing rather than whether the citation refers to
-#: anything: an answer citing `[7]` of six shown passages scored as cited, and
-#: so did one that cited a passage never retrieved. The check is mechanical --
-#: no judge, no model -- and it is the last gap between "cited" and "checkable".
+#: The number inside one, so a citation can be checked against what was shown.
 _CITATION_NUMBER = re.compile(r"\[(\d+)\]")
 
 
 def dangling_citations(answer: str, shown: int | None) -> list[int]:
     """Citation numbers the answer used that name no passage it was shown.
 
-    `shown` of `None` means nobody counted, and then this says nothing rather
-    than guessing -- the harness scored answers for a long time without the
-    passage count to hand, and a check that invented a verdict from its absence
-    would be worse than the gap it closes.
+    `shown` of `None` means nobody counted, so this says nothing rather than guess.
     """
     if shown is None:
         return []
@@ -88,11 +61,7 @@ def dangling_citations(answer: str, shown: int | None) -> list[int]:
 
 
 def check(question: dict, answer: str, shown: int | None = None) -> dict:
-    """What the hand-authored expectations say about one answer.
-
-    Pure: no model, no database, no I/O. The whole scoring rule is here so it
-    can be tested against strings rather than against a live agent.
-    """
+    """What the hand-authored expectations say about one answer. Pure: no model or I/O."""
     lowered = answer.lower()
     missing = [s for s in question.get("must", ()) if s.lower() not in lowered]
     tripped = [s for s in question.get("must_not", ()) if s.lower() in lowered]
@@ -145,14 +114,7 @@ def why(row: dict) -> str:
 def compare(before: dict, after: dict) -> str:
     """Two saved runs, and whether the difference is bigger than the noise.
 
-    THE POINT OF THE WHOLE FILE. A prompt change was made, two runs were read,
-    a regression was reported, the change was reverted, and the baseline came
-    back at the same number -- the suite had never had the power to see it.
-    This says so before a reader draws the same wrong conclusion.
-
-    A two-proportion interval rather than a p-value: the question is not "is
-    there any effect" but "how big could it be", and an interval that spans
-    zero answers both.
+    A two-proportion interval, not a p-value: it says how big the effect could be.
     """
     a_pass, a_n = before["passes"], before["samples"]
     b_pass, b_n = after["passes"], after["samples"]
@@ -215,14 +177,7 @@ def summarise(rows: list[dict], label: str) -> dict:
 
 
 def wilson(passes: int, total: int, z: float = 1.96) -> tuple[float, float]:
-    """A 95% interval for a pass rate. Wilson, not passes/total +- 1.96*sqrt(...).
-
-    The normal approximation is wrong exactly where this suite lives -- small
-    n, rates near 0 and 1 -- where it produces intervals running below 0 or
-    above 1 and is far too narrow at the ends. Wilson stays inside [0, 1] and
-    is honest at 45 samples, which is what a repeat-5 run of nine scored
-    questions actually has.
-    """
+    """A 95% Wilson interval for a pass rate: stays in [0, 1] at small n and extreme rates."""
     if total == 0:
         return (0.0, 1.0)
     rate = passes / total
@@ -239,13 +194,8 @@ def wilson(passes: int, total: int, z: float = 1.96) -> tuple[float, float]:
 def resolvable(total: int, rate: float = 0.8) -> float:
     """Roughly the smallest change in pass rate this many samples can see.
 
-    The half-width of the interval on the DIFFERENCE between two runs, which is
-    about sqrt(2) times one run's half-width. Printed because the number a
-    reader needs is not "how wide is my error bar" but "was I entitled to
-    believe that prompt change did anything" -- and at 45 samples the answer is
-    usually no.
-
-    Stated for a rate near 0.8, where this suite sits. Near 0.5 it is wider.
+    Half-width of the interval on the difference of two runs (about sqrt(2) times
+    one run's), stated for a rate near 0.8. Near 0.5 it is wider.
     """
     if total == 0:
         return 1.0
@@ -254,16 +204,7 @@ def resolvable(total: int, rate: float = 0.8) -> float:
 
 
 def render(rows: list[dict], *, repeat: int = 1) -> str:
-    """A pass RATE per question, not a verdict.
-
-    ONE RUN OF THIS SUITE IS NOT A MEASUREMENT, and the suite found that out
-    about itself on its first two runs. Asked "who is Strahd's chamberlain"
-    twice, the model produced the same correct answer and cited it once; asked
-    for a beholder's stat block twice, it declined both times and recited
-    challenge rating and Antimagic Cone from the Monster Manual on one of them.
-    Both failures are real and neither is reliable, so a binary verdict from a
-    single call reports a coin toss as a fact.
-    """
+    """A pass rate per question, not a verdict: one call is a coin toss."""
     by_id: dict[str, list[dict]] = {}
     for row in rows:
         by_id.setdefault(row["id"], []).append(row)
@@ -287,12 +228,8 @@ def render(rows: list[dict], *, repeat: int = 1) -> str:
     margin = resolvable(len(samples))
 
     out.append("")
-    # THE HEADLINE IS A RATE OVER SAMPLES, not a count of questions that passed
-    # every run. That count was a MINIMUM: it can only fall as repeats are
-    # added, and one flaky question sets it for the whole suite -- so it read
-    # 6/9 and 5/9 on runs of identical code and could not have told anyone
-    # apart. A rate over every (question, repeat) sample is what carries an
-    # interval, and the interval is what makes two runs comparable.
+    # The headline is a rate over every (question, repeat) sample, which carries an
+    # interval; "questions that passed every run" only falls as repeats grow.
     out.append(
         f"  pass rate            {passes}/{len(samples)} = {passes / max(1, len(samples)):.0%}"
         f"   95% CI {low:.0%}-{high:.0%}"
@@ -302,9 +239,7 @@ def render(rows: list[dict], *, repeat: int = 1) -> str:
         f"   ({len(samples)} samples)"
     )
     if margin > 0.10:
-        # Said out loud, because the failure this suite had was somebody --
-        # me -- reading two runs and reporting a regression it had no power to
-        # see.
+        # Said out loud so nobody reads a regression the suite can't see.
         out.append(
             "  A SMALLER DIFFERENCE THAN THAT IS NOISE. Raise --repeat, or add"
         )
@@ -313,10 +248,7 @@ def render(rows: list[dict], *, repeat: int = 1) -> str:
     out.append(f"  passed every run     {always}/{len(scored)}   (a minimum, not a score)")
     out.append(f"  needing a reading    {len(by_id) - len(scored)}")
 
-    # PER BOOK whenever the suite spans more than one, for the reason
-    # `eval_retrieval` prints it: a headline over a mixed set is an average of
-    # two books and comparable to neither on its own, and reporting one book's
-    # figure as the system's is the defect this suite was just extended to fix.
+    # Per book when the suite spans several: a mixed headline compares to neither.
     books = {r.get("book", "cos") for r in samples}
     if len(books) > 1:
         out.append("")
@@ -332,10 +264,7 @@ def render(rows: list[dict], *, repeat: int = 1) -> str:
     return "\n".join(out)
 
 
-#: The base draw. Repeat i uses ANSWER_SEED + i, so the SET of draws is fixed
-#: across runs while the draws within a run stay different from each other.
-#: Any constant works; this one is pinned so a result is reproducible by
-#: someone who was not here when it was measured.
+#: Repeat i uses ANSWER_SEED + i: draws differ within a run but match across runs.
 ANSWER_SEED = 20260821
 
 
@@ -345,30 +274,15 @@ async def _answer(
 ) -> tuple[str, dict | None]:
     """One grounded turn from a FRESH agent.
 
-    Fresh per question, never a shared session: history would let question four
-    be answered out of question three's context, and two identical runs would
-    then differ for reasons nobody could see. The same reason `/lab/generate`
-    builds its own agent.
+    Never a shared session: history would leak between questions.
     """
     from backend.agents import canon_context
     from backend.agents.dm_agent import DMAgent
     from backend.canon.retrieval import CanonRetriever
 
-    # temperature 0 and a seed that VARIES BY REPEAT. Pinning both would make
-    # every repeat the same draw, which reads as perfect stability and measures
-    # nothing; leaving both loose is what made a10 read 5/5, 4/5, 3/5, 1/5 and
-    # 0/5 on identical questions in one afternoon. Repeat i is a different
-    # DRAW, deliberately, and the same draw as repeat i of any other run -- so
-    # two runs are compared sample against matching sample rather than as two
-    # clouds.
-    # THE BOOK IS THE QUESTION'S, not a default. This built its own retriever
-    # and therefore always read Curse of Strahd, which is how ten Barovia
-    # questions came to be reported as the system's answer quality while a
-    # campaign was being run out of the heist anthology.
-    #
-    # No campaign, ever: a DM's own material must not reach a measurement of
-    # what the BOOK supports. `test_the_eval_harnesses_are_campaign_less` pins
-    # the absence of the word here.
+    # Temperature 0 with a per-repeat seed, so runs compare sample to sample.
+    # The book is the question's. No campaign ever: a DM's material must not reach
+    # a measurement of the book (`test_the_eval_harnesses_are_campaign_less`).
     agent = DMAgent(
         model=model, temperature=0.0, seed=ANSWER_SEED + attempt,
         depth=canon_context.Depth(only_supported_edges=only_supported),
@@ -377,34 +291,21 @@ async def _answer(
     response = await agent.process_message(
         user_input=question, use_canon=True
     )
-    # THE PASSAGE COUNT TRAVELS with the answer, so a citation can be checked
-    # against what the model was actually shown rather than merely counted.
+    # The passage count travels with the answer so citations can be checked.
     return response.message, response.cost, len(response.sources or ())
 
 
 def spend_of(cost: dict | None) -> float | None:
     """Dollars for one call, or `None` when nobody can say.
 
-    The key is `usd` and it is legitimately `None` -- `pricing.estimate`
-    returns that for a model its table does not list, on the stated grounds
-    that a fabricated number is wrong in a direction nobody can see. The first
-    version of this function read a key called `total`, found nothing, and fell
-    back to 0.0, so a run that had genuinely spent money reported `$0.0000`.
-    That is precisely the failure the pricing module exists to prevent,
-    reintroduced by the thing consuming it.
+    `usd` is `None` for a model `pricing.estimate` does not list; never coerce it to 0.
     """
     if not cost:
         return None
     return cost.get("usd")
 
 
-#: Calls in flight. The suite needs a couple of hundred samples to resolve
-#: anything (see `resolvable`), and 220 sequential calls took eighteen minutes
-#: -- long enough that the honest answer to "just raise --repeat" was "nobody
-#: will". Each sample builds its OWN agent over its own question, so there is
-#: no shared state to race; the cap is the provider's rate limit, not
-#: correctness. `extract.py` bounds its fan-out the same way and for the same
-#: reason.
+#: Calls in flight. Each sample has its own agent, so the cap is the rate limit only.
 CONCURRENCY = 8
 
 
@@ -432,10 +333,7 @@ async def run(
         print(f"  [{done}/{total}] {row['id']:<5} {verdict(row)}")
         return row
 
-    # Gathered, so results come back in a FIXED order however they finished.
-    # A summary whose rows depended on which call the network returned first
-    # would differ between two runs of identical code, which is the whole
-    # defect this file is being repaired for.
+    # Gathered, so results come back in a fixed order however they finished.
     rows = list(
         await asyncio.gather(
             *(one(q, a) for a in range(1, repeat + 1) for q in questions)
@@ -450,8 +348,7 @@ async def run(
             print(f"        {row['answer'].strip()[:600]}")
     print(f"\n  total spent          ${spent:.4f}")
     if unpriced:
-        # Never folded into the total as zero. A run that cannot price itself
-        # has to say so, or "$0.0000" reads as "this was free".
+        # Never folded in as zero, or "$0.0000" reads as free.
         print(f"  calls with no rate   {unpriced} of {len(questions)} — total is a FLOOR")
     return rows
 

@@ -1,28 +1,9 @@
 """When the table can actually sit down.
 
-THE HARDEST PART OF D&D IS NOT THE RULES. It is six adults and a calendar, and
-the reason it belongs in this product rather than in a group chat is that the
-answer is a fact about the campaign -- the same thing that holds the sessions,
-the party and the running order.
-
-A DATE IS A NODE, AND AN ANSWER IS AN EDGE. The DM proposes dates; each player
-answers for themselves. Modelling availability as a property on a player would
-hold one date; modelling it as a node per (player, date) would mint a node for
-a shrug. An edge carrying `answer` is exactly the claim being made.
-
-SILENCE IS NOT A NO. An unanswered date is UNKNOWN, and the count says so
-separately, because a screen that renders "no reply" as "cannot make it"
-schedules around people who simply have not looked at their phone -- and then
-the one evening everybody was free is the one the DM ruled out.
-
-A PLAYER ANSWERS FOR THEMSELVES. The answerer comes from the seat, never from
-the request body, for the same reason the map's audience does: a field a client
-fills in is a field a client can fill in wrongly, and "somebody marked me
-unavailable" is a bug that looks exactly like a scheduling disagreement.
-
-`:Sitting` IS APPARATUS. A proposed evening asserts nothing about the world, so
-it carries no `plane` -- see `schema.APPARATUS_LABELS` -- and it carries
-`campaign`, so `delete_campaign` sweeps it.
+A proposed date is a `:Sitting` node; each player's answer is a `CAN_MAKE` edge.
+Silence is not a no: unanswered is counted separately. The answerer comes from
+the seat, never the request body. `:Sitting` is apparatus (no `plane`) but
+carries `campaign` so `delete_campaign` sweeps it.
 """
 
 from __future__ import annotations
@@ -34,8 +15,7 @@ ANSWERS = frozenset({YES, NO, MAYBE})
 
 
 def sitting_id(slug: str, on: str) -> str:
-    """`hb:<campaign>:sitting-<date>`, so proposing the same evening twice is
-    one date rather than two identical rows nobody can tell apart."""
+    """`hb:<campaign>:sitting-<date>`: the same evening twice is one date."""
     return f"hb:{slug}:sitting-{on}"
 
 
@@ -60,13 +40,8 @@ SET a.answer = $answer, a.campaign = $slug
 RETURN a.answer AS answer
 """
 
-#: Every proposed evening with who said what.
-#:
-#: THE THREE COUNTS ARE SEPARATE, AND SO IS SILENCE. `yes`, `no` and `maybe`
-#: are claims somebody made; `seated` is how many people could have made one.
-#: A single "4 available" number would collapse "two people said no" and "two
-#: people have not answered" into the same display, and those lead to opposite
-#: decisions.
+#: Every proposed evening with who said what. `yes`/`no`/`maybe` stay separate
+#: from silence: "two said no" and "two haven't answered" mean opposite things.
 SITTINGS = """
 MATCH (:Campaign {slug:$slug})-[:MAY_SIT]->(s:Sitting)
 OPTIONAL MATCH (p:Player {campaign:$slug})-[a:CAN_MAKE]->(s)
@@ -94,13 +69,7 @@ RETURN sess.id AS id, sess.held_on AS held_on
 
 
 def propose(tx, *, slug: str, on: str, note: str = "") -> dict:
-    """Put an evening on the table.
-
-    `on` IS A DATE STRING AND THIS MODULE DOES NOT PARSE IT. A table that says
-    "the 14th" or "2026-09-14" or "Thursday after next" all mean something to
-    the six people in it, and a validator here would reject the shorthand the
-    group actually uses while adding no correctness anybody wanted.
-    """
+    """Put an evening on the table. `on` is free text, deliberately unparsed."""
     if not on.strip():
         raise ValueError("a sitting needs an evening")
     row = tx.run(PROPOSE, {
@@ -113,12 +82,7 @@ def propose(tx, *, slug: str, on: str, note: str = "") -> dict:
 
 
 def withdraw(tx, *, slug: str, sitting: str) -> int:
-    """Take an evening off the table, and its answers with it.
-
-    DELETED, NOT CLOSED -- unlike a holding. A withdrawn date is not a fact
-    about the past, it is a question that was asked and then unasked, and
-    keeping it would clutter the one screen whose value is being scannable.
-    """
+    """Take an evening off the table, and its answers with it (deleted, not closed)."""
     return tx.run(WITHDRAW, {"slug": slug, "id": sitting}).single()["n"]
 
 
@@ -142,7 +106,7 @@ def sittings(tx, *, slug: str) -> list[dict]:
     for row in tx.run(SITTINGS, {"slug": slug}):
         one = dict(row)
         one["seated"] = seated
-        # SILENCE COUNTED SEPARATELY, never folded into `no`.
+        # Silence counted separately, never folded into `no`.
         one["unanswered"] = max(
             0, seated - len(one["yes"]) - len(one["no"]) - len(one["maybe"]))
         found.append(one)

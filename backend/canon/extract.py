@@ -1,12 +1,7 @@
 """Extract candidate entities and relationships, one layer at a time.
 
-Three focused passes per unit beat one general pass: a prompt that knows only
-about containment produces cleaner spatial output than one asked to find
-everything at once, and when a layer extracts badly it is diagnosable on its own.
-
-Candidates are keyed by NAME. Minting deterministic ids and collapsing an entity
-across chapters is stage 2b's job; doing it here would entangle the tuning loop
-with dedup logic it would have to be correct about first.
+Focused per-layer passes give cleaner output and fail diagnosably. Candidates are
+keyed by NAME; minting ids and cross-chapter dedup are stage 2b's job.
 """
 
 import asyncio
@@ -29,14 +24,8 @@ logger = logging.getLogger(__name__)
 
 EXTRACTION_MODEL = "gpt-4o-mini"
 
-# Fixed to remove "sampled at the API's default temperature 1.0" as a source of
-# run-to-run recall swing. It does NOT make the graded path stable: measured at
-# temperature 0 with this seed, unique-edge Jaccard between two runs is 0.49
-# while reported recall is identical. Pinning removed the recall swing, not the
-# underlying instability -- recall is simply blind to a ~50% churn in which edges
-# a run produces. Do not read a repeated number as a reproduced edge set; stage
-# 2b should consume multi-sample consensus rather than one run. A future bulk
-# mode may want to vary temperature deliberately; the graded path must not.
+# Fixed to remove temperature-driven recall swing. It does NOT make edge sets
+# stable (runs still churn ~half their edges); stage 2b should use consensus.
 EXTRACTION_SEED = 20260806
 
 _LAYER_GUIDANCE = {
@@ -55,11 +44,8 @@ _LAYER_GUIDANCE = {
     ),
 }
 
-# Quests are never named as nouns in the prose -- the book says "Ismark asks for
-# their aid in escorting Ireena to Vallaki", never "Escort Ireena to Vallaki". The
-# model must coin the name, which is the highest fabrication risk in this pipeline,
-# so this guidance is narrative-only and paired with `anchor_quests` below, which
-# mechanically discards any coined quest nothing else in the chapter points at.
+# Quests are never named as nouns in the prose, so the model must coin the name:
+# the highest fabrication risk here. Narrative-only, and paired with `anchor_quests`.
 _NARRATIVE_EXTRA = """
 Emit a QUEST node when a section describes a task the party is asked to undertake
 or an objective the adventure sets. Name it as a short imperative verb phrase
@@ -74,11 +60,7 @@ Worked contrast -- these two are easy to invert:
 
 
 def layer_vocabulary(layer: Layer) -> list[str]:
-    """The relationship types belonging to a layer, from LAYER_MAP.
-
-    Derived rather than listed, so adding a relationship type cannot leave the
-    extractor silently unaware of it.
-    """
+    """The relationship types belonging to a layer, derived from LAYER_MAP so none is missed."""
     return sorted(r.value for r, mapped in LAYER_MAP.items() if mapped is layer)
 
 
@@ -130,26 +112,18 @@ class CandidateExtractor:
         seed: int = EXTRACTION_SEED,
         max_retries: int = 6,
     ):
-        # `max_retries` is the SDK's own backoff, raised from its default of 2.
-        # It matters MORE the higher `concurrency` goes, and it matters here in
-        # a way it would not elsewhere: a call that exhausts its retries returns
-        # `failed=True`, a sample with any failure is dropped from the vote
-        # entirely, and the verifier then refuses the chapter for `run.failed`.
-        # So one transient 429 at concurrency 40 throws away a chapter's whole
-        # extraction -- paid for, and re-run from the start.
+        # `max_retries` raised from the SDK default of 2: an exhausted retry
+        # fails the sample, and one failure can discard a whole paid chapter.
         self.client = client or AsyncOpenAI(
             api_key=settings.openai_api_key, max_retries=max_retries
         )
         self.model = model or EXTRACTION_MODEL
         self.temperature = temperature
-        # Multi-sample consensus draws sample i with EXTRACTION_SEED + i. Five
-        # draws at one seed would be voting on residual API nondeterminism --
-        # the thing being measured -- rather than on five reads of the passage.
-        # The default keeps a single-sample run identical to the pinned one.
+        # Consensus draws sample i with EXTRACTION_SEED + i, so samples vote on
+        # reads of the passage, not on API nondeterminism.
         self.seed = seed
         self._semaphore = asyncio.Semaphore(concurrency)
-        # Nodes dropped by the entity_type filter in `_parse` -- see section 1
-        # of the task-9 brief. Surfaced by the CLI, never dropped silently.
+        # Nodes dropped by the entity_type filter in `_parse`; surfaced by the CLI.
         self.rejected_entity_types = 0
 
     async def extract_unit(
@@ -157,13 +131,9 @@ class CandidateExtractor:
         unit: ExtractionUnit,
         layer: Layer,
     ) -> tuple[list[CandidateNode], list[CandidateEdge], bool]:
-        """Returns `(nodes, edges, failed)`.
+        """Returns `(nodes, edges, failed)`. Never raises, always reports.
 
-        `failed` is True when the API call raised or the response could not
-        be parsed. An empty `(nodes, edges)` is ambiguous on its own -- it is
-        the same shape whether the passage legitimately said nothing for this
-        layer, or the call hard-failed (a 401, a rate limit). The caller must
-        be able to tell those apart, so this never raises but always reports.
+        `failed` separates an empty answer from a failed call (401, rate limit).
         """
         try:
             async with self._semaphore:
@@ -189,11 +159,9 @@ class CandidateExtractor:
         units: list[ExtractionUnit],
         layers: list[Layer] | None = None,
     ) -> tuple[list[CandidateNode], list[CandidateEdge], int]:
-        """Returns `(nodes, edges, failed_count)`.
+        """Returns `(nodes, edges, failed_count)` over all unit x layer calls.
 
-        `failed_count` is how many of the `len(units) * len(wanted)` calls
-        failed -- see `extract_unit`. A caller that ignores this cannot tell
-        a quiet chapter from a chapter that failed to extract at all.
+        Without it a quiet chapter looks like one that failed to extract.
         """
         wanted = layers or list(Layer)
         results = await asyncio.gather(
@@ -238,8 +206,7 @@ class CandidateExtractor:
                 section_index=unit.section_index,
             )
             for n in raw_nodes
-            # A model that ignores its offered types must not smuggle in a
-            # campaign-runtime or mechanical one -- mirrors the edge filter below.
+            # A model ignoring its offered types must not smuggle in another one.
             if str(n.get("entity_type", "")).strip() in allowed_entity_types
         ]
         self.rejected_entity_types += len(raw_nodes) - len(nodes)
@@ -270,12 +237,7 @@ def merge_edges(
 ) -> list[CandidateEdge]:
     """One edge per `(source_name, target_name, rel_type)`, derived one preferred.
 
-    `structural_edges` deduplicates its own output, but the two lists were merely
-    concatenated, so an LLM spatial edge identical to a derived one shipped twice
-    -- inflating the edge count and handing stage 2b two provenances for one fact.
-
-    The derived edge wins: it carries STRUCTURAL_EVIDENCE and an exact section
-    index, and by construction it cannot have been hallucinated.
+    The derived edge wins: exact section index and cannot be hallucinated.
     """
     by_key: dict[tuple[str, str, str], CandidateEdge] = {}
     for e in llm_edges:
@@ -293,33 +255,16 @@ def anchor_quests(
 ) -> tuple[list[CandidateNode], list[CandidateEdge], int, int]:
     """Drop QUEST nodes no INDEPENDENT extracted entity points at, and their edges.
 
-    A coined quest name is the one candidate the source text never states literally,
-    so it is the one most likely to be invented. A quest that no NPC gives, no place
-    hosts, and nobody seeks is not a quest the book describes.
-
-    The anchor must be an independent witness: the non-quest endpoint of the
-    anchoring edge has to be a candidate node some OTHER layer pass also produced.
-    Requiring merely "some extracted node" bounds nothing, because the narrative
-    prompt instructs the model to emit GAVE_QUEST/OBJECTIVE_AT for every quest it
-    coins -- the same call invents the quest, the giver, and the edge between them,
-    and the filter then accepts its own output as corroboration. Demonstrated: a
-    coined `Assassinate the Burgomaster of Vallaki` with a GAVE_QUEST edge from
-    Ismark survived, and the dropped-quest count was 0 in all four measured runs.
-    An NPC the social pass also found is real corroboration; an NPC named only
-    inside the same narrative response is the same sentence read twice.
-
-    Returns the surviving nodes, the surviving edges, the number of QUEST nodes
-    dropped, and the number of edges dropped with them.
+    The witness must come from a pass that did not also produce the quest: the
+    same call that coins a quest also coins its giver and the edge between them.
+    Returns surviving nodes, surviving edges, QUEST nodes dropped, edges dropped.
     """
 
     def fold(name: str) -> str:
         return name.strip().casefold()
 
-    # Keyed on (name, type), never name alone: a QUEST that happens to share a name
-    # with a LOCATION must not take the LOCATION's edges down with it. Demonstrated:
-    # a coined QUEST "Village of Barovia" destroyed both of the village's real
-    # spatial edges, one of them a derived structural edge from the module
-    # documented as unable to hallucinate.
+    # Keyed on (name, type): a QUEST sharing a LOCATION's name must not take the
+    # LOCATION's edges down with it.
     quest_layers: dict[str, set[str]] = {}
     other_layers: dict[str, set[str]] = {}
     for n in nodes:
@@ -331,8 +276,7 @@ def anchor_quests(
     def consider(quest_name: str, witness_name: str) -> None:
         if quest_name not in quest_layers:
             return
-        # An independent witness is one found by a pass that did not also produce
-        # the quest node itself.
+        # Independent: found by a pass that did not also produce the quest node.
         if other_layers.get(witness_name, set()) - quest_layers[quest_name]:
             anchored.add(quest_name)
 
@@ -347,8 +291,7 @@ def anchor_quests(
     surviving_nodes = [
         n for n in nodes if not (n.entity_type == "QUEST" and fold(n.name) in dropped_names)
     ]
-    # A name that some surviving non-quest node still carries is a live entity, so
-    # edges naming it are about that entity, not about the dropped quest.
+    # A name a surviving non-quest node still carries is a live entity: keep its edges.
     surviving_names = {fold(n.name) for n in surviving_nodes}
     surviving_edges = [
         e

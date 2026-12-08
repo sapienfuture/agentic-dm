@@ -3,32 +3,12 @@
     uv run python -m backend.scripts.measure_manifest --dry-run
     uv run python -m backend.scripts.measure_manifest --apply
 
-WHY THIS EXISTS BEFORE ANYTHING IS BUILT ON IT. The cluster design asks ONE
-call to produce coherent prose AND a valid typed graph fragment. If the model
-is weak at the second half, the result is exactly the coherence a DM wanted
-attached to edges nobody can trust -- and unlike the canon extraction path,
-there is no multi-sample consensus here to absorb it. So the assumption is
-measured first, cheaply, with the thresholds written down BEFORE the numbers
-arrive and the fallback chosen in advance.
+Clusters ask one call for prose AND a typed graph fragment, with no consensus
+to absorb errors, so stability and constraint validity are measured first
+against thresholds fixed before the run. Temperatures 0.0 (seeded, comparable
+to the extractor's figure) and 0.8 (what ships).
 
-WHAT IT IS COMPARED AGAINST, because a number with nothing beside it decides
-nothing:
-
-  * `extract.py` records unique-edge Jaccard of 0.49 between two runs at
-    temperature 0 with a pinned seed. That instability was a reason to reject
-    generate-then-extract, so a declared manifest is owed the same test rather
-    than being exempted from the one it won on.
-  * The canon extractor's typed edges violated domain/range on 25 of 53 -- 47%
-    -- on the Golden Vault Introduction, against roughly 30% documented
-    elsewhere. A generator declaring its own edges ought to do better. That is
-    a hypothesis, and this is what tests it.
-
-TEMPERATURE IS MEASURED TWICE. 0.0 with a pinned seed is the apples-to-apples
-floor against the extractor's own figure; 0.8 is what the lab actually ships,
-and a stability number nobody will experience is not worth reporting alone.
-
-COSTS MONEY, so `--dry-run` is the default and prints the plan, and the spend
-cap is enforced in the loop rather than hoped for.
+COSTS MONEY: `--dry-run` is the default and the spend cap is enforced in the loop.
 """
 
 from __future__ import annotations
@@ -50,9 +30,7 @@ from backend.core.config import settings
 
 DEFAULT_REPORT = Path("evals/baselines/manifest-measurement.json")
 
-#: Real questions a DM would ask, across both books and both cluster kinds,
-#: including the sea battle this design was argued from. Deliberately not
-#: chosen for how well they are expected to go.
+#: Real DM questions across both books and cluster kinds, not picked to succeed.
 SUBJECTS = [
     ("kftgv", "scene", "a sea battle on the voyage to Revel's End"),
     ("kftgv", "scene", "a storm that scatters the crew during the trek to the prison"),
@@ -66,8 +44,7 @@ SUBJECTS = [
     ("cos", "scene", "wolves circling the camp at dusk"),
 ]
 
-#: Written down BEFORE the run. A threshold chosen after seeing the number is
-#: not a threshold.
+#: Fixed before the run.
 GATES = {
     "parse_rate": (0.95, "at least 95% of responses carry a usable manifest"),
     "edge_violation_rate": (
@@ -92,19 +69,14 @@ GATES = {
     ),
 }
 
-#: A hard stop, not a suggestion. Two identical runs of ten subjects at two
-#: temperatures is about forty calls.
+#: A hard stop. A full run is about forty calls.
 DEFAULT_CAP_USD = 2.00
 
 
 def _edge_key(edge: dict) -> tuple[str, str, str]:
-    """`(source, target, rel_type)` folded, for comparing two runs.
+    """`(source, target, rel_type)` folded and endpoint-order-insensitive, for comparing runs.
 
-    Folded and ORDER-INSENSITIVE on the endpoints: the same claim written in
-    the other direction is the same claim for a stability measurement, and
-    `check_edges` already reports separately on reversal. Measuring it the
-    strict way would make a run look less stable than it is for a reason that
-    has nothing to do with the model changing its mind.
+    Reversal is reported separately by `check_edges`.
     """
     a, b = edge["source"].casefold(), edge["target"].casefold()
     return (*sorted((a, b)), edge["rel_type"])
@@ -117,13 +89,7 @@ def jaccard(left: set, right: set) -> float:
 
 
 def violations_of(result: generator.Generated, shown_types: dict[str, str]) -> dict:
-    """Run the canon constraint checker over a declared manifest.
-
-    REUSED, NOT RESTATED. `check_edges` and its domain/range table are the one
-    authored answer to "can this relationship hold between these two types",
-    and a cluster asking the question differently would be two answers free to
-    disagree.
-    """
+    """Run the canon constraint checker (`check_edges`) over a declared manifest."""
     kinds = {e["name"].casefold(): e["kind"].upper() for e in result.elements}
     kinds.update(shown_types)
 
@@ -156,10 +122,7 @@ async def one(
 ):
     """One generation, with everything the report needs about it.
 
-    `two_call` measures rung 2 of the fallback ladder: prose first, then the
-    SAME model annotating its own finished text. Reported through the identical
-    metrics so the two shapes are compared like for like rather than each being
-    graded on its own terms.
+    `two_call` is fallback rung 2: prose first, then the same model annotates it.
     """
     retrieval = retriever.retrieve(subject)
     shown = {
@@ -202,10 +165,8 @@ async def one(
         "edges": len(result.edges),
         "dropped": dict(result.manifest_dropped),
         "edge_keys": sorted("|".join(_edge_key(e)) for e in result.edges),
-        # ELEMENT STABILITY IS MEASURED SEPARATELY FROM EDGE STABILITY, because
-        # the fallback ladder turns on the difference: "edges dirty, elements
-        # clean" is a shippable outcome and "both dirty" is not, and one
-        # Jaccard over edges cannot tell those apart.
+        # Element stability apart from edge stability: "edges dirty, elements
+        # clean" is shippable, "both dirty" is not.
         "element_keys": sorted(
             f"{e['name'].casefold()}|{e['kind']}" for e in result.elements
         ),
@@ -278,12 +239,7 @@ def verdict(found: dict) -> tuple[bool, list[str]]:
 async def annotation_stability(cap: float, report_path: Path) -> int:
     """Generate each subject's prose ONCE, then annotate it twice.
 
-    THE MEASUREMENT THE OTHER MODES CANNOT MAKE. Comparing two full runs
-    conflates two different instabilities: the model writing different prose
-    (which is what generation IS -- nobody regenerates a scene expecting the
-    same scene) and the model disagreeing with itself about what one fixed
-    piece of prose contains (which would be fatal). Holding the prose still
-    separates them, and only the second is a reason not to ship.
+    Holding prose still isolates annotation instability, the one that blocks shipping.
     """
     client = AsyncOpenAI(api_key=settings.openai_api_key)
     retrievers = {b: CanonRetriever(book=b) for b in {b for b, _, _ in SUBJECTS}}
@@ -360,9 +316,7 @@ async def run(cap: float, report_path: Path, two_call: bool = False) -> int:
     retrievers = {b: CanonRetriever(book=b) for b in {b for b, _, _ in SUBJECTS}}
 
     rows, spent = [], 0.0
-    # THE SAME SEED TWICE at temperature 0 is the pairing: two draws that
-    # should be identical if the model is deterministic under it, which is how
-    # `extract.py` measured the 0.49 this is compared against.
+    # Same seed twice at temperature 0, as `extract.py` measured its baseline.
     for temperature, seed in ((0.0, 20260826), (0.0, 20260826), (0.8, 1), (0.8, 2)):
         for book, kind, subject in SUBJECTS:
             if spent >= cap:

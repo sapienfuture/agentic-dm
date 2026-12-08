@@ -28,25 +28,15 @@ from backend.core.pricing import Usage, estimate
 logger = logging.getLogger(__name__)
 
 
-#: How many times a turn may go back to the graph before answering with what
-#: it has. A model still asking after three rounds is not converging, and each
-#: round is another call, another few seconds, and another chance to be
-#: inconsistent -- this model already varies run to run on whether it cites.
+#: Graph round-trips a turn may make before answering with what it has; a model
+#: still asking after three is not converging.
 _TOOL_ROUNDS = 3
 
-#: How the agent samples in normal use. A DM asking the same question twice
-#: wants two readings rather than the same sentence back, so this is not 0.
+#: Not 0: a DM asking twice wants two readings, not the same sentence back.
 _TEMPERATURE = 0.5
 
-#: Pinned by the evaluation harness and by nothing else -- see `eval_answers`.
-#: `temperature=0` plus a fixed `seed` is what the extraction path already uses
-#: (`EXTRACTION_SEED`) and for the same reason: a measurement whose inputs move
-#: between runs cannot say whether its output moved because of a change.
-#:
-#: Best-effort, not a guarantee. OpenAI documents the seed that way, and
-#: `system_fingerprint` is how a caller learns the backend changed underneath
-#: it. Reducing the noise is not the same as removing it, and the harness
-#: reports what is left rather than assuming there is none.
+#: The eval harness alone pins `temperature=0` and a fixed `seed` (see
+#: `eval_answers`); seeds are best-effort, so the harness reports residual noise.
 
 
 class DMResponse(BaseModel):
@@ -55,32 +45,21 @@ class DMResponse(BaseModel):
     message: str
     tool_results: list[dict] = Field(default_factory=list)
     sources: list[dict] = Field(default_factory=list)
-    #: Tokens the call consumed and what the rate table says that cost. Absent
-    #: on a tool command, which never reaches a model. Reported rather than
-    #: merely logged: the number that matters to somebody paying for this is the
-    #: one attached to the answer they just read.
+    #: Tokens used and estimated cost, attached to the answer. Absent on a tool
+    #: command, which never reaches a model.
     usage: dict | None = None
     cost: dict | None = None
-    #: What retrieval did -- which names anchored, which path answered, what the
-    #: budget cut. The dashboard shows it beside the answer so a thin answer can
-    #: be traced to thin context rather than blamed on the model.
+    #: What retrieval did, shown beside the answer so thin answers trace to thin context.
     retrieval: dict | None = None
-    #: What the CONVERSATION is holding, after this turn. Sent every turn
-    #: rather than only when it changes: a panel that updated on some turns and
-    #: not others would leave a reader unsure whether nothing changed or
-    #: nothing was sent.
+    #: What the conversation holds after this turn; sent every turn so "unchanged"
+    #: is never confused with "not sent".
     subgraph: dict | None = None
-    #: Draft cards the model asked for this turn, each with its provenance
-    #: split. NEVER folded into `message`: a generation that reached the reader
-    #: as prose would be invention wearing an answer's clothes, with none of
-    #: the envelope the generator exists to enforce. A person approves a card;
-    #: nothing here has been written to the graph.
+    #: Draft cards requested this turn. Never folded into `message`: invention must
+    #: not reach the reader as prose. Nothing here is written to the graph until approved.
     generations: list[dict] = Field(default_factory=list)
 
 
-#: Kinds that CONTAIN other things, and so are worth a second call to declare
-#: what they contain. An npc or a monster is one thing; annotating it would
-#: spend a call to be told so.
+#: Kinds that contain other things, so worth a second call to declare their contents.
 CLUSTER_KINDS = frozenset({"quest", "scene", "encounter"})
 
 
@@ -98,26 +77,14 @@ class DMAgent:
         seed: int | None = None,
         client: AsyncOpenAI | None = None,
     ):
-        """Initialize the DM Agent.
-
-        Args:
-            campaign_id: Optional campaign to load context from.
-            campaign_context: Optional campaign context fields to inject into system prompt.
-            canon: Read path into the canon graph. Injectable so a test can
-                exercise the grounding without a live Neo4j.
-            client: The model client. Injectable for the same reason: a test
-                stubs the model at the network edge and needs no key.
-        """
+        """Set up the agent; `canon` and `client` are injectable for tests."""
         self.campaign_id = campaign_id
         self.campaign_context = campaign_context
 
-        # Initialize components
         self.openai = client or AsyncOpenAI(api_key=settings.openai_api_key)
         self.model = model or settings.openai_model
-        # Injected rather than read from settings: only the evaluation harness
-        # pins these, and a global that changed sampling for every DM in order
-        # to make a measurement repeatable would be the measurement altering
-        # the thing measured.
+        # Injected, not from settings: only the eval harness pins these, and a global
+        # would change sampling for every DM.
         self.temperature = temperature
         self.seed = seed
         self.depth = depth or canon_context.Depth()
@@ -126,27 +93,20 @@ class DMAgent:
             limit=self.depth.passages, passage_width=self.depth.passage_width
         )
         self.conversation = ConversationManager()
-        #: What this conversation is holding, as graph entities. The transcript
-        #: is bounded and short; THIS is how a follow-up knows who "him" is.
+        #: What this conversation is holding; how a follow-up knows who "him" is.
         self.subgraph = Subgraph()
-        #: Validated generation asks from THIS turn, cleared at the start of
-        #: each one. Per-turn rather than per-session: a card the DM has
-        #: already been shown must not be re-generated on the next question.
+        #: Validated generation asks from this turn only, so a card already shown
+        #: is never re-generated on the next question.
         self._requested_generations: list = []
-        #: What the DM has open, if anything: a section id or an entity id.
-        #: A PRIOR AND NOT A FILTER -- retrieval still reads the whole graph,
-        #: and anything the question itself resolves keeps its place ahead of
-        #: this. Set per turn by the caller, because it changes as they click.
+        #: What the DM has open (section or entity id). A prior, not a filter:
+        #: whatever the question resolves still ranks ahead. Set per turn by the caller.
         self.focus = ""
-        #: What the DM actually typed this turn, so a tool argument can be
-        #: checked against it rather than taken on trust.
+        #: What the DM typed this turn, to check tool arguments against.
         self._last_message = ""
-        #: Section ids this session has actually put in front of the model.
-        #: The anchor a generation may name is checked against it, so a model
-        #: cannot place a scene into a chapter nobody has opened.
+        #: Section ids shown to the model this session; a generation's anchor must
+        #: be one of them.
         self._seen_sections: set[str] = set()
 
-        # Set system prompt
         self._set_system_prompt()
 
     def _set_system_prompt(self) -> None:
@@ -183,38 +143,21 @@ class DMAgent:
         user_input: str,
         use_canon: bool = True,
     ) -> DMResponse:
-        """Process a user message.
-
-        Args:
-            user_input: User's input text.
-            use_canon: Whether to ground the answer in the canon graph.
-
-        Returns:
-            DMResponse with the agent's response.
-        """
-        # A turn is one exchange, and everything touched during it is pinned
-        # against eviction -- see `Subgraph.evict`. Beginning the turn also
-        # expires the previous answer's unused name-drops; see
-        # `Subgraph.expire` for why that is a turn boundary and not a budget.
+        """Process a user message, grounding it in canon when `use_canon`."""
+        # Everything touched this turn is pinned against eviction, and the last
+        # answer's unused name-drops expire (see `Subgraph.begin_turn`).
         self.subgraph.begin_turn()
 
-        # Add user message to history
         self.conversation.add_user_message(user_input)
 
-        # Check for tool commands first
         tool_result = self._check_tool_commands(user_input)
         if tool_result:
             response = await self._generate_tool_response(user_input, tool_result)
             self.conversation.add_assistant_message(response.message)
             return response
 
-        # Retrieve canon unconditionally when enabled. It is deterministic
-        # and costs no API call, so there is
-        # nothing to gate it on -- and a heuristic deciding when a question is
-        # "about the book" would fail exactly on the questions a DM most needs
-        # grounded. A question naming nothing simply retrieves little.
-        # Cleared per TURN: a card the DM has already been shown must not
-        # re-generate on the next question.
+        # Canon is retrieved unconditionally: it costs no API call, and a heuristic
+        # for "about the book" would fail on exactly the questions needing grounding.
         self._requested_generations = []
 
         self._last_message = user_input
@@ -222,20 +165,16 @@ class DMAgent:
         if retrieval is not None:
             seed_subgraph(self.subgraph, retrieval)
             self.subgraph.evict(self.depth.subgraph_budget)
-            # Accumulates across the session, because a model may anchor a
-            # scene to a section it read two questions ago.
+            # Accumulates across the session: a model may anchor to an earlier read.
             self._seen_sections.update(p.section_id for p in retrieval.passages)
 
         response = await self._generate_response(user_input, retrieval)
 
-        # What the ANSWER named. Retrieval's anchors are what the QUESTION
-        # resolved, and a question often names nothing while its answer names
-        # the subject -- "who owns the tavern" anchors nothing and is answered
-        # about the Blood of the Vine Tavern.
+        # What the answer named: a question often names nothing while its answer
+        # names the subject.
         note_named(self.subgraph, response.message, self._names_in)
         self.subgraph.evict(self.depth.subgraph_budget)
 
-        # Add to history
         self.conversation.add_assistant_message(
             response.message,
             metadata={"sources": response.sources},
@@ -244,45 +183,21 @@ class DMAgent:
         return response
 
     def _check_tool_commands(self, user_input: str) -> dict | None:
-        """Check if input is a tool command.
-
-        Args:
-            user_input: User's input text.
-
-        Returns:
-            Tool result if command detected, None otherwise.
-        """
+        """Return a tool result if the input is a tool command, else None."""
         input_lower = user_input.lower().strip()
 
-        # Dice rolling
         if input_lower.startswith(("roll ", "/roll ", "/r ")):
             expression = user_input.split(" ", 1)[1] if " " in user_input else "1d20"
             result = self.tools.roll_dice(expression)
             return {"type": "dice", "result": result}
 
-        # NO `generate npc` OR `generate encounter` HERE, DELIBERATELY.
-        #
-        # Both used to short-circuit to random tables in `DMTools` -- name
-        # sampled from a pool, two traits, an appearance keyed off race -- with
-        # no model, no canon and no provenance split. And they ran BEFORE
-        # retrieval, so in one chat box "generate npc" got random tables while
-        # "make me an NPC for the tavern" got a grounded card with citations.
-        # The phrasing silently chose the engine and the answer never said
-        # which one had written it, in a project whose whole method is that a
-        # DM can always tell.
-        #
-        # Both phrasings now fall through to the ordinary grounded path, where
-        # the model can call `generate_homebrew` and the result arrives as a
-        # card a person approves. `DMTools.generate_npc` still exists and is
-        # still reachable at `POST /api/chat/tools/npc`, which nothing calls;
-        # that surface is dormant rather than misleading, because reaching it
-        # takes a deliberate request rather than a turn of phrase.
+        # No `generate npc` / `generate encounter` shortcuts: those reached random
+        # tables with no canon or provenance. Both phrasings go through the grounded
+        # path, where generation yields a card a person approves.
 
-        # Start combat
         if input_lower.startswith(("/combat", "start combat")):
             return {"type": "combat_start", "result": None}
 
-        # Next turn in combat
         if input_lower.startswith(("/next", "next turn")):
             result = self.tools.next_turn()
             return {"type": "combat_next", "result": result}
@@ -294,15 +209,7 @@ class DMAgent:
         user_input: str,
         tool_result: dict,
     ) -> DMResponse:
-        """Generate response for a tool command.
-
-        Args:
-            user_input: Original user input.
-            tool_result: Result from tool execution.
-
-        Returns:
-            DMResponse with formatted tool output.
-        """
+        """Format a tool command's result as a response."""
         tool_type = tool_result["type"]
         result = tool_result["result"]
 
@@ -339,14 +246,8 @@ class DMAgent:
     def _names_in(self, text: str) -> list[tuple[str, str, tuple[str, ...]]]:
         """Every canon entity a piece of prose names, as `(id, name, labels)`.
 
-        The retriever's own machinery, so an answer is read exactly as a
-        question is: whole-word, apostrophe-folded, and refusing the common
-        nouns `anchorable_forms` refuses. A second matcher here would be free
-        to disagree with the first about what counts as a name.
-
-        Degrades to nothing if the graph is unreachable, for the same reason
-        `_retrieve_canon` returns an empty retrieval: a DM mid-session gets a
-        thinner memory, never a stack trace.
+        Uses the retriever's own matcher so answers and questions agree on what is a
+        name. Degrades to nothing if the graph is unreachable.
         """
         from backend.canon.aliases import normalize
         from backend.canon.lookup import type_labels
@@ -376,13 +277,8 @@ class DMAgent:
     def _ontology(self) -> str:
         """The graph's vocabulary, or nothing at all if it cannot be read.
 
-        Empty on failure, unlike `_retrieve_canon`, and the asymmetry is
-        deliberate. A missing canon block has to be replaced by an explicit
-        "the canon covers nothing", because silence there lets the model answer
-        from its own memory of the published adventure. Silence HERE returns
-        the model to exactly where it was before this existed -- reading the
-        schema off whatever instances come back -- which is degraded but not
-        misleading. Inventing a vocabulary to fill the gap would be.
+        Empty is safe here (unlike `_retrieve_canon`): silence leaves the model
+        degraded but not misled; an invented vocabulary would mislead.
         """
         try:
             with read_only_session() as session:
@@ -394,13 +290,8 @@ class DMAgent:
     def _named_together(self, view: dict) -> list[dict]:
         """Which held entities the book names in one sentence.
 
-        Attached to the view a READER gets and never to `Subgraph.render()`,
-        which is what the model reads -- see `lookup.TOGETHER` for why that
-        line is drawn where it is.
-
-        Degrades to nothing, like `_ontology`: this is an extra way of looking
-        at what the panel already shows, and a panel missing one of its layers
-        beats a turn that failed.
+        For the reader's view only, never `Subgraph.render()` which the model reads
+        (see `lookup.TOGETHER`). Degrades to nothing on failure.
         """
         ids = [node["id"] for node in view["nodes"]]
         if len(ids) < 2:
@@ -426,22 +317,13 @@ class DMAgent:
     def _retrieve_canon(self, user_input: str) -> Retrieval:
         """Canon for this question. An EMPTY retrieval if the graph is unreachable.
 
-        Empty rather than None, and the difference is the whole point of the
-        `except`. A DM mid-session should get a degraded answer rather than a
-        stack trace -- but "degraded" must mean the model is TOLD the canon
-        covers nothing, which is what an empty retrieval renders to. Returning
-        None would omit the block entirely, and a model with no canon block and
-        no instruction about one answers from its own memory of the published
-        adventure. That is the failure this whole path exists to prevent, and it
-        would appear exactly when the database is down: silently, and only in
-        production.
+        Empty, not None: an empty retrieval renders as "the canon covers nothing",
+        while no block at all lets the model answer from memory of the published
+        adventure, silently, exactly when the database is down.
         """
         try:
-            # The conversation's own subjects, used ONLY if the question
-            # resolves nothing itself. This is what makes the subgraph reach
-            # RETRIEVAL and not merely the prompt: knowing that "the pub" means
-            # the Blood of the Vine Tavern is no use while the eight sections
-            # in front of the model are `Tyger, Tyger` and `Crypt 10`.
+            # The conversation's subjects, used only if the question resolves
+            # nothing itself, so the subgraph reaches retrieval and not just the prompt.
             carry = [held.id for held in self.subgraph.subjects()]
             return self.canon.retrieve(user_input, carry=carry, focus=self.focus)
         except Exception:  # noqa: BLE001 - degraded answer beats a crash mid-session
@@ -453,63 +335,35 @@ class DMAgent:
         user_input: str,
         retrieval=None,
     ) -> DMResponse:
-        """Generate a response using the LLM.
-
-        Args:
-            user_input: User's input.
-            retrieval: Optional canon retrieval to ground the answer in.
-
-        Returns:
-            DMResponse with generated content.
-        """
-        # Build context for the prompt
+        """Generate a response with the LLM, grounded in `retrieval` when given."""
         context = self.conversation.get_context(include_system=True)
 
-        # The canon block carries the PASSAGES THEMSELVES, not a list of what
-        # was consulted. Inserted after the system prompt and before the
-        # conversation, so the model reads the book's words before the question
-        # rather than after its own previous answers.
+        # The canon block carries the passages themselves, inserted after the system
+        # prompt so the model reads the book before the conversation.
         canon_sources: list[dict] = []
         retrieval_report: dict | None = None
 
-        # Ordered blocks rather than three hardcoded indices, which had to
-        # agree with each other by hand and would silently reorder the moment a
-        # fourth one appeared -- as it just did.
-        #
-        # The vocabulary comes FIRST and is not conditional on retrieval: it
-        # describes the tools, which are offered on every call, and a question
-        # that retrieved nothing is exactly when the model is most likely to go
-        # looking through them.
+        # The vocabulary comes first and unconditionally: it describes the tools,
+        # offered on every call, and an empty retrieval is when they get used.
         blocks = [self._ontology()]
         if retrieval is not None:
             shown = canon_context.apply(retrieval, self.depth)
             blocks.append(
                 canon_context.render(shown, max_edges=self.depth.max_edges)
             )
-            # AFTER the canon block, so the model reads the book's words
-            # first and then what the conversation has been about -- the same
-            # ordering argument as inserting canon before the question.
+            # After the canon block: book first, then what the conversation is about.
             blocks.append(self.subgraph.render(self.depth.include_proposed))
         for offset, block in enumerate(b for b in blocks if b):
             context.insert(1 + offset, {"role": "system", "content": block})
 
         if retrieval is not None:
             canon_sources = canon_context.sources(shown)
-            # Reported off the UNFILTERED retrieval on purpose: a reader needs
-            # to see that 30 proposed edges existed and were withheld, not that
-            # there were none.
+            # Reported off the unfiltered retrieval so withheld edges show as withheld.
             retrieval_report = {
-                # How the QUESTION resolved -- on a name, or on nothing. This
-                # says nothing about which path produced any given passage.
+                # How the question resolved, not which path produced each passage.
                 "path": retrieval.path,
-                # WHICH PATH PUT EACH PASSAGE THERE. A result that anchored on a
-                # name now also carries text passages, because `TEXT_SLOTS`
-                # reserves room for them, so `path` alone reported `graph` for a
-                # mixed result and the panel showed "by name" over passages
-                # Lucene had found. The same mislabelling was fixed in
-                # `canon_context.sources` and in the evaluation harness, which
-                # had been crediting a resolved name for answers a keyword
-                # match earned; this was the third copy of it.
+                # Which path put each passage there; a name-anchored result also
+                # carries text passages (`TEXT_SLOTS`).
                 "passages_by_path": {
                     PATH_GRAPH: sum(
                         1 for p in shown.passages if p.path == PATH_GRAPH
@@ -531,19 +385,16 @@ class DMAgent:
 
         # Generate response, letting the model reach into the graph first.
         response, usage = await self._answer_with_tools(self._trim(context))
-        # `or ""` because a model that used its last round on a tool call can
-        # come back with no content at all. An empty answer is honest; `None`
-        # reaches `DMResponse` and fails the turn on a validation error.
+        # A model that spent its last round on a tool call may return no content;
+        # `None` would fail `DMResponse` validation.
         message = response.choices[0].message.content or ""
         cost = estimate(self.model, usage)
 
-        # AFTER the answer, because generation is a second model call and its
-        # cost belongs to the card rather than to the turn's reasoning. The
-        # model has already been told a card is coming and told not to write
-        # the content itself.
+        # After the answer: generation is a second model call whose cost belongs to
+        # the card.
         cards = await self._run_requested_generations(retrieval)
 
-        # Canon citations FIRST: they are the ones a DM can open the book to.
+        # Canon citations first: they are the ones a DM can open the book to.
         return DMResponse(
             message=message,
             generations=cards,
@@ -558,17 +409,11 @@ class DMAgent:
     async def _run_requested_generations(self, retrieval) -> list[dict]:
         """Draft each card the model asked for. Never raises into the turn.
 
-        A generation that fails is reported as a card carrying its error, for
-        the reason `Generated.error` exists at all: a malformed result is
-        evidence about the prompt, and swallowing it leaves a DM wondering
-        whether they asked for the wrong thing.
+        A failed generation becomes a card carrying its error: a malformed result is
+        evidence about the prompt.
         """
-        # ONE ASK, ONE DRAFT. A model handed both `revise_my_material` and
-        # `generate_homebrew` sometimes calls both for a single sentence --
-        # rewriting the thing on screen AND minting something new -- and the
-        # DM gets two cards for one request, one of which they never asked
-        # for. A request that TARGETS something existing is the one they
-        # meant: they were pointing at it.
+        # One ask, one draft: when a request targets something existing, drop the
+        # speculative new ones beside it.
         targeted = [
             r for r in self._requested_generations if r.revises or r.expands
         ]
@@ -576,11 +421,7 @@ class DMAgent:
             dropped = len(self._requested_generations) - len(targeted)
             logger.info("dropped %d speculative generation(s) beside a rewrite", dropped)
             self._requested_generations = targeted
-        # AND IF IT AIMED AT TWO EXISTING THINGS, the one the DM NAMED is the
-        # one they meant: asked to build out the corsair ambush while reading
-        # Captain Saltmarrow, it drafted both, and only one of those was asked
-        # for. The name in their own words is the tie-break, for the same
-        # reason it settles the target in the first place.
+        # Aimed at two existing things: the one the DM named wins.
         if len(self._requested_generations) > 1:
             named = [
                 r
@@ -604,23 +445,14 @@ class DMAgent:
             )
             context = generator.GenerationContext(entities=names, note=request.note)
             try:
-                # ITS OWN RETRIEVAL, on its own subject. The generator is not
-                # handed the chat's passages: it reads the graph for what it is
-                # being asked to make, and the conversation is the ADDITIONAL
-                # context on top -- which is the division the two panes exist
-                # to express.
-                # THE SAME FOCUS THE CHAT HAD. A DM reading Captain
-                # Saltmarrow and asking for a crew means his crew; handing the
-                # generator a bare subject would throw away the one piece of
-                # context the question was leaning on.
+                # Its own retrieval on its own subject, with the chat's focus; the
+                # conversation is additional context on top.
                 own = (
                     self.canon.retrieve(request.subject, focus=self.focus)
                     if self.canon
                     else retrieval
                 )
-                # A REWRITE CARRIES THE TEXT IT IS REPLACING. Without it the
-                # model is being asked to "build this out" with no `this`, and
-                # writes a second thing that happens to share a subject.
+                # A rewrite carries the text it replaces, or there is no "this".
                 previous = ""
                 if request.revises:
                     with read_only_session() as session:
@@ -644,15 +476,9 @@ class DMAgent:
                     drafted = replace(drafted, revises=request.revises)
                 if request.expands:
                     drafted = replace(drafted, expands=request.expands)
-                # A QUEST OR A SCENE CONTAINS THINGS; an NPC or a monster IS
-                # one. Only the first two are annotated, so the second call is
-                # spent where there is something to declare.
-                #
-                # TWO CALLS RATHER THAN ONE, on measurement. Asking a single
-                # response to invent and to classify at once put 51% of its
-                # declared edges outside what the type table allows; annotating
-                # finished prose brought that to 27%, and element agreement
-                # over fixed prose to 0.78. See `measure_manifest`.
+                # Only containers are annotated. Two calls, not one, on measurement
+                # (see `measure_manifest`): annotating finished prose broke far fewer
+                # type-table rules than inventing and classifying at once.
                 if request.kind in CLUSTER_KINDS and not drafted.error:
                     elements, edges, dropped, annotate_error = await generator.annotate(
                         self.openai,
@@ -669,36 +495,18 @@ class DMAgent:
                             manifest_dropped=dropped,
                         )
                     else:
-                        # A failed annotation loses the manifest, never the
-                        # prose: the DM still gets the scene they asked for.
+                        # A failed annotation loses the manifest, never the prose.
                         logger.warning("cluster annotation failed: %s", annotate_error)
                 card = drafted.as_dict()
             except Exception as exc:  # noqa: BLE001 - a bad card must not lose the answer
                 logger.warning("homebrew generation failed", exc_info=True)
                 card = {"kind": request.kind, "subject": request.subject,
                         "error": f"{type(exc).__name__}: {exc}"}
-            # WHERE IT FITS, PROPOSED RATHER THAN LEFT TO A SEARCH. The model
-            # may name an anchor; when it does not, the generation's own
-            # retrieval already says which passages it is grounded in, and the
-            # best of those is the obvious place. The card offered 546 sections
-            # across thirteen unconnected heists with no suggestion at all.
+            # Where it fits: the deterministic suggestion first.
             suggested, chapters = canon_context.suggest_anchor(own)
-            # AND THEN ASKED, because the deterministic answer is to a
-            # different question. `suggest_anchor` finds the section that names
-            # the subject most, which comes apart from which beat this is on
-            # any scene about getting somewhere: a sea battle on the voyage to
-            # Revel's End scores the prison seven and the voyage two, so it
-            # lands after they have arrived. Over ten subjects with the
-            # acceptable anchors written down first, weight alone was right
-            # four times and asking over the same shortlist eight.
-            #
-            # THE DETERMINISTIC ANSWER REMAINS THE FALLBACK. A failed call, a
-            # slot outside the list, an unparseable reply -- each falls back to
-            # it rather than failing the card, so this can only improve the
-            # suggestion or leave it where it was.
-            # READ OFF THE CARD, NOT OFF `drafted`. That name is bound inside
-            # the try above and is not there at all when generation raised --
-            # the branch that builds an error card. The card is always built.
+            # Then a model call over the same shortlist (which beat, not which section
+            # names the subject most); any failure falls back to the deterministic
+            # answer. Read off `card`, not `drafted`, which is unbound when generation raised.
             if not request.insert_after and not card.get("error"):
                 placed = await canon_context.place_it(
                     self.openai,
@@ -709,8 +517,7 @@ class DMAgent:
                 )
                 suggested = placed or suggested
             card["anchor"] = request.insert_after or suggested
-            #: The chapters this scene is actually about, so a picker can lead
-            #: with them instead of listing the whole book flat.
+            #: Chapters the scene is about, so a picker can lead with them.
             card["relevant_chapters"] = list(chapters)
             card["carried"] = list(names)
             cards.append(card)
@@ -718,12 +525,7 @@ class DMAgent:
 
     @property
     def _sampling(self) -> dict:
-        """Temperature, and a seed only when one was asked for.
-
-        `seed=None` is NOT the same as omitting it for every provider, and this
-        code runs against more than one endpoint, so the key is absent unless
-        it carries a value.
-        """
+        """Temperature, and a seed only when set (`seed=None` is not "omitted" everywhere)."""
         options: dict = {"temperature": self.temperature}
         if self.seed is not None:
             options["seed"] = self.seed
@@ -732,22 +534,9 @@ class DMAgent:
     async def _answer_with_tools(self, messages: list[dict]):
         """Call the model, run any graph tools it asks for, call it again.
 
-        THE TOOL TRANSCRIPT IS DISCARDED. Tool calls and their results are
-        appended to THIS list -- a local copy, rebuilt from `self.conversation`
-        every turn -- and never to the conversation itself. So forty edges
-        fetched on turn three are not re-sent on turn four, or forty, which is
-        the accumulation that makes a long campaign chat expensive and mostly
-        irrelevant. What survives a turn is the SUBGRAPH: what was found, not
-        the transcript of finding it.
-
-        BOUNDED. `_TOOL_ROUNDS` caps the loop, because a model that keeps
-        asking is a model that is not converging, and each round is another
-        call and another chance to be inconsistent. On exhausting the rounds it
-        answers from what it has rather than failing the turn -- a DM mid
-        session gets a degraded answer, never a stack trace.
-
-        Usage ACCUMULATES across the rounds. Reporting only the final call
-        would tell somebody a turn cost a third of what it did.
+        The tool transcript is local and discarded; only the subgraph survives the
+        turn, so fetched edges are not re-sent forever. Bounded by `_TOOL_ROUNDS`,
+        then answers from what it has. Usage accumulates across rounds.
         """
         total = Usage()
         for _ in range(_TOOL_ROUNDS):
@@ -758,9 +547,7 @@ class DMAgent:
                 tools=[
                     *graph_tools.SCHEMA,
                     homebrew_tool.SCHEMA,
-                    # Only where there IS a campaign. Offering "read my
-                    # material" to a canon-only session invites a tool call
-                    # that can only ever come back empty.
+                    # Campaign tools only where there is a campaign.
                     *(
                         [
                             homebrew_tool.READ_SCHEMA,
@@ -791,8 +578,7 @@ class DMAgent:
             for tool_call in calls:
                 messages.append(self._run_tool(tool_call))
 
-        # Rounds exhausted: ask once more with no tools, so the model answers
-        # from what it gathered instead of asking again forever.
+        # Rounds exhausted: ask once more with no tools.
         response = await self.openai.chat.completions.create(
             model=self.model, messages=messages, max_tokens=1000, **self._sampling,
         )
@@ -801,11 +587,8 @@ class DMAgent:
     def _run_tool(self, tool_call) -> dict:
         """One tool call, and its result as a message.
 
-        A FAILURE IS REPORTED TO THE MODEL, not raised. A malformed argument or
-        an unknown tool is something the model can correct on the next round;
-        raising would fail the whole turn over a recoverable mistake. What it
-        must never do is return an empty result, which would read as "the graph
-        holds nothing".
+        Failures go back to the model to correct, never raised and never an empty
+        result (which would read as "the graph holds nothing").
         """
         import json
 
@@ -813,11 +596,8 @@ class DMAgent:
         try:
             arguments = json.loads(tool_call.function.arguments or "{}")
             if name == homebrew_tool.SCHEMA["function"]["name"]:
-                # RECORDED, NOT RUN. Generation is a second model call and a
-                # real cost; doing it inside the tool loop would spend money
-                # mid-round and hand prose back to a model told not to quote
-                # it. The request is validated here and generated after the
-                # loop, so what the reader gets is a card.
+                # Recorded, not run: generation is a paid second call, done after
+                # the loop so the reader gets a card.
                 request, error = homebrew_tool.validate(
                     arguments,
                     held_ids=frozenset(self.subgraph.nodes),
@@ -834,10 +614,7 @@ class DMAgent:
                     "content": json.dumps(payload, default=str),
                 }
             if name == homebrew_tool.ARRANGE_SCHEMA["function"]["name"]:
-                # RUN, NOT QUEUED. Unlike a generation there is nothing to
-                # review: moving a scene is reversible by moving it back, and
-                # putting a card in front of somebody to confirm a drag they
-                # just described in words would be asking twice.
+                # Run, not queued: a move is reversible, so no review card.
                 payload = self._arrange(arguments)
                 return {
                     "role": "tool",
@@ -846,12 +623,8 @@ class DMAgent:
                 }
 
             if name == homebrew_tool.REVISE_SCHEMA["function"]["name"]:
-                # RESOLVED HERE, AGAINST THE GRAPH, and defaulting to whatever
-                # is open. A model asked to rewrite "this" means the thing on
-                # the DM's screen, and making it name that thing would be
-                # asking it to guess at something already known.
-                # A NAME THE DM DID NOT SAY IS ONE THE MODEL CHOSE, so it
-                # does not get to override what they are pointing at.
+                # Resolved against the graph, defaulting to what is open. A name the
+                # DM did not say does not override what they are pointing at.
                 asked = str(arguments.get("name") or "")
                 if (
                     asked
@@ -872,10 +645,7 @@ class DMAgent:
                         "error": "nothing here by that name, and nothing open to rewrite"
                     }
                 else:
-                    # A STUB IS WRITTEN, NOT REWRITTEN. `expand` gives
-                    # something that is only a name and a role its first
-                    # prose; `revises` would try to replace a section that
-                    # does not exist.
+                    # A stub is expanded (first prose), not revised.
                     self._requested_generations.append(
                         homebrew_tool.Request(
                             kind=target["kind"] or "scene",
@@ -898,9 +668,7 @@ class DMAgent:
                 }
 
             if name == homebrew_tool.READ_SCHEMA["function"]["name"]:
-                # RUN HERE AND ANSWERED HERE, unlike generation. This reads
-                # back words the DM already wrote and approved, so there is no
-                # invention to keep in an envelope and nothing to gate.
+                # Run and answered here: reads back the DM's own approved words.
                 with read_only_session() as session:
                     payload = homebrew_tool.read(
                         session, self.canon.campaign or "",
@@ -911,7 +679,7 @@ class DMAgent:
                     "tool_call_id": tool_call.id,
                     "content": json.dumps(payload, default=str),
                 }
-            # THE SESSION'S BOOK, so a tool cannot reach into the other one.
+            # Scoped to the session's book, so a tool cannot reach into another.
             result = graph_tools.call(name, arguments, book=self.canon.book)
             self._fold_tool_result(name, result)
             payload = result.as_dict
@@ -926,16 +694,10 @@ class DMAgent:
         }
 
     def _arrange(self, arguments: dict) -> dict:
-        """Move something in the running order. Both axes, one sentence.
+        """Move something in the running order: containment, sequence, or both.
 
-        A person says "put the encounter inside the sea battle, after the
-        ambush" without thinking of containment and sequence as two
-        operations. The graph keeps them apart and this is where one sentence
-        becomes whichever of them was meant -- or both.
-
-        THE ONTOLOGY REFUSES BEFORE ANYTHING MOVES. A refusal comes back as the
-        sentence it is, so the model can tell the DM why rather than reporting
-        that something unspecified went wrong.
+        The ontology refuses before anything moves, and the refusal is returned as
+        a sentence the model can relay.
         """
         from backend.campaign import ontology, store
         from backend.campaign.chain import move_plan, walk
@@ -1013,11 +775,7 @@ class DMAgent:
     def _fold_tool_result(self, name: str, result) -> None:
         """Put what a tool found into the subgraph, marked as EXPANDED.
 
-        Marked apart from `seeded` because it is weaker evidence: a seeded node
-        is one a question resolved by name, an expanded one is somewhere a
-        model chose to look. `touch_node` keeps the stronger of the two when
-        both happen, so expanding into a node the question already named does
-        not demote it.
+        Weaker than `seeded`; `touch_node` keeps the stronger mark.
         """
         for row in result.rows:
             if name == "resolve":
@@ -1037,25 +795,11 @@ class DMAgent:
                 self.subgraph.touch_passage(row["section_id"])
 
     def _trim(self, context: list[dict]) -> list[dict]:
-        """The system messages, plus the current question. THE TRANSCRIPT IS
-        NOT THE MEMORY.
+        """The system messages plus the current question: the transcript is not the memory.
 
-        This used to keep `history_turns` exchanges, defaulting to six. That is
-        both too little to reach session 3 from session 7 and the wrong thing
-        to enlarge: a bigger number re-sends old dialogue on every turn in the
-        hope the answer is somewhere in it. What carries instead is the
-        SUBGRAPH -- what the conversation is about, as entities with ids -- and
-        the campaign plane, which the graph already holds. A long campaign
-        grows the graph rather than the context.
-
-        THE COST, ACCEPTED DELIBERATELY: conversational repair. "No, the other
-        one", "shorter", "explain that again" are about the dialogue rather
-        than about entities, and nothing in the subgraph holds them. Reference
-        resolution is unaffected -- "him" works because Rictavio is a node with
-        an id, not because the previous message is still in view.
-
-        System messages are never trimmed: they carry the canon block, the
-        subgraph, and the instructions for reading both.
+        Continuity comes from the subgraph and the campaign plane, so a long campaign
+        grows the graph, not the context. Accepted cost: conversational repair ("no,
+        the other one") is lost. System messages are never trimmed.
         """
         system = [m for m in context if m["role"] == "system"]
         rest = [m for m in context if m["role"] != "system"]
@@ -1064,22 +808,11 @@ class DMAgent:
 
 
     def roll_dice(self, expression: str) -> DiceResult:
-        """Roll dice using standard notation.
-
-        Args:
-            expression: Dice expression like "2d6+3".
-
-        Returns:
-            DiceResult with the roll outcome.
-        """
+        """Roll dice in standard notation, like "2d6+3"."""
         return self.tools.roll_dice(expression)
 
     def get_conversation_history(self) -> list[dict]:
-        """Get conversation history.
-
-        Returns:
-            List of message dicts.
-        """
+        """Get conversation history."""
         return self.conversation.export_history()
 
     def clear_history(self) -> None:

@@ -8,14 +8,8 @@ import { Card } from './ui'
 /**
  * Everything this table has made, and which of it is still only a name.
  *
- * THE FRESH-SESSION ENTRY POINT. A conversation opened tomorrow holds no
- * subgraph and no history. The graph remembers, but a DM has no way to ask it
- * "what was I building" -- so this is that question, answered from the graph
- * rather than from anything the session carries.
- *
- * A cluster mints STUBS: a scene arrives with four names attached, each with a
- * role and no prose. Fleshing them out is work spread over sittings, so what
- * is still unwritten is the useful thing to show first.
+ * The fresh-session entry point: "what was I building", answered from the
+ * graph. Unwritten stubs come first, since fleshing them out is the work.
  */
 export function YourMaterial({
   campaign,
@@ -92,8 +86,7 @@ export function YourMaterial({
       </p>
       {failed && <p className="px-3 py-2 text-meta text-ink-dim">{failed}</p>}
       <div className="max-h-[22rem] overflow-y-auto p-1">
-        {/* UNWRITTEN FIRST, because that is the work. A name with a role and
-            no prose is a thing the DM meant to come back to. */}
+        {/* Unwritten first, because that is the work. */}
         {stubs.map((element) => (
           <Row
             key={element.entity_id}
@@ -140,8 +133,7 @@ function Row({
   campaign: string
   onChanged: () => void
 }) {
-  //: The role, while it is being rewritten. `null` is reading, which is what
-  //  this panel is for -- the edit is the occasional thing.
+  //: The role while it is being rewritten; `null` is reading.
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -157,9 +149,7 @@ function Row({
     }
   }
 
-  // Only something WITH prose opens. A stub has nothing to show, and a door
-  // onto an empty room is worse than no door -- the "flesh out" beside it is
-  // the action that stub actually offers.
+  // Only something with prose opens; a stub offers "flesh out" instead.
   const readable = element.own_section
   return (
     <div className="group flex items-baseline gap-2 rounded-md px-2 py-1 hover:bg-overlay/40">
@@ -171,9 +161,7 @@ function Row({
           onBlur={save}
           onKeyDown={(event) => {
             if (event.key === 'Enter') save()
-            // ESCAPE ABANDONS, and it has to: this input sits over the only
-            // description a stub has, and a reflex keystroke must not be able
-            // to commit half a rewrite.
+            // Escape abandons, so a reflex keystroke can't commit half a rewrite.
             if (event.key === 'Escape') setDraft(null)
           }}
           className="min-w-0 flex-1 rounded-md border border-line bg-surface px-1 text-meta text-ink"

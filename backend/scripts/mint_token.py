@@ -2,15 +2,9 @@
 
     uv run python -m backend.scripts.mint_token alice
 
-Prints the token once and the environment entry to keep. The token itself is
-never written anywhere -- not to a file, not to the graph, not into
-`ACCESS_TOKENS` -- so if the person loses it, mint another and drop the old
-line. That is the whole revocation story, and it is deliberately that small.
-
-WHY ONE EACH RATHER THAN ONE SHARED PASSWORD: the graph is the prose of two
-published books, so access is a list of people the DM has confirmed own them.
-A shared secret cannot be revoked from one person, cannot say whose copy
-leaked, and spreads without anybody deciding it should.
+Prints the token once and the environment entry to keep; the token is stored
+nowhere. Revoke by dropping the line and minting another. One per person, never a
+shared password: access lists people the DM confirmed own the books.
 """
 
 from __future__ import annotations
@@ -28,8 +22,7 @@ def main() -> int:
     args = parser.parse_args()
 
     who = args.who.strip()
-    # THE NAME GOES IN A COMMA-SEPARATED, COLON-SEPARATED LIST, so a name
-    # holding either character would silently split into two broken entries.
+    # The name lands in a comma- and colon-separated list, so it may hold neither.
     if not who or "," in who or ":" in who:
         print("a name, holding no comma and no colon", file=sys.stderr)
         return 2

@@ -5,30 +5,10 @@
 
 Costs nothing: no model runs, and the whole thing is a heading comparison.
 
-THE CHECK THAT WAS NEVER RUN. Auditing the question set once, I asked of every
-gold "does this section answer its question?" and all 46 answered yes -- and
-that is the wrong question asked alone. q22 and q25 both had a correct gold
-while the book ALSO answered them somewhere else, so retrieval returning the
-OTHER correct section was scored a miss and counted as evidence that ranking
-needed work. For q25 the unlisted section was the BETTER one: gold pointed at
-a random-encounter entry, and the passage retrieval kept returning opens
-"Rahadin, the dusk elf chamberlain of Castle Ravenloft".
-
-WIDENING A GOLD RAISES THE SCORE, which makes this the one kind of edit that
-can quietly become tuning the ruler. Two things hold that line. This script
-only ever prints a READING QUEUE -- it never edits anything and has no notion
-of whether retrieval found a section. And a widened gold has to carry its
-reason in the file beside it, so the case survives being read back by somebody
-who did not make it.
-
-HOW A CANDIDATE IS FOUND. The `note` states the hand-checked answer, so its
-distinctive proper nouns are that answer's fingerprint. Matching them against
-section TEXT flags a third of the book -- `Castle Ravenloft` is everywhere --
-so the match is against the HEADING, on the reasoning that a section headed
-with a name is about that name rather than merely mentioning it. Both real
-cases were found this way. It is still generous: `House Occupants`, `S2.
-Gatehouse` and every `N9x. Vistani …` wagon come along for the ride, and the
-queue is meant to be read rather than believed.
+Free: no model, just a heading comparison. Widening a gold raises the score, so
+this only prints a reading queue, and a widened gold must carry its reason in the
+file. Candidates match the note's distinctive names against section headings (text
+matches too much); the queue is generous, meant to be read, not believed.
 """
 
 from __future__ import annotations
@@ -41,9 +21,7 @@ import yaml
 
 DEFAULT_QUESTIONS = Path("evals/canon-questions.yaml")
 
-#: Capitalised words that are not evidence of a name -- sentence openers,
-#: game-mechanical vocabulary, and the handful of place names so common that a
-#: fingerprint containing one matches the entire corpus.
+#: Capitalised words that are not evidence of a name, including ubiquitous places.
 _STOP = frozenset(
     """The A An He She It They His Her Their This That There Two Three Every
     Each If When No Not DC Names Adopted Strength Charisma Wisdom Intelligence
@@ -60,9 +38,7 @@ RETURN s.id AS id, s.heading AS heading, substring(s.text, 0, 200) AS head
 def fingerprint(note: str, question: str) -> list[str]:
     """The note's distinctive names, minus anything the question already says.
 
-    A term the question itself uses cannot discriminate: every section about
-    Strahd contains `Strahd`, so keeping it would flag the whole book for every
-    question that names him.
+    A term the question itself uses cannot discriminate.
     """
     asked = set(re.findall(r"[A-Za-z']+", question.lower()))
     return sorted(
@@ -77,10 +53,7 @@ def fingerprint(note: str, question: str) -> list[str]:
 def rivals(question: dict, sections: list[dict], by_id: dict[str, dict]) -> list[dict]:
     """Sections worth reading against this question's gold.
 
-    Two ways in, and the second is what q25 needed: a section sharing a gold
-    section's EXACT heading. The book heads two different sections `Rahadin`,
-    one the encounter and one the NPC entry, and no fingerprint distinguishes
-    them because the name is identical.
+    Also any section sharing a gold section's exact heading: the book reuses headings.
     """
     gold = set(question["sections"])
     terms = fingerprint(question.get("note", ""), question["question"])

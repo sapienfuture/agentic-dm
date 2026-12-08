@@ -5,35 +5,9 @@
     uv run python -m backend.scripts.eval_retrieval --save evals/baselines/x.json
     uv run python -m backend.scripts.eval_retrieval --compare before.json after.json
 
-Costs nothing: retrieval is deterministic and no model runs. Re-run it after
-every chapter the loop writes -- the question set is a regression suite, not a
-one-off measurement.
-
-WHAT IS SCORED, AND WHAT DELIBERATELY IS NOT. Gold is the SECTION a DM would
-have to read. Whether retrieval put that section in front of them is a fact:
-mechanically checkable, no judge, no fuzzy string matching, no model marking its
-own homework. Whether an answer written from that section would be any good is a
-different question and is not asked here.
-
-`--save` RECORDS A RUN, and the reason is the one `evals/baselines/README.md`
-gives for the answer eval: without a recorded run there is nothing to compare
-against except somebody's memory of a number. It happened here. A day of graph
-repair -- 21 entities created, mentions repointed, dropped and marked -- was
-checked against a remembered "85%/90%", and settling whether anything had moved
-meant grepping commit messages for the last run that printed its figures.
-
-WHAT IT DOES NOT NEED IS AN INTERVAL. The answer eval runs a model, so its
-number moves between runs of identical code and a comparison has to say whether
-zero sits inside the resolvable difference. Retrieval is deterministic: the same
-graph and the same questions give the same rows every time, so a difference of
-one question IS a difference, and `--compare` names the questions that changed
-rather than reporting a range.
-
-THE SPLIT THAT MATTERS IS `no-anchor` VS `missed`. A question naming nothing the
-graph knows failed BEFORE retrieval ranked anything, and no amount of ranking
-work would fix it -- it needs an alias, or an entity that was never extracted.
-A question that anchored fine and still missed is a ranking or coverage problem.
-One recall number blurs the two and points every reader at the wrong repair.
+Free and deterministic (no model runs), so `--compare` lists the questions
+that changed rather than an interval. Gold is section ids. `no-anchor` (needs
+an alias or entity) is reported apart from `missed` (a ranking problem).
 """
 
 from __future__ import annotations
@@ -50,12 +24,7 @@ DEFAULT_QUESTIONS = Path("evals/canon-questions.yaml")
 
 
 def reciprocal_rank(retrieved: tuple[str, ...], gold: list[str]) -> float:
-    """1/rank of the first gold section, or 0.
-
-    Rank over what was RETURNED, so a gold section cut by the budget scores 0
-    rather than scoring by where it would have sat in an unbounded list. The
-    budget is part of the system being measured.
-    """
+    """1/rank of the first gold section among those returned (budget included), or 0."""
     for position, section_id in enumerate(retrieved, start=1):
         if section_id in gold:
             return 1.0 / position
@@ -65,12 +34,8 @@ def reciprocal_rank(retrieved: tuple[str, ...], gold: list[str]) -> float:
 def hit_path(result: Retrieval, gold: list[str]) -> str:
     """Which path produced the FIRST gold passage, or empty if none did.
 
-    Not `result.path`. A result that anchored on a name now also carries text
-    passages -- `TEXT_SLOTS` reserves room for them -- so grouping hits by how
-    the QUESTION resolved credited the graph for answers Lucene found. That
-    reporting said "by name 26/31" on a run where several of the 26 were text.
-    Crediting the wrong path is exactly the conclusion this harness exists to
-    make impossible, so the credit follows the passage.
+    Not `result.path`: name-anchored results also carry text passages, so credit
+    follows the passage.
     """
     for passage in result.passages:
         if passage.section_id in gold:
@@ -84,11 +49,8 @@ def score(question: dict, result: Retrieval) -> dict:
     hit = any(section_id in gold for section_id in retrieved)
     return {
         "hit_path": hit_path(result, gold),
-        # The author's PREDICTION about which path should answer, written from
-        # the book before anything was run. Empty for set one, which predates
-        # the field -- and deliberately NOT backfilled, because assigning a
-        # label to a question whose result you have already seen produces a
-        # prediction that cannot be wrong.
+        # The author's prediction of the answering path, made before any run.
+        # Never backfilled: a label chosen after seeing the result can't be wrong.
         "needs": question.get("needs", ""),
         "id": question["id"],
         "question": question["question"],
@@ -114,21 +76,16 @@ def summarize(rows: list[dict]) -> dict:
         "total": total,
         "anchored": len(anchored),
         "hits": len(hits),
-        # Recall over ANCHORED questions only, reported beside overall recall.
-        # Retrieval cannot be blamed for ranking a question it never got a
-        # handle on, and cannot be credited for the ones it did get.
+        # Recall over anchored questions only, beside overall recall.
         "recall_overall": len(hits) / total if total else 0.0,
-        # Hits AMONG THE ANCHORED, not all hits over the anchored count. With a
-        # text fallback answering questions that never anchored, the latter
-        # divides one population by another and reported 111%.
+        # Hits among the anchored, not all hits: text fallback answers unanchored ones.
         "recall_anchored": (
             sum(1 for r in anchored if r["hit"]) / len(anchored) if anchored else 0.0
         ),
         "mrr": sum(r["rr"] for r in rows) / total if total else 0.0,
         "no_anchor": [r["id"] for r in rows if not r["anchored"]],
         "anchored_but_missed": [r["id"] for r in rows if r["anchored"] and not r["hit"]],
-        # How the QUESTION resolved: on a name, or on nothing. This is about
-        # anchoring, and says nothing about which path then answered.
+        # How the question anchored, not which path answered.
         "by_path": {
             path: {
                 "n": len(group),
@@ -137,23 +94,12 @@ def summarize(rows: list[dict]) -> dict:
             for path in ("graph", "text", "-")
             if (group := [r for r in rows if r["path"] == path])
         },
-        # Which path produced the answer, never merged. A graph hit resolved a
-        # name the book wrote; a text hit is a Lucene score agreeing with a
-        # guess. Averaging them into one recall makes the fallback look like an
-        # improvement to the graph, which is the one conclusion this harness
-        # must not support -- and since a graph-anchored result now CARRIES text
-        # passages, this is the only place that distinction survives.
+        # Answering path, never merged, so the text fallback can't pass as a graph win.
         "by_answer": {
             path: sum(1 for r in rows if r["hit_path"] == path)
             for path in ("graph", "text")
         },
-        # The prediction against the outcome. `needs: graph` claims the question
-        # names something the graph holds and that a resolved name will answer
-        # it; `needs: text` claims it names nothing and the index must. Each
-        # disagreement is a fact no aggregate recall shows -- a `graph` question
-        # answered by Lucene means the name bought nothing, and a `text`
-        # question that anchored means the graph holds a name I did not think
-        # it had.
+        # Prediction (`needs: graph|text`) against outcome; disagreements are listed.
         "by_needs": {
             needs: {
                 "n": len(group),
@@ -232,12 +178,7 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
 
 
 def book_of(question: dict) -> str:
-    """Which book holds this question's answer, read off its gold section.
-
-    `cos:the-village-of-barovia#4` is a Curse of Strahd question. Derived
-    rather than declared, so a question cannot disagree with itself about
-    which book to search.
-    """
+    """Which book holds this question's answer, read off its gold section id prefix."""
     sections = question["sections"]
     first = sections[0] if isinstance(sections, list) else sections
     return str(first).split(":", 1)[0]
@@ -276,12 +217,7 @@ def main() -> int:
             print(f"no questions with gold sections in {args.book!r}")
             return 2
 
-    # ONE RETRIEVER PER BOOK, and the book comes from the QUESTION rather than
-    # from a flag: a question's gold section id already says which book holds
-    # the answer, so a suite spanning two books needs nothing written down and
-    # cannot be run against the wrong one by forgetting an argument. This was
-    # `CanonRetriever(limit=...)` -- hardcoded to Curse of Strahd -- which is
-    # why every number this project reported described one book.
+    # One retriever per book, chosen by the question's gold id, not a flag.
     retrievers: dict[str, CanonRetriever] = {}
     rows = []
     for question in questions:
@@ -295,10 +231,7 @@ def main() -> int:
     print()
     print(render(rows, summarize(rows), verbose=args.verbose))
 
-    # PER BOOK TOO, whenever there is more than one. The headline number over a
-    # mixed suite is an average of two different books and comparable to
-    # neither on its own -- and the whole reason for adding a second book's
-    # questions was to stop reporting one book's number as the system's.
+    # Per-book figures too: a mixed headline is comparable to neither book.
     if len(books) > 1:
         print()
         print("  by book")
@@ -328,9 +261,7 @@ def _outcome(row) -> str:
 def _save(path: Path, label: str, limit: int, questions, rows, books) -> None:
     """The run, per question, plus the headline figures.
 
-    NO PROSE FROM EITHER BOOK, which is why these can be committed while
-    everything under `data/` cannot -- question ids and outcomes only, the same
-    rule the answer baselines keep.
+    No book prose (ids and outcomes only), so baselines can be committed.
     """
     found = summarize(rows)
     payload = {

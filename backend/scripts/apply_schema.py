@@ -3,14 +3,8 @@
 
     uv run python -m backend.scripts.apply_schema
 
-`GRAPH_SCHEMA` has always held them and only `CampaignGraphOps.__init__`
-applied them -- a class the product no longer constructs -- so a fresh database
-came up with no uniqueness at all. Several tests exist precisely to prove that
-a duplicate id is REFUSED rather than silently doubling a node, and on an
-unconstrained instance they would have been asserting nothing.
-
-Idempotent: every statement is `IF NOT EXISTS`, so running it against a
-database that already has them is a no-op.
+Without these a duplicate id silently doubles a node, and tests asserting refusal
+assert nothing. Idempotent: every statement is `IF NOT EXISTS`.
 """
 
 from __future__ import annotations
@@ -33,9 +27,7 @@ def main() -> int:
                     session.run(statement).consume()
                     applied += 1
                 except Exception as bad:  # noqa: BLE001
-                    # COUNTED, NEVER SILENT. A full-text index needs a plugin
-                    # that may not be installed, and that is worth reporting
-                    # rather than swallowing.
+                    # Counted, never silent: full-text indexes may need a plugin.
                     failed.append((statement.split()[2], str(bad).split("\n")[0]))
     print(f"  applied {applied}")
     for name, why in failed:

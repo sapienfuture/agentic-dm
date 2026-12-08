@@ -1,26 +1,9 @@
 """What a conversation is holding: nodes, edges and passages, with provenance.
 
-THE TRANSCRIPT IS NOT THE MEMORY. A DM runs one chat for a session or a
-campaign, and carrying more dialogue is the wrong way to remember: it is too
-small to reach session 3 from session 7, and enlarging it re-sends old prose on
-every turn in the hope the answer is somewhere in it. What carries instead is
-this -- what the conversation is ABOUT, as graph entities with ids -- and the
-campaign plane, which the graph already holds.
-
-So a pronoun needs no resolver. "What makes him special" works because Rictavio
-is a node here with an id, not because the previous message is still in view.
-Before this existed, that follow-up resolved nothing, searched Lucene for
-`him, makes, special`, and returned the heading `Special Events` eight times
-from eight chapters along with 93 relationships harvested from them.
-
-WHAT THIS IS NOT: a cache that saves tokens. The model has no memory between
-calls, so a section a later turn needs is re-sent whether or not this recorded
-having read it. Measured on a real turn, passage prose is 82% of the input and
-relationship lines are 3%; the floor is the book, and no bookkeeping on this
-side lowers it. This is a correctness and continuity design.
-
-EVICTION IS REQUIRED, NOT OPTIONAL. With the transcript gone, this is the only
-thing between a long campaign and an unbounded working set.
+The transcript is not the memory: what carries across turns is what the
+conversation is ABOUT, as graph entities with ids, so a pronoun needs no resolver.
+Not a token cache (passage prose must be re-sent anyway); a continuity design.
+Eviction is required: this is the only bound on a long campaign's working set.
 """
 
 from __future__ import annotations
@@ -33,9 +16,7 @@ SEEDED = "seeded"  # deterministic retrieval resolved a name in the question
 EXPANDED = "expanded"  # the graph agent went and fetched it
 NAMED = "named"  # an answer actually used it
 
-#: Characters per token, for the default estimator. English prose runs about
-#: four; the estimate only has to be stable, because it is compared against a
-#: budget that was itself chosen by looking at these numbers.
+#: Characters per token for the default estimator; it only has to be stable.
 _CHARS_PER_TOKEN = 4
 
 
@@ -47,11 +28,8 @@ def _estimate(text: str) -> int:
 class Held:
     """One entity the conversation is holding.
 
-    `turn` is when it was last TOUCHED, not when it arrived. A node the
-    conversation keeps returning to stays; one mentioned once and left behind
-    ages out. That is the whole of the recency rule, and it is a field rather
-    than a computation so that eviction cannot disagree with rendering about
-    which is older.
+    `turn` is when it was last touched, not when it arrived: a field, so eviction
+    and rendering agree on which is older.
     """
 
     id: str
@@ -70,10 +48,8 @@ class Held:
 class HeldEdge:
     """One relationship, carrying the status it had in the graph.
 
-    `status` travels because a proposed edge is a guess -- roughly a third of
-    them are false -- and an edge that arrived here without its status would be
-    a guess wearing a fact's clothes. Nothing in this module is allowed to drop
-    it.
+    `status` travels so a proposed edge (a guess) never reads as a fact. Nothing
+    in this module may drop it.
     """
 
     source: str
@@ -96,16 +72,13 @@ class HeldEdge:
 class Subgraph:
     """The conversation's working view of the canon graph.
 
-    Mutable, unlike almost everything else in this codebase, because it IS the
-    conversation's state -- a frozen version would mean rebuilding it every
-    turn, which is the stateless design this replaces.
+    Mutable because it is the conversation's state.
     """
 
     nodes: dict[str, Held] = field(default_factory=dict)
     edges: dict[tuple[str, str, str], HeldEdge] = field(default_factory=dict)
-    #: Section ids already read, and on which turn. The TEXT is not held: it
-    #: has to be re-sent from retrieval anyway, and a second copy of the prose
-    #: is the 35,383-character duplication `WriteMention` exists to refuse.
+    #: Section ids already read, and on which turn. The text is not held; retrieval
+    #: re-sends it, and a copy would duplicate the prose.
     passages: dict[str, int] = field(default_factory=dict)
     turn: int = 0
 
@@ -116,9 +89,8 @@ class Subgraph:
     ) -> None:
         """Add an entity, or bring an existing one forward to this turn.
 
-        An entity already held keeps its ORIGINAL `how`. Something that was
-        seeded by a resolved name does not become a guess because a later turn
-        happened to expand into it, and the reverse would overstate it.
+        An entity already held keeps its original `how`, so evidence is never
+        overstated or demoted.
         """
         existing = self.nodes.get(id)
         if existing is None:
@@ -141,8 +113,7 @@ class Subgraph:
     def already_read(self, section_id: str) -> bool:
         """Has this conversation seen this section before?
 
-        Not used to skip sending it -- it must be sent again, the model has no
-        memory -- but to tell a reader, and a later ranking, that this is
+        Not used to skip sending it (the model has no memory), but to mark
         ground already covered.
         """
         return section_id in self.passages
@@ -152,12 +123,8 @@ class Subgraph:
     def subjects(self, limit: int = 4) -> list[Held]:
         """What the conversation is about, most recently touched first.
 
-        This is what a question naming nothing resolves through, and the reason
-        the follow-up problem needs no pronoun rule: the entity is already here
-        with an id.
-
-        Ties broken by name so two nodes touched on the same turn come back in
-        a stable order rather than a dict's.
+        What a question naming nothing resolves through. Ties broken by name for
+        a stable order.
         """
         return sorted(self.nodes.values(), key=lambda h: (-h.turn, h.name))[:limit]
 
@@ -166,9 +133,7 @@ class Subgraph:
     def begin_turn(self) -> int:
         """Start a turn. Returns how many stale name-drops were expired.
 
-        A method rather than `subgraph.turn += 1` at the call site so the
-        expiry cannot be forgotten: the two belong together, because what
-        expires is defined entirely in terms of the turn that just began.
+        A method so the expiry, defined by the new turn, cannot be forgotten.
         """
         self.turn += 1
         return self.expire()
@@ -176,26 +141,9 @@ class Subgraph:
     def expire(self) -> int:
         """Drop the name-drops the following turn did not pick up.
 
-        `note_named` holds every recorded name an ANSWER used, which is what
-        makes "who owns the tavern" -> "describe it" work: the question
-        resolves nothing, and the tavern is only in the conversation because
-        the answer said so. But that is a bet on the NEXT question, and once
-        the next question has come and gone without touching it, the bet is
-        settled and lost. Nothing checked, so it stayed until the token budget
-        happened to evict it by age.
-
-        Measured on a three-turn session, the working set for "Who owns the
-        Blood of the Vine Tavern?" was the tavern plus SEVEN nodes that were
-        all `named` residue from the previous answer's prose -- Ireena still
-        carrying 22 relationships into a question about a pub. Every one of
-        them was rendered into the prompt.
-
-        One turn of grace, exactly: a node named on turn N survives turn N+1,
-        which is the case this mechanism exists for, and goes on N+2.
-
-        The most recent subject is never expired, for the reason `evict` gives
-        at more length -- an empty subgraph is total amnesia, and that is never
-        the better trade.
+        `note_named` holds names an answer used as a bet on the next question;
+        one turn of grace (named on N, gone on N+2). The most recent subject is
+        never expired: an empty subgraph is total amnesia.
         """
         subject = self.subjects(limit=1)
         pinned = {subject[0].id} if subject else set()
@@ -209,8 +157,7 @@ class Subgraph:
     def _drop_node(self, held: Held) -> int:
         """Remove an entity and the edges that mentioned it. Returns the count.
 
-        An edge whose endpoint is gone would render as a dangling claim about a
-        name nothing else explains, so the two can never be separated.
+        An edge whose endpoint is gone would dangle, so the two go together.
         """
         del self.nodes[held.id]
         dropped = 1
@@ -224,9 +171,7 @@ class Subgraph:
     def _is_residue(self, item: Held | HeldEdge) -> bool:
         """A name an answer used, that nothing here explains.
 
-        The weakest thing the working set can hold: it contributes one bare
-        `Rahadin (NPC)` line to the prompt, says nothing the answer did not
-        already say, and is not evidence the conversation is ABOUT it.
+        The weakest thing held: a bare name line that says nothing new.
         """
         return (
             isinstance(item, Held)
@@ -239,32 +184,11 @@ class Subgraph:
     def evict(self, budget: int, estimate: Callable[[str], int] = _estimate) -> int:
         """Drop the weakest items until the rendering fits `budget`.
 
-        Returns how many were dropped.
-
-        RESIDUE FIRST, THEN OLDEST-TOUCHED, with two things pinned.
-
-        Age alone got this backwards. On a real session Strahd survived as a
-        bare `Strahd von Zarovich (LORE/NPC)` line with ZERO edges, because he
-        had been re-named on a later turn, while the 51 relationships that
-        actually said something about him were evicted for being older. The
-        structure is the valuable part and it went first. So an edgeless
-        name-drop is spent before anything else, whatever its turn -- see
-        `_is_residue`.
-
-        Anything touched on the CURRENT turn: evicting what the conversation is
-        talking about right now to make room for what it is talking about right
-        now is a loop.
-
-        And THE MOST RECENT SUBJECT, always, whatever the budget. A subgraph
-        evicted to empty is a conversation with total amnesia -- it is the only
-        memory now that the transcript is gone -- and that is never a better
-        trade than being a little over budget. Without this, a tight budget
-        after an unanchored turn dropped the one entity the conversation was
-        about.
-
-        An evicted node is not a deleted one. The graph still has it and the
-        graph agent can fetch it again; what is lost is only that this
-        conversation was holding it.
+        Returns how many were dropped. Residue first (edgeless name-drops: the
+        structure is the valuable part), then oldest-touched. Pinned: anything
+        touched this turn, and the most recent subject whatever the budget, since
+        an empty subgraph is total amnesia. Evicted is not deleted: the graph agent
+        can fetch it again.
         """
         dropped = 0
         while estimate(self.render()) > budget:
@@ -290,12 +214,8 @@ class Subgraph:
     def as_dict(self) -> dict:
         """The working set, for a reader rather than for the model.
 
-        Carries `how` and `turn` on every item, which `render` deliberately
-        does not: the model needs to know WHAT the conversation is about, and a
-        person watching it needs to know how each thing got there and when. A
-        node that arrived because an answer happened to name it is weaker
-        evidence than one a question resolved, and a panel that showed them
-        alike would hide the difference the whole `how` field exists to record.
+        Carries `how` and `turn`, which `render` omits: a person watching needs
+        to see how each thing got there.
         """
         return {
             "nodes": [
@@ -328,15 +248,8 @@ class Subgraph:
     def snapshot(self) -> dict:
         """The whole state, round-trippable. NOT `as_dict`.
 
-        `as_dict` is a VIEW, for the panel a DM watches: it reports `passages`
-        as a count, because a reader wants to know how much has been read and
-        not which ids. Restoring from it would silently drop the read-passage
-        set and the conversation would re-fetch prose it had already seen.
-
-        Two methods rather than one because they answer different questions,
-        and the failure of merging them is asymmetric: a view that carries too
-        much is noise, a restore that carries too little is amnesia wearing the
-        face of a working session.
+        `as_dict` is a view (passages as a count); restoring from it would drop
+        the read-passage set.
         """
         return {
             "nodes": [
@@ -357,11 +270,8 @@ class Subgraph:
     def restore(cls, payload: dict | None) -> Subgraph:
         """A subgraph from a `snapshot`, or an empty one.
 
-        TOLERANT OF A PARTIAL PAYLOAD, deliberately. This reads state written by
-        an older build, and a restore that raised on a missing key would turn a
-        schema addition into every reader losing their thread. A field that is
-        not there takes its default; the conversation continues one field
-        poorer rather than not at all.
+        Tolerant of a partial payload from an older build: a missing field takes
+        its default rather than losing the reader's thread.
         """
         found = cls()
         if not payload:
@@ -394,22 +304,10 @@ class Subgraph:
     def render(self, include_proposed: bool = True) -> str:
         """A compact summary. Empty string when the conversation holds nothing.
 
-        `include_proposed` is applied HERE rather than at seeding, for the
-        reason `canon_context.apply` gives: dropping the guesses is about what
-        the model may read, not about what the conversation holds. The subgraph
-        goes on knowing them, so turning the knob back on needs no re-fetch.
-
-        Not honouring it was a real regression, caught by the test that asserts
-        `include_proposed: False` keeps `Arik -SEEKS-> Ireena` out of the
-        prompt: the canon block dropped it and the subgraph put it back.
-
-        Deliberately NOT the passages' prose. This says what the conversation
-        is about; retrieval says what the book says about it, and duplicating
-        the second here would double the largest part of the input for no gain.
-
-        Edges are split by status under the same two headings
-        `canon_context` uses, because a guess must not be readable as a fact
-        anywhere it appears, and this is another place it appears.
+        `include_proposed` is applied here, not at seeding, so the subgraph keeps
+        the guesses and the knob needs no re-fetch. Not the passages' prose
+        (retrieval sends that). Edges split by status under the same headings as
+        `canon_context`, so a guess never reads as a fact.
         """
         if not self.nodes:
             return ""
@@ -436,29 +334,10 @@ class Subgraph:
 def seed(graph: Subgraph, retrieval) -> None:
     """Fold one turn's deterministic retrieval into the subgraph.
 
-    Kept a module function rather than a method so `Subgraph` itself imports
-    nothing and stays testable without a `Retrieval` -- the same reason
-    `plan_write` is pure and its caller reads the seeds.
-
-    ONLY THE ANCHORS BECOME NODES, AND EDGES ONLY WHEN THERE ARE ANCHORS. A
-    passage names dozens of entities incidentally: the follow-up that motivated
-    all this pulled 93 relationships out of eight junk sections. Admitting
-    every entity a returned section mentions would fill the working set with
-    things the conversation never discussed.
-
-    The edge half of that rule was missing for one commit and the live two-turn
-    check found it. On the graph path `EDGES` is queried on the RESOLVED
-    anchors, so its edges are about what the question named. On the text path
-    they come from `ENTITIES_IN_SECTIONS` -- whatever Lucene happened to
-    return -- and are incidental to a guess. Seeding those anyway put 93
-    turn-two edges into the subgraph, where being current-turn PINNED them
-    against eviction, and eviction then dropped Rictavio to make room. The junk
-    evicted the subject of the conversation.
-
-    Direction is read the way `canon_context._edge_line` reads it, because
-    `EDGES` returns both directions and reversal is one of the extractor's
-    measured failure modes. Two places writing that arrow differently would put
-    two different claims in front of a reader.
+    A module function so `Subgraph` imports nothing. Only anchors become nodes,
+    and edges only when there are anchors: text-path edges are incidental to a
+    keyword guess and, pinned as current-turn, would evict the real subject.
+    Direction is read as `canon_context._edge_line` reads it.
     """
     for anchor in retrieval.anchors:
         graph.touch_node(anchor.entity_id, anchor.name, anchor.labels, SEEDED)
@@ -477,24 +356,11 @@ def seed(graph: Subgraph, retrieval) -> None:
 
 
 def note_named(graph: Subgraph, answer: str, resolver) -> None:
-    """Record the entities an ANSWER named. The third way in, and the one the
-    other two cannot cover.
+    """Record the entities an ANSWER named: the way in for a question that resolved nothing.
 
-    Asked "who owns the tavern", retrieval anchors NOTHING -- `tavern` is a
-    common noun and refused, and the question never spells out "Blood of the
-    Vine Tavern". The text path answers it correctly anyway. Then "describe it"
-    has nothing to resolve through and searches Lucene for `describe`, which
-    returns sections headed `Details`, `Age`, `Light`, `Humor` and `The
-    Unknown`, and the model says the canon does not cover it.
-
-    The conversation was demonstrably about the tavern: THE ANSWER SAID SO. So
-    the answer is scanned for recorded names, with the same matcher retrieval
-    uses on a question -- whole-word, apostrophe-folded, and refusing the
-    common nouns that `anchorable_forms` refuses. Deterministic, no model, and
-    it costs one pass over about two hundred tokens of prose.
-
-    `resolver` is injected rather than imported so this stays testable without
-    a database, the same reason `plan_write` takes its seeds.
+    Scans the answer with the same matcher retrieval uses on a question, so "it"
+    in a follow-up has something to resolve through. `resolver` is injected so
+    this stays testable without a database.
     """
     for entity_id, name, labels in resolver(answer):
         graph.touch_node(entity_id, name, labels, how=NAMED)

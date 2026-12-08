@@ -1,29 +1,11 @@
 """Retrieval for somebody who is not the DM.
 
-SEEDED, NOT FILTERED, and that is the entire design. A model handed the book
-and told not to mention the twist has already been handed the twist: it shapes
-the prose around it, declines in a way that confirms it, or gives it up under
-mild rephrasing. There is no post-filter that undoes having been told, so the
-only safe answer is that the unrevealed material never enters the context.
-
-A SEPARATE RETRIEVER, NOT A FLAG ON `CanonRetriever`. That class is 1,600 lines
-with four `return Retrieval(...)` sites -- its own docstring records that
-stamping each was four chances to forget -- and a `visible=` argument would
-have to be honoured in every query inside it. One missed clause is a leak
-nobody would see. This one CANNOT return an unrevealed row because every query
-it has begins at the grant, the same shape `PINS_PLAYER` and `ENTITY_PLAYER`
-take.
-
-IT IS DELIBERATELY WORSE AT ITS JOB. No Lucene fallback over the whole book, no
-chapter neighbours riding along, no anthology rules -- those all reach for
-prose by position or by score rather than by permission, and each would be a
-way for an unrevealed section to arrive. A player's assistant that sometimes
-says "you have not heard about that" is correct; one that occasionally recites
-chapter nine is not a lesser bug, it is the only bug that matters here.
-
-WHAT IT KEEPS is the shape: it returns the same `Retrieval` the DM's does, so
-the agent, the prompt builder and the citation renderer are unchanged. The
-difference is which rows exist.
+Seeded, not filtered: unrevealed material never enters the model's context, since
+no post-filter undoes having been told. A separate retriever rather than a flag on
+`CanonRetriever`, so every query starts at the grant and one missed clause cannot leak.
+Deliberately worse at its job (no Lucene fallback, chapter neighbours or anthology
+rules): those reach prose by position or score, not permission. Returns the same
+`Retrieval` shape so the agent and renderers are unchanged.
 """
 
 from __future__ import annotations
@@ -39,24 +21,13 @@ from backend.canon.retrieval import (
 )
 from backend.player.reader import PUBLIC as _PUBLIC
 
-#: Reused from `player/reader.py` so the retriever and the reads cannot
-#: disagree about what a rulebook is.
+#: Shared with `player/reader.py` so both agree on what a rulebook is.
 PUBLIC_CLAUSE = _PUBLIC
 
 
-#: Every entity this table may reach: what it was told, plus whatever a
-#: rulebook says. A player owns the Player's Handbook, and making a DM reveal
-#: `Fireball` to their own party is a rule whose only effect is busywork.
-#:
-#: A GRANTED ALIAS REPLACES THE FORMS, IT DOES NOT JOIN THEM. A player who only
-#: knows "the coachman" types "the coachman", and letting "Strahd" anchor as
-#: well would confirm, in the retrieval report, that the two are the same
-#: person -- which is precisely the fact the alias was hiding. So a grant with
-#: an `as_name` matches on that and nothing else.
-#:
-#: WITHOUT ONE, THE BOOK'S OWN ALIASES COUNT. Nobody types "Strahd von
-#: Zarovich"; they type "Strahd", and `ALIAS_OF` is where the book's spellings
-#: already live. Reusing them keeps one record of what a thing may be called.
+#: Every entity this table may reach: granted, or from a rulebook. A granted alias
+#: replaces the forms rather than joining them, so "Strahd" cannot anchor and confirm
+#: the coachman is him; without an alias, the book's `ALIAS_OF` spellings count.
 GRANTED_ENTITIES = """
 MATCH (c:Campaign {slug:$slug}), (e:Entity)
 WHERE (c)-[:REVEALED]->(e) OR """ + PUBLIC_CLAUSE % "e.id" + """
@@ -73,11 +44,8 @@ RETURN e.id AS id,
 ORDER BY name
 """
 
-#: Revealed sections that name one of the anchors.
-#:
-#: BOTH ENDS GRANTED. The section must be revealed AND the entity must be, so a
-#: revealed section cannot be reached through an unrevealed name and an
-#: unrevealed section cannot be reached through a revealed one.
+#: Revealed sections that name one of the anchors. Both the section and the entity
+#: must be granted, so neither can be reached through the other.
 GRANTED_PASSAGES = """
 MATCH (c:Campaign {slug:$slug}), (s:Section)
 WHERE (c)-[:REVEALED]->(s) OR """ + PUBLIC_CLAUSE % "s.id" + """
@@ -91,16 +59,8 @@ ORDER BY hits DESC, s.id
 LIMIT $limit
 """
 
-#: Revealed sections whose prose contains a word of the question.
-#:
-#: SCOPED TO THE GRANT, so this is a search of what the table has been shown
-#: rather than of the book. It exists because a player asking "what did the
-#: burgomaster say about the coffin" has named nothing the graph can anchor on,
-#: and the alternative is answering nothing at all from prose they HAVE read.
-#: THE HEADING COUNTS AS PROSE HERE. A player asking about "the twist" is using
-#: the words they were shown, and a section's heading is the part of it they are
-#: most likely to have remembered -- searching only the body misses the one
-#: thing they can actually quote back.
+#: Revealed sections whose prose or heading contains a word of the question: a search
+#: of what the table was shown, for questions that name nothing the graph can anchor.
 GRANTED_TEXT = """
 MATCH (c:Campaign {slug:$slug}), (s:Section)
 WHERE (c)-[:REVEALED]->(s) OR EXISTS {
@@ -128,8 +88,7 @@ ORDER BY ours DESC, hits DESC, s.id
 LIMIT $limit
 """
 
-#: Words too common to be worth searching prose for. Short and blunt on
-#: purpose: this is a fallback over a handful of sections, not a ranker.
+#: Words too common to search prose for. Blunt on purpose: a fallback, not a ranker.
 STOPWORDS = frozenset({
     "the", "and", "was", "were", "for", "with", "that", "this", "what",
     "who", "how", "why", "did", "does", "are", "you", "your", "our", "their",
@@ -146,20 +105,14 @@ class PlayerRetriever(CanonRetriever):
                  carry=(), focus: str = "") -> Retrieval:
         """Answer out of the revealed closure alone.
 
-        `focus` AND `carry` ARE ACCEPTED AND IGNORED. Both are ways for context
-        to arrive from somewhere other than the question -- what the DM has open,
-        what was said three turns ago -- and neither is checked against a grant.
-        Honouring them would be a second door into the same room. They stay in
-        the signature so this can be dropped in where the DM's retriever goes.
+        `focus` and `carry` are accepted and ignored: neither is checked against a
+        grant, so honouring them would be a second door in. Kept for drop-in use.
         """
         want = limit or self.limit
         with self._session() as session:
             granted = [dict(r) for r in session.run(
                 GRANTED_ENTITIES, {"slug": self.campaign or ""})]
-            # ONE ENTITY UNDER EVERY FORM IT MAY BE CALLED, the same shape
-            # `EntityNames.forms` takes for the mention scan -- a caller cannot
-            # construct an entity the matcher will not look for under its own
-            # name, which is the silent zero that module exists to remove.
+            # One entity under every form it may be called, as `EntityNames.forms`.
             by_form = {
                 form.lower(): g
                 for g in granted
@@ -206,20 +159,13 @@ class PlayerRetriever(CanonRetriever):
             question=question,
             anchors=anchors,
             passages=passages,
-            # NO `proposed`. A guessed edge is the extractor's opinion about
-            # the book, which is a DM's material to weigh -- offering one to a
-            # player would put a machine's guess in front of somebody with no
-            # way to check it.
+            # No `proposed`: a guessed edge is DM material, not for players.
             proposed=(),
             path=PATH_GRAPH if passages else PATH_NONE,
             terms=tuple(terms),
             book_title=self.title,
-            # TWO DIFFERENT EMPTY ANSWERS, and a player needs to be able to
-            # tell them apart. "We have never heard of that" and "we know who
-            # they are but have been shown nothing about them" lead to
-            # different next questions -- and the second one, rendered as the
-            # first, tells a player their DM has said nothing when in fact
-            # they have.
+            # Two distinct empty answers: "never heard of that" vs "you know of
+            # them but were shown nothing more".
             miss_reason=(
                 "" if passages else
                 f"you know of {anchors[0].name}, but nothing your table has "
@@ -229,9 +175,7 @@ class PlayerRetriever(CanonRetriever):
         )
 
 
-#: Words that name nobody on their own. A title is not an identity, and
-#: matching one would anchor "who is the captain" to whichever captain the
-#: table happens to have met.
+#: Words that name nobody on their own: a title is not an identity.
 TITLES = frozenset({
     "captain", "lord", "lady", "sir", "baron", "burgomaster", "father",
     "mother", "brother", "sister", "master", "doctor", "professor", "king",
@@ -240,20 +184,10 @@ TITLES = frozenset({
 
 
 def _by_part(question: str, by_form: dict) -> list[str]:
-    """Anchor on part of a name when the whole one was not typed.
+    """Anchor on part of a name when the whole one was not typed (people say surnames).
 
-    PEOPLE SAY SURNAMES. "What do we know about Saltmarrow" is the question a
-    player actually asks, and matching only the full "Captain Saltmarrow"
-    answers it with silence -- which reads as "your DM has told you nothing".
-    The DM's retriever leans on the book's own aliases for this; a player has
-    only what they were granted, so the parts of it have to count.
-
-    SAFE TO BE GENEROUS HERE, and only here. Every candidate is already
-    revealed, so a loose match can surface the wrong revealed thing but can
-    never surface an unrevealed one. That is a usability risk, not a leak.
-
-    LONGEST PART WINS, so "Saltmarrow" beats "Captain" when both are in the
-    same name and only one is in the question.
+    Safe to be generous only here: every candidate is already revealed, so a loose
+    match risks the wrong revealed thing, never an unrevealed one. Longest part wins.
     """
     asked = {
         word for word in
@@ -280,13 +214,8 @@ def _terms(question: str) -> list[str]:
 
 
 def _passage(row: dict) -> Passage:
-    """A row as the renderer expects it.
-
-    THE CHAPTER IS NOT CARRIED. A chapter name is a fact about the book's
-    structure -- "chapter 9: Castle Ravenloft" -- and a citation carrying it
-    tells a player how far through the adventure a passage sits, which is a
-    small map of what is left. The heading they were shown is enough.
-    """
+    """A row as the renderer expects it. No chapter: it would tell a player how far
+    through the adventure a passage sits."""
     return Passage(
         section_id=row["section_id"],
         chapter="",

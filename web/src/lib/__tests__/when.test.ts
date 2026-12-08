@@ -1,9 +1,6 @@
 /**
- * A raw ISO timestamp, said the way a person at the table would say it.
- *
- * Finding 5 (QA, live): after the DM marked damage, a player saw
- * "last changed by qa-ana · 2026-09-10T15:58:29.732743+00:00" -- the whole
- * DM-may-move-your-numbers sentence, unreadable.
+ * A raw ISO timestamp, said the way a person at the table would say it, so the
+ * "last changed by" line stays readable.
  */
 import { describe, expect, it } from 'vitest'
 

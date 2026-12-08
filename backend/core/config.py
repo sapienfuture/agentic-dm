@@ -21,21 +21,16 @@ class Settings(BaseSettings):
     pdf_dir: Path = data_dir / "pdfs"
     transcript_dir: Path = data_dir / "transcripts"
     audio_dir: Path = data_dir / "audio"
-    #: Portraits and maps, keyed by content hash. Gitignored with the rest of
-    #: `data/`: an uploaded map is the user's, and the book's plates are the book's.
+    #: Portraits and maps, keyed by content hash. Gitignored with the rest of `data/`.
     asset_dir: Path = data_dir / "assets"
     canon_dir: Path = data_dir / "canon"
-    # The harvested D&D Beyond markdown cache. Gitignored like everything under
-    # `data/`: the text is copyrighted and must never be committed.
+    # Harvested D&D Beyond markdown; gitignored: the text is copyrighted, never commit it.
     ddb_dir: Path = data_dir / "ddb"
 
     # OpenAI
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
-    #: The model asked for a portrait. Separate from `openai_model` because it
-    #: is a different price and a different failure: a text model that is down
-    #: costs an answer, an image model that is down costs a picture nobody was
-    #: going to keep anyway.
+    #: The portrait model; separate from `openai_model` (different price and failure).
     openai_image_model: str = "gpt-image-1"
     openai_embedding_model: str = "text-embedding-3-small"
     openai_vision_model: str = "gpt-4o"
@@ -59,16 +54,11 @@ class Settings(BaseSettings):
     api_port: int = 8001
     debug: bool = False
 
-    #: Who may read the graph. `"alice:<sha256>,bob:<sha256>"`, one entry per
-    #: person, hashed -- `backend/api/auth.py` says why it is per-person and
-    #: why the plaintext never lands here. EMPTY MEANS OPEN, which is what
-    #: makes local development and the tests work unchanged; `main` says so
-    #: loudly at startup rather than leaving it to be discovered.
+    #: Who may read the graph: `"alice:<sha256>,bob:<sha256>"`, hashed, one per person
+    #: (see `backend/api/auth.py`). Empty means open, for local work; `main` warns loudly.
     access_tokens: str = ""
 
-    #: Origins the browser may call from, comma-separated. Empty means any,
-    #: which was the old hardcoded behaviour and is right for local work.
-    #: A deployment sets its one Vercel origin.
+    #: Browser origins, comma-separated. Empty means any (local work); deploys set one.
     allowed_origins: str = ""
 
 

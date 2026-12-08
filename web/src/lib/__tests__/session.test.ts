@@ -1,18 +1,10 @@
-/**
- * The id that keeps one reader's conversation their own.
- *
- * It was the constant `'lab'`, and the API keys its agents on it -- so every
- * reader of the deployment shared one history: what one asked arrived in the
- * next one's context, and any reader's Reset emptied it for all of them.
- */
+/** The id that keeps one reader's conversation their own; the API keys agents on it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 function withStorage() {
   const store = new Map<string, string>()
   vi.stubGlobal('window', {
-    // `api` reads the backend's host off the page's own on import, so a fake
-    // browser needs a location as much as it needs storage. A real one always
-    // has both; a stub with only storage is a shape no browser ever presents.
+    // `api` reads the backend host off the page on import, so the fake needs a location.
     location: { protocol: 'http:', hostname: 'localhost' },
     localStorage: {
       getItem: (k: string) => store.get(k) ?? null,
@@ -88,14 +80,13 @@ describe('checking a token has three answers, not two', () => {
   })
 
   it('a 500 is NOT a refusal', async () => {
-    // Telling a reader with a good token that it was rejected is the one
-    // message that makes them stop trying.
+    // A good token must never be told it was rejected.
     expect(await check(async () => new Response('', { status: 503 })))
       .toBe('unreachable')
   })
 
   it('a network failure is unreachable, and does not throw', async () => {
-    // Unhandled, this left the Door's button stuck on "checking..." forever.
+    // Unhandled, the Door's button stuck on "checking...".
     expect(await check(async () => { throw new TypeError('failed to fetch') }))
       .toBe('unreachable')
   })

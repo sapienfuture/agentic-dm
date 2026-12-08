@@ -6,16 +6,9 @@ import { CHROME, SOURCE, SOURCE_GLYPH } from '@/lib/palette'
 export type MaterialAction = 'write' | 'draft'
 
 /**
- * Where a DM starts making something, in the rail that already holds Reveal.
- *
- * AUTHORING IS APPARATUS, NOT A MODE. It sits beside the control that decides
- * what the table knows because both are things done ABOUT the text rather than
- * to it, and a DM mid-session finds them in one place.
- *
- * WITHHELD FROM A PLAYER, and not merely for tidiness. This screen is the one
- * where a player is asked to trust that what they are reading is the book's;
- * an edit control in that frame undermines the claim the screen exists to
- * make, even though the endpoint refuses the write anyway.
+ * Where a DM starts making something, beside Reveal: both act about the text,
+ * not on it. Withheld from players, since an edit control undermines the
+ * screen's claim that this is the book's, even though the endpoint refuses.
  */
 export function MaterialRail({
   campaign,
@@ -54,10 +47,7 @@ export function MaterialRail({
             </button>
           </li>
         ))}
-        {/* PRESENT, AND HONEST ABOUT NOT WORKING YET. A control that is merely
-            missing reads as a product that cannot do this; one that is dimmed
-            and says why reads as a product that will. It is not a button: there
-            is nothing to press, so it does not pretend to be pressable. */}
+        {/* Present, dimmed, and honest about not working yet; not a button. */}
         <li className="flex items-center gap-2 px-1.5 py-1 text-ui text-ink-faint">
           <span>+</span>
           add someone

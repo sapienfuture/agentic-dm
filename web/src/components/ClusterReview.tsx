@@ -7,15 +7,9 @@ import { labAPI } from '@/lib/api'
 /**
  * What a generation says it contains, and what storing it would actually do.
  *
- * RE-PLANNED ON THE SERVER AFTER EVERY EDIT. Rejecting an element or renaming
- * one changes which ids get minted and which names collide with the book, and
- * the browser is not the authority on either. The plan endpoint writes nothing;
- * it is the dry run, and Store is the apply.
- *
- * NOTHING HERE IS IN THE GRAPH until Store is pressed, and a name that already
- * exists in the campaign's book BLOCKS it until the DM says what the collision
- * means. Refusing to guess about identity is the whole reason the choice is
- * put in front of a person.
+ * Re-planned on the server after every edit (the plan writes nothing; Store
+ * applies). A name that collides with the campaign's book blocks Store until
+ * the DM says what it means: identity is never guessed.
  */
 export function ClusterReview({
   card,
@@ -28,10 +22,8 @@ export function ClusterReview({
   anchor: string
   onPlan?: (plan: ClusterPlan | null, payload: Record<string, unknown>) => void
 }) {
-  // MEMOISED, and not for tidiness: `card.elements ?? []` builds a new array
-  // every render, which changes `payload`'s dependencies every render, which
-  // refires the effect, which re-plans, which renders. The plan endpoint would
-  // have been called in a loop for as long as a card was on screen.
+  // Memoised: `card.elements ?? []` is new each render, which would refire
+  // the effect and call the plan endpoint in a loop.
   const elements = useMemo(() => card.elements ?? [], [card.elements])
   const [rejected, setRejected] = useState<Set<string>>(new Set())
   const [renames, setRenames] = useState<Record<string, string>>({})
@@ -76,8 +68,7 @@ export function ClusterReview({
         if (cancelled) return
         setPlan(next)
         setFailed('')
-        // The PAYLOAD travels with the plan, so the Store button cannot post
-        // something other than what was planned and shown.
+        // The payload travels with the plan, so Store posts what was shown.
         onPlan?.(next, payload())
       })
       .catch((error) => {
@@ -145,9 +136,8 @@ export function ClusterReview({
               {element.role && (
                 <p className="ml-6 mt-1 text-label text-ink-dim">{element.role}</p>
               )}
-              {/* A COLLISION BLOCKS THE WRITE. `hb:` and the book's prefix are
-                  different namespaces, so this would otherwise mint quietly and
-                  leave two things answering to one name. */}
+              {/* A collision blocks the write: `hb:` and the book's prefix differ, so
+                  it would otherwise mint a second thing with one name. */}
               {collision && (
                 <div className="ml-6 mt-1 text-label">
                   <span className="text-ink">
@@ -171,8 +161,7 @@ export function ClusterReview({
         })}
       </ul>
 
-      {/* THE DROP REPORT IS RENDERED, not summarised away. A generation that
-          proposed six things and had two kept should say which two and why. */}
+      {/* The drop report is rendered: which were dropped, and why. */}
       {plan && Object.keys(plan.dropped).length > 0 && (
         <ul className="mt-2 space-y-0.5 border-t border-line pt-2 text-label text-ink-dim">
           {Object.entries(plan.dropped).map(([reason, n]) => (
@@ -182,11 +171,8 @@ export function ClusterReview({
           ))}
         </ul>
       )}
-      {/* THE RELATIONSHIPS, shown because the DM is the gate on them. Two
-          runs of this model propose different edges (0.64 agreement), which is
-          fatal where nothing reviews the output and merely a different
-          suggestion where somebody ticks each one. What is listed here has
-          already passed the book's own domain/range check. */}
+      {/* The relationships, because the DM is the gate on them: model runs
+          disagree, so each is ticked. All passed domain/range checks. */}
       {plan && plan.edges.length > 0 && (
         <div className="mt-2 border-t border-line pt-2">
           <div className="text-label font-medium uppercase tracking-wide text-ink-dim">
@@ -203,11 +189,8 @@ export function ClusterReview({
           </ul>
         </div>
       )}
-      {/* A REAL RELATIONSHIP POINTING THE WRONG WAY. Dropping it lost the
-          relationship along with the mistake; flipping it silently would be
-          inventing a fact, since `Strahd SEEKS Ireena` and its reverse are
-          different claims. So it is offered, and a person decides -- the same
-          shape as the name collisions above. */}
+      {/* A real relationship written backwards: offered for a person to flip,
+          since its reverse is a different claim. */}
       {plan && plan.edges_reversible.length > 0 && (
         <div className="mt-2 border-t border-line pt-2">
           <div className="text-label font-medium uppercase tracking-wide text-ink-dim">

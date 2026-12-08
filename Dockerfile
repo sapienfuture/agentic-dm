@@ -18,13 +18,9 @@ ENV PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/usr/local
 
-# DEPENDENCIES BEFORE SOURCE, so editing a route does not reinstall spacy.
+# DEPENDENCIES BEFORE SOURCE, so editing a route does not reinstall them.
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-install-project --no-dev
-
-# spacy is imported at API startup and wants its model on disk. ~12MB, and a
-# missing one is an ImportError at the first request rather than at build.
-RUN python -m spacy download en_core_web_sm
 
 COPY backend/ ./backend/
 RUN uv sync --locked --no-editable --no-dev

@@ -12,27 +12,11 @@ import { useRuns } from '@/lib/role'
 /**
  * A map, and the things a DM has put on it.
  *
- * COORDINATES ARE FRACTIONS, AND THE CONVERSION HAPPENS HERE ONCE. A click
- * arrives in pixels; it is divided by the rendered box before it goes anywhere
- * near the API, which refuses anything outside 0..1. That refusal is the
- * backstop, not the design: the reason it is a fraction is that a DM will
- * re-upload a better scan, and every pin has to survive it.
- *
- * PINS ARE BORN HIDDEN AND THE SCREEN SAYS SO. A hidden pin is drawn hollow to
- * the DM and does not exist in the player's view at all -- not dimmed, not
- * silhouetted, because a blurred pin is a spoiler of existence.
- *
- * "SHOW THE TABLE" IS THE ONE CONTROL THAT MATTERS. Before you share a screen
- * you want to see exactly what they will see, and the toggle asks the API for
- * the player's view rather than hiding things locally -- a client-side filter
- * would be a picture of safety rather than the thing itself.
- *
- * THE SHELL SECTION FOLLOWS THE SEAT, NOT A CONSTANT. This page used to hand
- * `Shell` a hardcoded `section="play"` -- a DM's own tab -- so a player
- * following a map link from the new Maps room saw nothing lit in their own
- * nav. `useRuns` is gated `=== true`, never truthiness: the in-flight `null`
- * before `whoami` resolves must land a reader on `"maps"`, the narrower,
- * player-safe tab, not flash `"play"` and then correct.
+ * Coordinates are fractions (converted here once) so pins survive a
+ * re-uploaded scan. Pins are born hidden, and a hidden pin does not exist in
+ * the player's view at all: a blurred pin spoils existence. "Show the table"
+ * asks the API for the player's view, never filters locally. Shell section:
+ * `useRuns() === true`, so the in-flight `null` lands on player-safe "maps".
  */
 export default function MapPage() {
   const params = useParams<{ campaign: string; id: string }>()
@@ -69,8 +53,8 @@ export default function MapPage() {
   const onClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (asPlayer) return
     const box = event.currentTarget.getBoundingClientRect()
-    // FRACTIONS OF THE RENDERED BOX. Not of the natural image size, which is
-    // not what was clicked, and not pixels, which shear on the next upload.
+    // Fractions of the rendered box: not natural size (not what was clicked)
+    // and not pixels (which shear on the next upload).
     setPlacing({
       x: (event.clientX - box.left) / box.width,
       y: (event.clientY - box.top) / box.height,
@@ -172,10 +156,7 @@ export default function MapPage() {
               }
               className="absolute -translate-x-1/2 -translate-y-1/2"
             >
-              {/* FILLED ONLY WHEN THE TABLE ACTUALLY SEES IT, which takes
-                  both halves: the pin face-up AND the thing known. A pin
-                  face-up on a subject nobody has been told about renders for
-                  nobody, and a hollow token is the honest drawing of that. */}
+              {/* Filled only when the table sees it: face-up and known. */}
               <span
                 className={`block h-3 w-3 rounded-full border-2 ${
                   pin.revealed && pin.known
@@ -224,8 +205,7 @@ export default function MapPage() {
                     the table knows it as &ldquo;{pin.as_name}&rdquo;
                   </span>
                 )}
-                {/* WHY A FACE-UP PIN IS STILL INVISIBLE, said rather than left
-                    for the DM to work out. */}
+                {/* Why a face-up pin is still invisible, said for the DM. */}
                 {pin.revealed && !pin.known && (
                   <span className="text-label text-ink-dim">
                     face-up, but your table has not been told this exists
@@ -275,9 +255,8 @@ function PinPicker({
   const [found, setFound] = useState<Found[]>([])
 
   useEffect(() => {
-    // The empty query is handled by NOT SHOWING the last results rather than
-    // by clearing them in the effect body: a synchronous setState there
-    // cascades a render on every keystroke.
+    // An empty query hides the last results instead of clearing them in the
+    // effect, which would cascade a render per keystroke.
     if (!q.trim()) return
     let cancelled = false
     tableAPI

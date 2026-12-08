@@ -1,19 +1,9 @@
 """Derive spatial containment from the document hierarchy.
 
-Sourcebooks encode location structure typographically: a keyed area is a section,
-and everything described inside it is there. That relationship is never written as
-a sentence, so an LLM reading one section in isolation cannot state it -- it is in
-the shape of the document, not its prose.
-
-Deriving it is deterministic and free, and unlike extraction it cannot hallucinate:
-every edge here is a restatement of where the text physically sits.
-
-**Depth first, key second.** Containment comes from nesting -- a section is
-contained by the nearest section it is nested inside that names a place. The key
-stem (`E5g` inside `E5`) is kept only as a correction, for the 16 sub-area pairs
-the book renders at the *same* depth as their parent, where nesting has nothing
-to say. Reading the key first would put the pipeline back where it started: a
-book with no keyed rooms would derive nothing.
+Keyed-area nesting is never written as a sentence, so extraction cannot state it;
+deriving it is deterministic and cannot hallucinate. Depth first, key second: the
+key stem only corrects sub-areas rendered at their parent's depth, so a book with
+no keyed rooms still derives containment.
 """
 
 import re
@@ -21,29 +11,20 @@ from dataclasses import dataclass
 
 from backend.canon.models import CandidateEdge, CandidateNode, Section
 
-# One definition, shared with the splitter -- see the comment on KEYED_HEADING
-# in sections.py. Two copies of this pattern that must agree is a defect waiting
-# to happen. Note what it is NOT used for any more: finding sections.
+# One definition, shared with the splitter (see KEYED_HEADING in sections.py).
 from backend.canon.sections import LEGACY_SCHEME, KeyScheme
 
 STRUCTURAL_EVIDENCE = "derived from document structure"
 
-# "Chapter 3: The Village of Barovia" -> "The Village of Barovia". The numbering
-# is the book's table of contents talking, not a place.
+# "Chapter 3: The Village of Barovia" -> "The Village of Barovia".
 _CHAPTER_PREFIX = re.compile(r"^(chapter\s+\d+|appendix\s+[a-z])\s*[:.]\s*", re.IGNORECASE)
 
 
 def place_from_chapter_title(title: str) -> str | None:
     """The place a chapter's title names, or None if it names nothing.
 
-    Lives here, beside the deriver that USES the result as an edge's source
-    name, rather than in either caller. The extractor derives the chapter place
-    to build the CONTAINS edges; the writer derives it again to mint the node
-    those edges point out of. Two copies of this rule would put the writer's
-    node name out of step with the deriver's edge, and every chapter-level
-    CONTAINS would dangle -- which is exactly the defect this repairs.
-
-    The article is kept: "The Village of Barovia" is how the book writes it.
+    The one copy of this rule: extractor and writer must agree on the chapter
+    node's name or every chapter-level CONTAINS dangles. The article is kept.
     """
     stripped = _CHAPTER_PREFIX.sub("", title).strip()
     return stripped or None
@@ -53,31 +34,20 @@ def place_from_chapter_title(title: str) -> str | None:
 class StructureResult:
     """Derived edges, and which mechanism produced each CONTAINS.
 
-    The split is the evidence for whether removing the key coupling actually
-    worked. If `key_derived` were carrying most of the containment, the
-    document's nesting would not in fact be doing the job and the generalisation
-    to books with no keyed rooms would be a claim rather than a result.
+    The split shows whether nesting, not the key, is doing the work.
     """
 
     edges: list[CandidateEdge]
     depth_derived: int
     key_derived: int
     chapter_derived: int
-    #: Kept at 0 and no longer counted from anything. The derivation it
-    #: described -- an entity named in a section is LOCATED_IN that place --
-    #: was removed 2026-08-17 as unsound. The field stays so an older run
-    #: artifact still parses, and stays ZERO so a new one cannot claim
-    #: placements nobody derived.
+    #: Always 0: entity-in-section LOCATED_IN was removed as unsound. Kept so
+    #: older run artifacts still parse.
     located_in: int = 0
 
 
 def _same_place(a: str, b: str) -> bool:
-    """Whether two names denote the same place, ignoring case and edge spacing.
-
-    Casing is not stable in this corpus -- `undercroft` appears beside
-    `Undercroft` in one chapter's candidates -- so an exact comparison would let
-    a self-loop through on a capital letter.
-    """
+    """Same place, ignoring case and edge spacing (corpus casing is unstable)."""
     return a.strip().lower() == b.strip().lower()
 
 
@@ -86,12 +56,8 @@ def place_of_section(
 ) -> str | None:
     """The place a keyed section names, or None if it names no place.
 
-    Keyed areas carry an identifier prefix; prose sections like "Approaching the
-    Village" do not, and treating those as locations would invent places the book
-    never keys. This is the one thing the key is still the primary evidence for:
-    nesting can say what is inside what, but only the key says that a heading
-    denotes a room at all. "Creatures (A-H)" nests three levels of Appendix D
-    under it and is not a place.
+    Only the key says a heading denotes a room at all; unkeyed prose sections
+    are not places.
     """
     match = scheme.match(section.heading)
     return match.name if match else None
@@ -102,14 +68,8 @@ def _ancestor_place(
 ) -> str | None:
     """The nearest enclosing section that names a place, walking outwards.
 
-    Skipping past placeless ancestors is what lets `E1` inside the unkeyed
-    divider "Areas of the Village" reach the chapter, and what lets a node in
-    `#### Roleplaying Ismark` reach `E2. Blood of the Vine Tavern` above it.
-    Stopping at the first ancestor instead would answer "nowhere" in both cases.
-
-    Depth 0 sections have `parent_index == -1`, so for the `key` splitter -- whose
-    heading levels are noise and which therefore reports no depths at all -- this
-    walk terminates immediately and contributes nothing.
+    Skips placeless ancestors (unkeyed dividers, sub-headings). For the `key`
+    splitter, which reports no depths, it contributes nothing.
     """
     seen: set[int] = set()
     current = parents.get(index, -1)
@@ -130,32 +90,13 @@ def derive_structure(
 ) -> StructureResult:
     """Containment implied by the chapter/section hierarchy, with its provenance.
 
-    Three derivations, in priority order:
-
-    - a keyed section is CONTAINS-ed by the nearest section it nests inside that
-      names a place (**depth**)
-    - failing that, by the section its key stem names, if one exists (**key**) --
-      the correction for `K20a` rendered as a sibling of `K20`
-    - failing both, by the chapter's own place (**chapter**)
-
-    and NOTHING ELSE. In particular no `LOCATED_IN` is derived from an entity
-    being named in a section -- see the note where that derivation used to be.
-
-    Exactly one parent per place: a room with two parents is a fabrication
-    dressed as thoroughness. The one exception is a stem parent that disagrees
-    with a nesting parent, which is containment the depth genuinely missed rather
-    than a duplicate of it -- it does not occur in this corpus, and if a book
-    ever does render a sub-area inside some area other than its stem's, both
-    facts are worth keeping.
-
-    A chapter with no containing place (an appendix, say) yields no chapter-level
-    CONTAINS edges: inventing a parent would be a fabrication, which is exactly
-    what this module exists to avoid.
+    Parent priority: nearest place-naming ancestor (**depth**), else the key
+    stem (**key**), else the chapter's place (**chapter**). Exactly one parent
+    per place, except a stem parent that disagrees with nesting. No LOCATED_IN:
+    being named in a section is not being there. No chapter place, no
+    chapter-level edges: inventing a parent would be a fabrication.
     """
-    # Keyed on section_index, not heading text: `(chapter_slug, heading)` is
-    # not a unique key -- duplicate headings occur within a chapter (four
-    # sections named "Treasure" in Chapter 4, three named "Actions" in
-    # Appendix D), and a heading-keyed dict silently keeps only the last.
+    # Keyed on section_index, not heading text: headings repeat within a chapter.
     by_index = {s.index: place_of_section(s, scheme) for s in sections}
     parents = {s.index: s.parent_index for s in sections}
     tagged: list[tuple[str, CandidateEdge]] = []
@@ -183,9 +124,8 @@ def derive_structure(
             ),
         ))
 
-    # Only a suffix-LESS section can be a stem: `E5a` is not the parent of
-    # `E5b`, they are siblings under `E5`. First occurrence wins, since a
-    # duplicated key is a transcription artifact rather than two parents.
+    # Only a suffix-LESS section can be a stem (`E5a`, `E5b` are siblings).
+    # First occurrence wins: a duplicated key is a transcription artifact.
     stems: dict[str, str] = {}
     for s in sections:
         match = scheme.match(s.heading)
@@ -200,11 +140,8 @@ def derive_structure(
         match = scheme.match(s.heading)
         keyed = stems.get(match.stem) if match and match.suffix else None
 
-        # The parent is chosen first and self-containment checked second, in
-        # that order. A cascade that fell through on the self-check would reach
-        # PAST the real parent to the chapter: `E5a. church` inside `E5. Church`
-        # would be dropped by the church and then claimed by the village, which
-        # is a fabricated containment produced by a guard against fabrication.
+        # Choose the parent first, check self-containment second: falling through
+        # on the self-check would skip the real parent and claim the chapter.
         if nested:
             origin, parent = "depth", nested
         elif keyed:
@@ -214,8 +151,7 @@ def derive_structure(
         else:
             continue
 
-        # A place does not contain itself. The corpus repeats a parent's name
-        # onto its sub-area often enough for this to be real.
+        # A place does not contain itself; the corpus repeats names onto sub-areas.
         candidates: list[tuple[str, str]] = []
         if not _same_place(parent, place):
             candidates.append((origin, parent))
@@ -233,55 +169,12 @@ def derive_structure(
                 section_index=s.index, section_heading=s.heading,
             )
 
-    # NO `LOCATED_IN` IS DERIVED HERE, AND THE ABSENCE IS THE POINT.
-    #
-    # This module used to place every non-LOCATION entity extracted from a
-    # section into that section's place. It reads like structure and it is not:
-    # it says BEING NAMED IN A SECTION IS BEING THERE, which is the same
-    # conflation `MENTIONED_IN` made when it recorded where an entity was
-    # extracted rather than where it appears -- and it was worse here, because
-    # the anchor was `node.section_index`, the section the EXTRACTOR emitted the
-    # candidate from.
-    #
-    # Hand-checked against the book, roughly half of the 26 NPC placements it
-    # produced for chapter 3 were false, and they were false in the way that
-    # matters most:
-    #
-    #   Madam Eva  -> Blood of the Vine Tavern   she is at Tser Pool, two
-    #                                            chapters away, and is merely
-    #                                            suggested as someone to visit
-    #   Gertruda   -> Mad Mary's Townhouse       she is MISSING; her absence is
-    #                                            the entire hook of that scene
-    #   Donavich   -> Burgomaster's Mansion      he is at the church, and is
-    #                                            named only as who receives the
-    #                                            burgomaster's body
-    #
-    # All of them shipped as `accepted`, carrying `derived from document
-    # structure` -- the provenance this project treats as trustworthy, tells the
-    # DM agent to rely on, and describes as the only layer a fabrication check
-    # found clean. A false edge in the distrusted bucket costs a reviewer a
-    # minute; a false edge here is stated to a DM as fact.
-    #
-    # What remains derived is the book's KEY NESTING -- `E5` contains `E5a`
-    # through `E5g` -- which is a real property of the document rather than an
-    # inference from one. Where an entity is NAMED is not lost: `:Mention`
-    # records exactly that, with an offset and a section, and never claims it
-    # means presence. Where an entity IS may be proposed by an extractor and
-    # accepted by a human, which is what the review queue is for.
-    #
-    # *Removed 2026-08-17*, after the DM agent hedged on "who owns the Blood of
-    # the Vine Tavern" -- a true `OWNS` edge with 5 of 5 votes sat in `proposed`
-    # while `Madam Eva LOCATED_IN` the same tavern sat in `accepted`.
+    # NO `LOCATED_IN` IS DERIVED HERE, deliberately: being named in a section is
+    # not being there, and structural provenance is stated to the DM as fact.
+    # `:Mention` records where an entity is named; presence goes through review.
 
-    # `section_index` is part of the key for the same reason `by_index` is keyed
-    # on it: name text does not identify a section, and same-named rooms are
-    # common -- one chapter has two `Closet`s (K44, K51), two `Forgotten
-    # Treasure`s and three `Empty Cell`s. On name alone, 103 keyed places yielded
-    # 100 CONTAINS edges, and the drop was undetectable downstream because the
-    # survivor's provenance named the other room. Duplicates worth collapsing --
-    # the three layer passes naming one node repeatedly in one section -- share a
-    # section_index, so they still collapse. Counted after dedup, so the reported
-    # split describes the edges that actually ship.
+    # `section_index` is in the key: same-named rooms are common and must not
+    # collapse. Counted after dedup, so the split describes the shipped edges.
     seen: set[tuple[str, str, str, int]] = set()
     unique: list[CandidateEdge] = []
     counts = {"depth": 0, "key": 0, "chapter": 0}

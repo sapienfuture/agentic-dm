@@ -1,28 +1,8 @@
 """Making a table, and the few things that are true of the whole of it.
 
-A CAMPAIGN COULD ONLY BE MADE BY A SCRIPT. `store.create` has existed all
-along and the only caller was `backend/scripts/create_campaign.py`, so the
-product's home page told a DM "the lab can create one" -- which was not true
-of the lab either. The first thing a person does with this product had no
-button.
-
-SETTINGS ARE PROPERTIES; THE PREMISE IS PROSE. A name and a list of books are
-facts about the container and live on the `:Campaign` node. What the campaign
-IS -- the pitch, the house rules, what the party did before session one -- is
-writing, and writing in this system is a `:Section` in the campaign plane. So
-the premise is stored as one, which means it is scanned for names like every
-other authored section: a premise saying "the party owes money to Bildrath"
-connects the table to Bildrath, for free, by going through the machinery that
-already exists rather than around it.
-
-ONE PREMISE PER TABLE, AT A FIXED ID. `hb:<slug>:the-premise` -- there is
-exactly one answer to "what is this campaign", and a list would invite three
-half-written ones with no way to tell which is current.
-
-BOOKS CAN BE ADDED, AND REMOVING ONE IS NOT A DELETE. `DRAWS_ON` is what scopes
-every search and every mention scan, so dropping a book stops new mentions
-being found in it -- it does not remove what the table already wrote, and it
-must not, because those are the DM's own words about the book they read.
+Settings (name, books) are properties on `:Campaign`; the premise is prose, stored as
+one campaign `:Section` at `hb:<slug>:the-premise` so the mention scan connects it like
+any other writing. Removing a book drops `DRAWS_ON` only, never the DM's prose.
 """
 
 from __future__ import annotations
@@ -93,13 +73,8 @@ def settings(tx, *, slug: str) -> dict:
 
 
 def rename(tx, *, slug: str, name: str) -> dict:
-    """Change what the table is called. Never what it is KEYED by.
-
-    THE SLUG IS THE ID AND IS NOT EDITABLE. Every campaign node in the graph
-    carries the slug -- entities, sections, mentions, edges, holdings -- so
-    renaming it is a migration, not a setting, and offering it as one would
-    quietly orphan a whole table.
-    """
+    """Change what the table is called, never its slug: every campaign node carries
+    the slug, so changing it would orphan the table."""
     if not name.strip():
         raise ValueError("a table needs a name")
     row = tx.run(RENAME, {"slug": slug, "name": name.strip()}).single()
@@ -117,23 +92,12 @@ def draw_on(tx, *, slug: str, book: str) -> str:
 
 
 def stop_drawing(tx, *, slug: str, book: str) -> int:
-    """Stop playing from a book.
-
-    WHAT THE TABLE ALREADY WROTE SURVIVES. This removes an edge, not prose:
-    new scans will no longer look in that book, and every section the DM wrote
-    about it stays exactly where it is.
-    """
+    """Stop playing from a book. Removes the edge, not prose the DM wrote about it."""
     return tx.run(STOP_DRAWING, {"slug": slug, "book": book}).single()["n"]
 
 
 def write_premise(tx, *, slug: str, text: str) -> dict:
-    """Say what this campaign is, as prose the graph can read.
-
-    IT IS SCANNED LIKE ANY OTHER SECTION, which is the whole reason it is a
-    section. A premise naming Bildrath connects the table to Bildrath through
-    the machinery that already exists, rather than through a second path that
-    would have to be kept in step with it.
-    """
+    """Say what this campaign is, as a section the mention scan reads like any other."""
     row = tx.run(WRITE_PREMISE, {
         "slug": slug, "id": premise_id(slug), "text": text,
         "heading": "What this campaign is", "plane": CAMPAIGN_PLANE,

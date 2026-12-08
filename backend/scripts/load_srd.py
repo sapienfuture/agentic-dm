@@ -4,25 +4,11 @@
     uv run python -m backend.scripts.load_srd --dry-run
     uv run python -m backend.scripts.load_srd --apply
 
-WHY THIS BOOK IS DIFFERENT FROM THE OTHERS. Curse of Strahd and Keys from the
-Golden Vault are behind a token because they are books a reader has to own. The
-SRD is published under a licence that permits copying and redistribution, which
-is exactly why it can be the material a player sees without their DM revealing
-it one spell at a time. The licence IS the reason, so it is recorded on the
-`:Book` node rather than in a comment here -- `reference: true` is what
-`player/reader.py` reads, and `licence` is why that mark is allowed to be there.
-
-NO MODEL RUNS. `canon/srd.py` reads the headings the document already prints.
-The adventure pipeline pays a vision model per page because narrative prose
-hides its entities; a spell called `Fireball` under a heading called `Fireball`
-hides nothing, and asking a model would be paying to introduce error.
-
-IT REPLACES ITSELF. Loading twice is loading once: everything under the `srd:`
-prefix is removed first, in one transaction, so a re-run after a parser fix
-does not leave the old reading alongside the new one.
-
-IT CANNOT TOUCH AN ADVENTURE. Every write here is keyed to the `srd:` prefix
-and the delete is bounded by it, so the blast radius is this book.
+The SRD's licence permits redistribution, so players may read it without the DM
+revealing it; `reference: true` on its `:Book` (read by `player/reader.py`) and the
+recorded `licence` say so. Owned books stay behind a token. No model runs:
+`canon/srd.py` reads headings. Re-runs replace everything under `srd:` in one
+transaction, and every write is bounded by that prefix, so no adventure is touched.
 """
 
 from __future__ import annotations
@@ -41,9 +27,7 @@ from backend.core.database import neo4j_session
 PREFIX = "srd"
 TITLE = "System Reference Document 5.1"
 
-#: WHAT MAKES IT PUBLIC, in the words of the document itself. Recorded on the
-#: node so a reader auditing why the rules are visible to players finds the
-#: answer beside the mark rather than in a commit message.
+#: What makes it public, in the document's own words; recorded beside the mark.
 LICENCE = "Open Gaming License v1.0a"
 ATTRIBUTION = (
     "System Reference Document 5.1 Copyright 2023, Wizards of the Coast, LLC. "
@@ -77,26 +61,12 @@ MERGE (b)-[:HAS_CHAPTER]->(c)
 RETURN c.id AS id
 """
 
-#: One entry becomes three things that already mean something in this graph: a
-#: `:Section` holding the prose, an `:Entity` that is the thing itself, and the
-#: `:Mention` joining them.
-#:
-#: THE MENTION IS WHAT MAKES IT FINDABLE. `player/retrieval.py` reaches a
-#: passage through `(entity)<-[:REFERS_TO]-(mention)-[:IN_SECTION]->(section)`,
-#: so an entry with no mention is a spell a player can name and not read.
-#: A LABEL CANNOT BE A PARAMETER in Cypher, so the kind is interpolated -- and
-#: the only values that reach that interpolation are these four, checked
-#: against this tuple before the query is built. Nothing a caller supplies gets
-#: near it.
+#: Labels can't be Cypher parameters, so the kind is interpolated only after a
+#: check against this tuple.
 KINDS = ("SPELL", "ITEM", "MONSTER", "RULE")
 
-#: One entry becomes three things that already mean something in this graph: a
-#: `:Section` holding the prose, an `:Entity` that is the thing itself, and the
-#: `:Mention` joining them.
-#:
-#: THE MENTION IS WHAT MAKES IT FINDABLE. `player/retrieval.py` reaches a
-#: passage through `(entity)<-[:REFERS_TO]-(mention)-[:IN_SECTION]->(section)`,
-#: so an entry with no mention is a spell a player can name and not read.
+#: One entry becomes a `:Section`, an `:Entity` and the `:Mention` joining them;
+#: without the mention `player/retrieval.py` can't reach the passage.
 
 ENTRY_PLAIN = """
 MATCH (c:Chapter {id:$chapter_id})
@@ -137,10 +107,7 @@ def load(pdf: Path, apply: bool) -> dict:
     if not apply:
         return totals
 
-    # NAMES COLLIDE ACROSS KINDS. `Shield` is a spell and a piece of armour;
-    # `Giant Rat` appears twice in the monster lists. An id that is only the
-    # slug would silently drop one of them, so a repeat takes a suffix and the
-    # count of them is reported rather than swallowed.
+    # Names collide across kinds (`Shield`), so a repeat takes a suffix and is counted.
     seen: Counter[str] = Counter()
     with neo4j_session() as session:
         removed = session.execute_write(

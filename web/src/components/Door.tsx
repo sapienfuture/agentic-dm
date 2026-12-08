@@ -4,23 +4,9 @@ import { useState } from 'react'
 import { auth } from '@/lib/api'
 
 /**
- * The login wall.
- *
- * WHY IT EXISTS: the graph holds the prose of two published books. This
- * deployment is shared with people the DM has confirmed own them, and each of
- * those people was handed a token of their own -- not a shared password, so
- * one can be revoked without disturbing the rest. `backend/api/auth.py` is
- * where the rule is actually enforced; this is only the door.
- *
- * IT SAYS WHAT IT IS. A bare password box on an unexplained page reads as
- * something to get past. Naming the reason -- these are books you have to own
- * -- makes the gate legible to the person meeting it, who is a friend at the
- * table rather than an intruder.
- *
- * IT IS NOT THE LAB'S DOOR ANY MORE. It said "Agent Lab" and "this lab reads
- * from...", which was true when the lab was the only thing behind it and is
- * now the first thing a PLAYER sees -- a player who has never heard of the
- * lab and never will.
+ * The login wall. The graph holds published books' prose, so each confirmed
+ * owner gets a revocable token of their own; `backend/api/auth.py` enforces it.
+ * It says what it is, to a friend at the table, not just "password".
  */
 export function Door({ onOpened }: { onOpened: () => void }) {
   const [token, setToken] = useState('')
@@ -33,18 +19,14 @@ export function Door({ onOpened }: { onOpened: () => void }) {
     setChecking(true)
     setFailed('')
     auth.set(token)
-    // ASKED OF THE API, NOT CHECKED HERE. The frontend has no list of who is
-    // allowed and must not: a gate the client decides is a gate anyone can
-    // walk through with the devtools open.
+    // Asked of the API: a gate the client decides is no gate.
     const answer = await auth.check()
     setChecking(false)
     if (answer === 'ok') {
       onOpened()
       return
     }
-    // THE TOKEN IS ONLY CLEARED ON A REFUSAL. Throwing away a good token
-    // because the API was briefly down would make the next attempt fail for a
-    // second, invented reason.
+    // The token is only cleared on a refusal, never because the API was down.
     if (answer === 'refused') auth.clear()
     setFailed(answer)
   }
@@ -85,9 +67,7 @@ export function Door({ onOpened }: { onOpened: () => void }) {
           </p>
         )}
 
-        {/* NOT A REFUSAL, and saying so matters: telling a reader with a good
-            token that it was rejected is the one message that makes them stop
-            trying. Their token is kept, so retrying costs them nothing. */}
+        {/* Not a refusal, and it says so; the token is kept, so retry costs nothing. */}
         {failed === 'unreachable' && (
           <p className="mt-3 text-ui text-ink-dim">
             Could not reach the API to check. It may be starting up &mdash; your

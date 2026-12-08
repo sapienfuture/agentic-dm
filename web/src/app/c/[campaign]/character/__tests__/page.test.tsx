@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
-/**
- * The live state IS the room: what changes on a Thursday, plus who last
- * changed it when that was not you.
- */
+/** The live state is the room: what changes on a Thursday, plus who last
+ *  changed it when that was not you. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -112,9 +110,7 @@ describe('the Character room', () => {
       'p13-home', 'Mira', 9))
   })
 
-  // FINDING 17: conditions got a 24-char cap in an earlier batch and names
-  // got nothing -- a 57-character name was accepted live. The mint form's
-  // name input gets a generous cap to match.
+  // Names get a cap like conditions do; the mint form's input matches.
   it('caps how long a character name can be typed when minting', async () => {
     rows = []
     render(<CharacterPage />)
@@ -169,8 +165,7 @@ describe('the Character room', () => {
     }
   })
 
-  // FINDING 7: the H1 said "Vex" and the switcher, one line over, said
-  // "Vex" again beside it -- the same name twice within one line of sight.
+  // The name must not appear twice in one line of sight.
   it('the switcher shows only the alternatives, not the active character again', async () => {
     rows = [row(), row({ id: 'hb:p13-home:mira', name: 'Mira', active: false })]
     render(<CharacterPage />)
@@ -181,9 +176,8 @@ describe('the Character room', () => {
     expect(screen.queryByRole('button', { name: 'Vex' })).toBeNull()
   })
 
-  // FINDING 5: after the DM marked damage, a player saw the raw stamp
-  // ("2026-09-10T15:58:29.732743+00:00") in the one sentence the whole
-  // DM-may-move-your-numbers decision obliges the room to show.
+  // The "DM moved your numbers" line must show a readable time, not the
+  // raw ISO stamp.
   it('says who last changed the numbers in words, not a raw ISO stamp', async () => {
     opened = full({ by: 'the-dm', by_me: false, at: '2026-09-10T15:58:29.732743+00:00' })
     render(<CharacterPage />)
@@ -241,10 +235,7 @@ describe('the Character room', () => {
     })
   })
 
-  // FINDING 16: the DM marks damage from the Party room and this screen,
-  // sitting untouched, keeps showing the old number indefinitely -- nothing
-  // ever asks again. A focus event is the cheap fix for the ordinary case:
-  // the reader looked away, not typed anything.
+  // A DM's mark from the Party room shows here on focus, without a reload.
   describe('refetch on focus (finding 16)', () => {
     it('picks up a value the DM changed elsewhere when the window regains focus', async () => {
       render(<CharacterPage />)
@@ -271,12 +262,8 @@ describe('the Character room', () => {
       await waitFor(() => expect(screen.getByText('7 / 27')).toBeTruthy())
     })
 
-    // THE ONE MOST LIKELY TO BE SKIPPED, AND THE ONE THAT MATTERS MOST: a
-    // refetch that clobbers a player's own in-progress edit is worse than
-    // the staleness it is meant to fix -- it would silently throw away
-    // keystrokes typed mid-fight. The current HP input's typed draft must
-    // survive a focus refetch untouched, save button and all, even though
-    // the server value underneath it just changed.
+    // A focus refetch must never clobber a player's unsaved HP draft:
+    // losing keystrokes mid-fight is worse than staleness.
     it('does not clobber an unsaved edit when a focus refetch lands mid-type', async () => {
       render(<CharacterPage />)
       await waitFor(() => expect(screen.getByText('20 / 27')).toBeTruthy())
@@ -289,9 +276,7 @@ describe('the Character room', () => {
       opened = full({ vitals: vitals({ hp_current: 3 }), by: 'the-dm', by_me: false })
       fireEvent(window, new Event('focus'))
 
-      // The fetch happened -- the truthful server value is visible elsewhere
-      // on the screen -- but the player's own untouched keystrokes are not
-      // wiped out by it.
+      // The fetch happened, but the player's keystrokes survive it.
       await waitFor(() => expect(screen.getByText(/last changed by the-dm/i)).toBeTruthy())
       expect((screen.getByLabelText('current HP') as HTMLInputElement).value).toBe('4')
       expect(screen.getByRole('button', { name: 'save' })).toBeTruthy()

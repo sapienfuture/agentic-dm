@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The Journal, reshaped into a scrapbook: the latest night expanded, earlier
- * nights as compact cards. Covers the fix-round finding that a 166-line
- * rewrite of this page's rendering logic landed with no regression coverage
- * -- the latest/earlier split at zero, one and several nights, and a learned
- * row's `<SourceMark>` reading `plane` under the new field the backend now
- * returns.
+ * The Journal as a scrapbook: the latest night expanded, earlier nights as
+ * compact cards, at zero, one and several nights, with `<SourceMark>` on `plane`.
  */
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -29,11 +25,8 @@ vi.mock('@/lib/api', async (orig) => {
         if (failing) throw new TypeError('Failed to fetch')
         return { log: nights }
       },
-      // MOCKED SO THE REAL `Shell` DOES NOT REACH THE NETWORK. This file
-      // mounts the page whole, `Shell` included, and `Shell` asks `whoami`
-      // for the nav. Unmocked that is a live fetch which rejects after the
-      // jsdom environment is torn down, and vitest reports the rejection as
-      // an unhandled error and exits 1 -- intermittently, on timing alone.
+      // Mocked so the real `Shell` makes no live fetch, which would reject after
+      // teardown and fail vitest intermittently.
       whoami: async () => ({ identified: true, role: 'player', reader: 'kira' }),
     },
   }
@@ -55,10 +48,8 @@ function learned(over: Partial<LogNight['learned'][number]>) {
   return { id: 'e-1', name: 'Ismark', kind: 'who' as const, plane: '', ...over }
 }
 
-// EARLIER NIGHTS ARE THE `.rounded-md.border.border-line.p-3` CARDS; the
-// expanded night is the `.border-l` list. Querying by class rather than text
-// is the only way to tell the two shapes apart without duplicating the page's
-// own markup here.
+// Earlier nights are the `.rounded-md.border.border-line.p-3` cards; the
+// expanded night is the `.border-l` list.
 const compactCards = (container: HTMLElement) =>
   container.querySelectorAll('.rounded-md.border.border-line.p-3')
 const expandedList = (container: HTMLElement) => container.querySelectorAll('.border-l')
@@ -96,11 +87,10 @@ describe('the Journal', () => {
     expect(await screen.findByText('Strahd')).toBeTruthy()
     expect(screen.getByText('Ismark')).toBeTruthy()
     expect(screen.getByText('Rictavio')).toBeTruthy()
-    // ONE EXPANDED NIGHT, TWO COMPACT CARDS -- the split the redesign asked
-    // for, not three of either shape.
+    // One expanded night, two compact cards.
     expect(expandedList(container).length).toBe(1)
     expect(compactCards(container).length).toBe(2)
-    // AND EACH KEEPS ITS OWN ANCHOR, so `Tonight`'s trail still lands.
+    // Each keeps its own anchor, so `Tonight`'s trail still lands.
     expect(container.querySelector('#session-3')).toBeTruthy()
     expect(container.querySelector('#session-2')).toBeTruthy()
     expect(container.querySelector('#session-1')).toBeTruthy()
@@ -123,9 +113,7 @@ describe('the Journal', () => {
   })
 
   it('renders no mark for a learned row with no recorded plane', async () => {
-    // `LOG` selects `coalesce(t.plane, '') AS plane`, so '' is a real, expected
-    // row -- not a bug. Mapping it to BOOK would claim a published source for
-    // a figure whose origin the graph never recorded.
+    // `LOG` coalesces plane to '', an expected row; it must not read as BOOK.
     nights = [
       night({ number: 1, learned: [learned({ id: 'e-unknown', name: 'A stranger', plane: '' })] }),
     ]
@@ -149,12 +137,7 @@ describe('the Journal', () => {
     expect(screen.getByText(/YOURS/)).toBeTruthy()
   })
 
-  // QA finding 3/14's family, not confined to Party: `ready` told "in flight"
-  // from "done" apart but not "done because it answered" from "done because it
-  // gave up", so a dropped request rendered "Your DM has not shown the table
-  // anything" as fact, on a reader's own history. This test fails against the
-  // pre-fix code because that sentence rendered whenever `nights` was empty,
-  // regardless of why.
+  // A dropped request must not render "Your DM has not shown the table anything" as fact.
   it('does not say nothing has been shown when the load failed -- it says the request failed', async () => {
     nights = []
     failing = true

@@ -1,33 +1,12 @@
 /**
- * The lab's view of the FastAPI backend.
- *
- * A PORT, NOT A REDESIGN. The contract is unchanged, and every provenance
- * field survives it deliberately: which path found each passage, how many
- * guessed relationships were withheld, whether a question resolved a name of
- * its own or inherited one from the conversation, and how old each price is.
- * Those are what make this a thing you can trust rather than a dashboard, and
- * they are exactly what a rewrite loses if nobody is watching for it.
+ * The lab's view of the FastAPI backend. Every provenance field (retrieval
+ * path, withheld guesses, carried anchors, price age) survives deliberately.
  */
 
 /**
- * Where the backend is, from wherever this page was opened.
- *
- * DERIVED RATHER THAN CONFIGURED, because the answer depends on who is asking.
- * The DM opens `localhost:3000` and the API is on `localhost`; a player opens
- * `192.168.1.x:3000` on their phone and the API is on that same address. A
- * single baked-in host is wrong for one of them, and wrong in the worst way:
- * the page renders, then every request fails against a machine that is not
- * serving anything. Reading the host off the URL the browser already followed
- * makes both cases correct with nothing to keep in sync.
- *
- * `NEXT_PUBLIC_API_BASE` still wins, and a real deployment sets it -- there the
- * API is a different host entirely and cannot be guessed from the page's own.
- *
- * THE SERVER BRANCH IS A PLACEHOLDER, NOT A FALLBACK. Client components are
- * prerendered on the server, so this module is evaluated once with no `window`;
- * that copy of the value is never used, because every call below runs from an
- * effect or an event handler in the browser, where the module is evaluated
- * again with a real location.
+ * Where the backend is, derived from the page's own host so the DM on localhost
+ * and a player on the LAN both reach it. `NEXT_PUBLIC_API_BASE` wins when set.
+ * The server branch is a prerender placeholder; every call runs in the browser.
  */
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE ??
@@ -36,41 +15,22 @@ const API_BASE =
     : `${window.location.protocol}//${window.location.hostname}:8000/api`)
 
 /**
- * The reader token, and the single door every request goes through.
- *
- * WHY A TOKEN AT ALL: the graph holds the prose of two published books, so the
- * deployment is gated and each reader is a person the DM confirmed owns them.
- * `backend/api/auth.py` is the other half and explains the rest.
- *
- * EVERY REQUEST GOES THROUGH `send`, rather than each call site remembering to
- * attach a header. Five sites is few enough to edit by hand and exactly few
- * enough that the sixth, added later, would be the one that forgot -- and a
- * forgotten header here is not a bug that shows up as a header problem, it is
- * a login screen appearing at random.
+ * The reader token, attached to every request by `send`. The graph holds book
+ * prose, so the deployment is gated; `backend/api/auth.py` is the other half.
  */
 const TOKEN_KEY = 'agentic-dm.reader-token'
 
 let token = ''
-//: Whether `auth.load()` has run in this browser. Not "is there a token" --
-//: an empty token is a legitimate answer on an open deployment, and retrying
-//: the read on every request would make `clear()` meaningless.
+//: Whether `auth.load()` has run. An empty token is a legitimate answer, and
+//: re-reading on every request would undo `clear()`.
 let loaded = false
 let refusedHandler: (() => void) | null = null
 
 const SESSION_KEY = 'agentic-dm.session'
 
-/** This browser's own conversation, kept across reloads.
- *
- *  IT USED TO BE THE CONSTANT `'lab'`, WHICH WAS FINE FOR ONE PERSON ON
- *  LOCALHOST AND IS NOT FINE NOW. The API holds `_SESSIONS: dict[str, DMAgent]`
- *  keyed on this, and the agent carries the conversation, so every reader of
- *  the deployment shared one history: what one of them asked arrived in the
- *  next one's context, and any reader's Reset emptied it for all of them.
- *
- *  PERSISTED RATHER THAN GENERATED PER LOAD, because the id is also the
- *  bookmark -- a refresh should return to the conversation, not start a new
- *  one and strand the old agent in the API's memory.
- */
+/** This browser's own conversation id, persisted across reloads.
+ *  The API keys agents on it, so a shared constant would merge every reader's
+ *  history; persisting lets a refresh return to the same conversation. */
 export function sessionId(): string {
   if (typeof window === 'undefined') return 'lab'
   let found = window.localStorage.getItem(SESSION_KEY)
@@ -85,8 +45,7 @@ export function sessionId(): string {
 }
 
 export const auth = {
-  /** Read back what this browser was given. Guarded for the server render,
-   *  where `localStorage` does not exist and touching it throws. */
+  /** Read back what this browser was given. Guarded for the server render. */
   load(): string {
     if (typeof window === 'undefined') return ''
     token = window.localStorage.getItem(TOKEN_KEY) ?? ''
@@ -100,9 +59,7 @@ export const auth = {
   },
   clear() {
     token = ''
-    // STILL LOADED. A cleared token is a known answer -- "this browser has
-    // none" -- and marking it unloaded would make the next request read the
-    // key back off disk and undo the clear.
+    // Still loaded: "no token" is a known answer, and re-reading would undo the clear.
     loaded = true
     if (typeof window !== 'undefined') window.localStorage.removeItem(TOKEN_KEY)
   },
@@ -113,53 +70,27 @@ export const auth = {
   onRefused(handler: () => void) {
     refusedHandler = handler
   },
-  /**
-   * Does the API accept what we are holding?
-   *
-   * ASKED OF THE API RATHER THAN DECIDED HERE, and `/lab/config` is the
-   * cheapest thing behind the gate -- it reads a handful of counts and no book
-   * text. A frontend that judged its own token would be a gate anyone could
-   * walk through with the devtools open.
-   */
-  /** Whether this token is one of theirs, or why we cannot say.
-   *
-   *  THREE ANSWERS, NOT TWO. `ok`/`not ok` told a reader with a perfectly good
-   *  token that it had been refused whenever the API was merely down -- a
-   *  Railway cold start, a dead Neo4j, no network at all -- which is the one
-   *  message that makes somebody stop trying. A refusal is a 401 and nothing
-   *  else; every other failure is "we could not ask".
-   */
+  /** Whether the API accepts this token: `refused` only on a 401, so a down
+   *  API reads as `unreachable` rather than telling a good token it failed. */
   async check(): Promise<'ok' | 'refused' | 'unreachable'> {
     try {
       const response = await send(`${API_BASE}/lab/config`)
       if (response.ok) return 'ok'
       return response.status === 401 ? 'refused' : 'unreachable'
     } catch {
-      // `send` rejects on a network failure. Unhandled, this left the Door's
-      // button stuck on "checking..." forever, because the line that cleared
-      // it never ran.
+      // `send` rejects on a network failure.
       return 'unreachable'
     }
   },
 }
 
 /**
- * `fetch`, carrying the token and noticing when it is rejected.
- *
- * A 401 CLEARS THE STORED TOKEN rather than retrying, because the only two
- * ways to get one are a token that was never right and a token that has been
- * revoked -- and in both the answer is to ask for a new one, not to keep
- * sending the old one at every endpoint the page touches.
+ * `fetch`, carrying the token. A 401 clears the stored token rather than
+ * retrying: the token is wrong or revoked, so ask for a new one.
  */
 async function send(url: string, init: RequestInit = {}): Promise<Response> {
-  // LOADED HERE, LAZILY, RATHER THAN BY WHOEVER REMEMBERS. React runs a
-  // child's effects before its parent's, so every page's own fetches went out
-  // before the shell could call `auth.load()` -- and the 401 they earned
-  // CLEARED the stored token, which made the Door impossible to get through:
-  // enter a good token, reload, and the first render throws it away again.
-  //
-  // The token is needed exactly here, so it is read exactly here. No screen
-  // can now be the one that forgot.
+  // Loaded lazily here: child effects run before the shell's, and a 401 from
+  // an unloaded token would clear the stored one.
   if (!loaded) auth.load()
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -172,23 +103,9 @@ async function send(url: string, init: RequestInit = {}): Promise<Response> {
 }
 
 /**
- * A message worth putting in front of a player, from whatever a failed
- * request threw.
- *
- * TWO SHAPES OF FAILURE, ONE OF THEM WORTH QUOTING. Every helper above throws
- * a plain `new Error(readableDetail(...) || ...)` once the SERVER has
- * answered and said no -- the duplicate-name text, a 403's detail -- and that
- * prose is exactly what a reader should see. `fetch` itself throws something
- * else entirely when the browser never reached the server at all: a
- * `TypeError` ("Failed to fetch", "Load failed", "NetworkError…" depending on
- * the browser) carrying no message a reader asked for, only its own
- * constructor name. The old call sites stripped a leading "Error: " off
- * `String(error)` and printed the rest, which could not tell these apart --
- * that strip only ever removes the prefix `Error:` puts on, and `TypeError:`
- * does not match it, so a dropped wifi connection surfaced "TypeError: Failed
- * to fetch" verbatim to whoever was looking (QA findings 2/13, 3/14).
- * Checking `error.name === 'Error'` is checking "did OUR code throw this on
- * purpose", which is true exactly when there is a message worth printing.
+ * A message fit for a player from whatever a failed request threw. Our helpers
+ * throw plain `Error` with the server's detail; `fetch` throws `TypeError` on a
+ * network failure, whose text is not for readers.
  */
 export function describeFailure(error: unknown): string {
   if (error instanceof Error && error.name === 'Error') return error.message
@@ -217,8 +134,7 @@ export interface LabConfig {
   default_model: string
   kinds: string[]
   defaults: Depth
-  /** Counted from the graph, never written down -- the count went stale twice
-   *  and the title was hardcoded to Curse of Strahd until there were two. */
+  /** Counted from the graph, never written down. */
   books: BookInfo[]
 }
 
@@ -226,8 +142,7 @@ export interface BookInfo {
   slug: string
   title: string
   chapters: number
-  /** Starter subjects from the book's own seed, keyed `ask`/`quest`/`npc`/
-   *  `monster`. Empty for a book that names none. */
+  /** Starter subjects from the book's seed, keyed `ask`/`quest`/`npc`/`monster`. */
   examples: Record<string, string>
 }
 
@@ -281,10 +196,8 @@ export interface SubgraphView {
     labels: string[]
     how: string
     turn: number
-    /** False when no section of the book names this — the node came from
-     *  extraction, holds no mention, and there is no sentence to quote. The
-     *  panel is where a DM sees what an answer was built on, so it has to be
-     *  able to show one of these apart from a thing the book prints. */
+    /** False when no section of the book names this (an extracted node with no
+     *  mention to quote); the panel must show it apart from book things. */
     named_by_book?: boolean
   }[]
   edges: {
@@ -295,8 +208,8 @@ export interface SubgraphView {
     how: string
     turn: number
   }[]
-  /** Pairs of held entities the book names in ONE SENTENCE. A reader's layer,
-   *  never sent to the model -- see `lookup.TOGETHER` for why. */
+  /** Pairs of held entities named in one sentence. Reader-only, never sent to
+   *  the model (see `lookup.TOGETHER`). */
   together?: { source: string; target: string; sentences: number }[]
   passages: number
   turn: number
@@ -310,8 +223,8 @@ export interface ChatReply {
   retrieval: RetrievalReport | null
   subgraph: SubgraphView | null
   model: string
-  /** Draft cards the model asked for. NEVER part of `message`: a generation
-   *  that arrived as prose would carry none of the provenance split. */
+  /** Draft cards the model asked for. Never part of `message`, so provenance
+   *  stays split. */
   generations?: GeneratedReply[]
 }
 
@@ -322,12 +235,10 @@ export interface GeneratedReply {
   body: string
   from_canon: { claim: string; cite: string }[]
   from_yours?: { claim: string; cite: string }[]
-  /** The section this REPLACES, when the DM asked to change something that
-   *  already exists. Storing it rewrites rather than mints. */
+  /** The section this replaces; storing it rewrites rather than mints. */
   revises?: string
   invented: string[]
-  /** The third source: what came from the conversation rather than the book or
-   *  the model. Present only when chat handed context over. */
+  /** What came from the conversation rather than the book or the model. */
   from_context?: string[]
   sources: Source[]
   usage: Usage
@@ -338,29 +249,24 @@ export interface GeneratedReply {
   model: string
   /** Set on a card the chat agent asked for: the canon section it goes after. */
   anchor?: string
-  /** Chapters this generation is actually about, heaviest first. The picker
-   *  leads with them instead of listing the whole book flat. */
+  /** Chapters this generation is about, heaviest first, for the picker. */
   relevant_chapters?: string[]
   carried?: string[]
-  /** What the generation says it contains. Absent on a single-artifact card,
-   *  which is every card that existed before clusters. */
+  /** What the generation says it contains. Absent on a single-artifact card. */
   elements?: ClusterElement[]
-  /** Declared but NOT stored: measured at 27% type-impossible against a 20%
-   *  gate, so they are shown and counted rather than written. */
+  /** Declared but not stored (too often type-impossible); shown and counted. */
   edges?: unknown[]
   /** Manifest entries thrown away, by reason. */
   manifest_dropped?: Record<string, number>
-  /** Set on a draft ABOUT something that already exists. Store routes to
-   *  `/expand`, which mints nothing -- the minting path would raise. */
+  /** Set on a draft about something that exists; store routes to `/expand`,
+   *  which mints nothing. */
   expands?: string
 }
 
 export interface SectionRead {
   section_id: string
-  /** The entity this section is ABOUT, when it is about one. A write-up of
-   *  Captain Saltmarrow names her, so she is among its mentions -- which is
-   *  right for underlining her in her own prose and wrong for listing her as
-   *  something she is connected to. */
+  /** The entity this section is about, so it is not listed as a connection of
+   *  itself. */
   describes: string | null
   heading: string
   text: string
@@ -374,11 +280,10 @@ export interface SectionRead {
   invented: string[]
   edited: boolean | null
   cites: string[]
-  /** One hop out from everything this prose names: what those things are
-   *  connected to. The prose does not say it; the graph does. */
+  /** One hop out from everything this prose names. */
   connections: {
     from: string
-    /** Both ends by id, so a guess can be addressed well enough to reject. */
+    /** Both ends by id, so a guess can be rejected. */
     from_id: string
     rel: string
     to: string
@@ -386,8 +291,8 @@ export interface SectionRead {
     plane: 'canon' | 'campaign'
     status: string | null
   }[]
-  /** Which entities this prose names, from the mention triangle — not from
-   *  matching strings, so the highlight agrees with what retrieval believes. */
+  /** Entities this prose names, from the mention triangle rather than string
+   *  matching, so highlights agree with retrieval. */
   mentions: {
     entity_id: string
     name: string
@@ -402,10 +307,8 @@ export interface EntityRead {
   name: string
   kind: string | null
   plane: 'canon' | 'campaign'
-  /** Whether any section of the book actually names this. False for entities
-   *  the extractor described rather than found — `Side Room 2`, or a common
-   *  noun it title-cased. They are kept deliberately, so the card has to say
-   *  which kind it is showing. Meaningless on the campaign plane. */
+  /** Whether any section of the book names this (false for extractor-described
+   *  entities). Meaningless on the campaign plane. */
   named_by_book: boolean
   role: string | null
   invented: string[]
@@ -418,10 +321,8 @@ export interface EntityRead {
     /** What that section actually says about it, quoted exactly. */
     says: string[]
   }[]
-  /** What it is connected to. The card never needed these — it answers "who is
-   *  this again" — but a profile is where a DM grooms an entity's
-   *  relationships, and `status` travels so a guess can never be rendered as a
-   *  derived fact. */
+  /** What it is connected to. `status` travels so a guess is never rendered as
+   *  a derived fact. */
   connections: {
     dir: 'in' | 'out'
     rel: string
@@ -468,19 +369,17 @@ export interface ClusterPlan {
   elements: PlannedElement[]
   collisions: ClusterCollision[]
   dropped: Record<string, number>
-  /** Relationships that survived the type check, between things this cluster
-   *  mints. Written on approval. */
+  /** Type-checked relationships between things this cluster mints. */
   edges: { source: string; target: string; rel_type: string }[]
-  /** Reason -> count for the ones that did not, so a card can say WHY rather
-   *  than appearing to have lost them. */
+  /** Reason -> count for the ones dropped, so a card can say why. */
   edges_dropped: Record<string, number>
-  /** Relationships the model wrote backwards, held in the direction that
-   *  would be legal. Offered, never applied. */
+  /** Relationships written backwards, held in the legal direction. Offered,
+   *  never applied. */
   edges_reversible: {
     source: string
     target: string
     rel_type: string
-    /** Sent BY the server so the client never re-folds it. */
+    /** Sent by the server so the client never re-folds it. */
     key: string
   }[]
   storable: boolean
@@ -494,8 +393,8 @@ export interface CampaignInfo {
 }
 
 export interface OrderRow {
-  /** What this sits INSIDE, or "". Containment, which is a different axis
-   *  from the order — see `backend/campaign/ontology.py`. */
+  /** What this sits inside, or "". Containment, not order; see
+   *  `backend/campaign/ontology.py`. */
   parent: string
   /** chapter | section | subsection | scene | encounter */
   level: string
@@ -503,7 +402,7 @@ export interface OrderRow {
   heading: string
   origin: 'canon' | 'campaign'
   skipped: boolean
-  /** Which chapter it belongs to, so a picker can group by adventure. */
+  /** Its chapter, so a picker can group by adventure. */
   chapter?: string
 }
 
@@ -530,10 +429,7 @@ async function postTo<T>(path: string, body: unknown): Promise<T> {
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    // A DETAIL IS NOT ALWAYS A STRING. FastAPI returns a list for a validation
-    // error and this route returns an object for a collision, and both used to
-    // reach the card as the literal text "[object Object]" -- which told a DM
-    // that something failed and nothing about what.
+    // A detail may be a list (validation) or an object (collision), not a string.
     throw new Error(readableDetail(body) || `${path} failed: ${response.status}`)
   }
   return response.json()
@@ -559,9 +455,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    // The backend's own message, not a generic failure. A 500 here usually
-    // carries the real reason -- a dead Neo4j, a missing key -- and swallowing
-    // it costs an afternoon.
+    // Surface the backend's own message; a 500 usually carries the real reason.
     const detail = await response.text()
     throw new Error(`${response.status}: ${detail}`)
   }
@@ -582,8 +476,7 @@ export const labAPI = {
     sessionId: string,
     book: string,
     campaign: string | null,
-    /** A section or entity id the DM has open. Biases retrieval; never
-     *  narrows it. */
+    /** A section or entity id the DM has open. Biases retrieval; never narrows it. */
     focus = '',
   ) {
     return post<ChatReply>('/chat', {
@@ -669,10 +562,8 @@ export const labAPI = {
     )
   },
 
-  /** Read a stored section back and propose the relationships in its prose.
-   *  Costs a model call, so it runs AFTER a write rather than inside one, and
-   *  what it writes is `proposed` — a guess, dimmed and labelled, never mixed
-   *  in with what the DM asserted. */
+  /** Propose relationships from a stored section's prose. A model call, so it
+   *  runs after a write; results are `proposed`, never mixed with asserted. */
   deriveEdges(campaign: string, sectionId: string) {
     return postTo<{ written: number; dropped: Record<string, number> }>(
       '/homebrew/derive-edges',
@@ -680,8 +571,7 @@ export const labAPI = {
     )
   },
 
-  /** Put a section immediately after another in the running order.
-   *  Sequence only — what it sits inside is untouched. */
+  /** Put a section right after another. Sequence only, not containment. */
   move(campaign: string, sectionId: string, after: string) {
     return postTo<{ changed: number; noop?: string }>('/homebrew/move', {
       campaign,
@@ -690,8 +580,7 @@ export const labAPI = {
     })
   },
 
-  /** Put a section INSIDE another, or pass '' to pull it to the top level.
-   *  Containment only — the order is untouched. */
+  /** Put a section inside another, or '' for top level. Containment only. */
   nest(campaign: string, sectionId: string, parent: string) {
     return postTo<{ section_id: string; parent: string }>('/homebrew/nest', {
       campaign,
@@ -700,9 +589,8 @@ export const labAPI = {
     })
   },
 
-  /** Ask a draft what things it contains, after the fact. The write path
-   *  annotates a quest or scene as it is generated; when that finds nothing
-   *  the DM is left with one entity and no way to ask again. */
+  /** Ask a draft what things it contains, after the fact, for when the write
+   *  path found none. */
   findElements(
     body: string,
     subject: string,
@@ -718,8 +606,8 @@ export const labAPI = {
     }>('/find-elements', { body, subject, kind, book, campaign, model })
   },
 
-  /** Say no to a guess, so it stays said. Deleting one only removes it until
-   *  the next read-back proposes it again. */
+  /** Reject a guess so it stays rejected; deleting lets the next read-back
+   *  propose it again. */
   rejectEdge(campaign: string, source: string, relType: string, target: string) {
     return postTo<{ rejected: number; note?: string }>('/homebrew/reject-edge', {
       campaign,
@@ -769,17 +657,9 @@ export const labAPI = {
 }
 
 /**
- * The table's own API: who sits at it, what it played, and what it may see.
- *
- * A SEPARATE OBJECT FROM `labAPI`, because it is a separate audience. The lab
- * is one person's research console and every one of its calls assumes the
- * reader is the DM. These are read by players, and the difference has to be
- * visible in the code and not only in the routes.
- *
- * NOTHING HERE ASKS FOR A VIEW. There is no `asDM` parameter to pass, because
- * the server derives the audience from the seat -- see `_for_player` in
- * `backend/api/routes/table.py`. `preview` is the exception that proves it:
- * it can only ever narrow a DM to what the table sees.
+ * The table's own API, read by players as well as the DM. Nothing here asks
+ * for a view: the server derives the audience from the seat (`_for_player` in
+ * `backend/api/routes/table.py`); `preview` can only narrow a DM to the table's.
  */
 
 export interface Seat {
@@ -832,8 +712,7 @@ export interface MapRow {
 
 export interface Pin {
   entity_id: string
-  /** What THIS reader may call it. A player sees the alias when the DM set
-   *  one, and the true name is not in the payload at all. */
+  /** What this reader may call it. A player gets the alias, never the true name. */
   name: string
   labels: string[]
   x: number
@@ -843,9 +722,8 @@ export interface Pin {
   note?: string
   /** The pin is face-up on the map. */
   revealed?: boolean
-  /** The table has been told this thing exists. BOTH are needed for a player
-   *  to see the pin, and neither implies the other: a party can know Strahd
-   *  for ten sessions without being shown where he is. */
+  /** The table knows this exists. A player needs both this and `revealed` to
+   *  see the pin; neither implies the other. */
   known?: boolean
   as_name?: string
 }
@@ -855,8 +733,7 @@ export interface Portrait {
   origin: string
   media_type: string
   primary: boolean
-  /** "the book's art", "yours", "imagined" -- written beside the property
-   *  that decides it so the two cannot drift. */
+  /** Written beside the property that decides it so the two cannot drift. */
   caption: string
 }
 
@@ -874,8 +751,7 @@ export interface Vitals {
 export interface CharacterRow {
   id: string
   name: string
-  /** Display-shaped for a non-DM (the /seats ruling): never compare it to
-   *  `Whoami.reader` -- that is what `mine` is for, computed server-side. */
+  /** Display-shaped for a non-DM: never compare to `Whoami.reader`; use `mine`. */
   player: string
   active: boolean
   mine: boolean
@@ -885,8 +761,8 @@ export interface CharacterRow {
 export interface CharacterOne extends CharacterRow {
   by: string
   at: string
-  /** Whether the last writer is the reader looking; the room shows the
-   *  attribution line exactly when this is false and `by` is non-empty. */
+  /** Whether the last writer is the reader; attribution shows when false and
+   *  `by` is non-empty. */
   by_me: boolean
 }
 
@@ -918,8 +794,7 @@ export interface HeldBefore {
   holder_id: string
   holder: string
   since_session: string | null
-  /** `null` while they still have it; `""` when it ended and nobody wrote
-   *  down when. */
+  /** `null` while still held; `""` when it ended at an unrecorded time. */
   until_session: string | null
 }
 
@@ -935,10 +810,8 @@ export interface Sitting {
   unanswered: number
   /** This reader's own answer, or `''`. The payload never names anyone else's. */
   mine: 'yes' | 'no' | 'maybe' | ''
-  /** DM payload only: who said what. Absent from a player's rows.
-   *  Named `who_said`, not `who` -- `Sittings.tsx` already has a `who:
-   *  Whoami` prop for the viewer's own identity, and the two are not the
-   *  same thing. */
+  /** DM payload only: who said what. Not `who`, which `Sittings.tsx` uses for
+   *  the viewer's identity. */
   who_said?: { yes: string[]; no: string[]; maybe: string[] }
 }
 
@@ -978,13 +851,12 @@ export interface LogNight {
   number: number
   title: string
   held_on: string
-  /** `plane` is '' for a node the graph never gave one -- see `cast/page.tsx`'s
-   *  and `Tonight.tsx`'s own "no plane, no mark" rule for `CastMember.plane`. */
+  /** `plane` is '' for a node with none: no plane, no mark. */
   learned: { id: string; name: string; kind: 'scene' | 'who'; plane: string }[]
 }
 
-/** One row of the Cast room. `portrait` is an asset id or '' — the backend
- *  joins it so the room does not fire one /portraits call per member. */
+/** One row of the Cast room. `portrait` is an asset id or '', joined server-side
+ *  to avoid one /portraits call per member. */
 export type CastMember = {
   id: string
   name: string
@@ -993,36 +865,26 @@ export type CastMember = {
   at_session: string
   blurb: string
   portrait: string
-  /** Where the FIGURE came from -- 'campaign' for a DM-authored NPC, the
-   *  book's own plane otherwise. Not to be confused with `as_name`, which is
-   *  a property of the reveal (what the DM chose to call them), not of the
-   *  figure itself. */
+  /** Where the figure came from ('campaign' for a DM-authored NPC). Unrelated
+   *  to `as_name`, which belongs to the reveal. */
   plane: string
 }
 
 export const tableAPI = {
-  /** The adventure so far. Open to everyone at the table: it reports grants,
-   *  and a grant IS the permission. */
+  /** The adventure so far, open to the table: it reports grants, and a grant
+   *  is the permission. */
   log(campaign: string): Promise<{ log: LogNight[] }> {
     return getJSON(`/table/log?${query({ campaign })}`)
   },
 
-  /** What this table has been told, quoted back. No model in the loop: these
-   *  are the passages they were actually shown. */
+  /** What this table has been told, quoted back. No model in the loop. */
   ask(campaign: string, q: string): Promise<Known> {
     return getJSON(`/table/ask?${query({ campaign, q })}`)
   },
 
-  /** Everything this table has been shown. The DM's audit of their own game --
-   *  readable in one screen, which a list of what they do NOT know would
-   *  never be.
-   *
-   *  DISTINCT FROM `reveal` ABOVE, WHICH IS A PIN. A pin's `revealed` says
-   *  "this token is on the map the players are looking at"; a grant says "this
-   *  table knows this thing exists". A party can know Strahd exists without
-   *  knowing where he is, and can find a body on a map without being told
-   *  whose. Same word, two claims, and collapsing them would leak one through
-   *  the other. */
+  /** Everything this table has been shown. A grant ("the table knows this
+   *  exists") is distinct from a pin's `revealed` ("on the map"); collapsing
+   *  them would leak one through the other. */
   revealed(campaign: string): Promise<{ revealed: Grant[] }> {
     return getJSON(`/table/revealed?${query({ campaign })}`)
   },
@@ -1083,16 +945,14 @@ export const tableAPI = {
     })
   },
 
-  /** Note what this does NOT take: who is answering. The server reads that
-   *  from the seat, so nobody can answer on somebody else's behalf. */
+  /** Takes no answerer: the server reads it from the seat. */
   answerSitting(campaign: string, sitting: string, answer: 'yes' | 'no' | 'maybe') {
     return postTo<{ answer: string }>('/table/sitting/answer', {
       campaign, sitting, answer,
     })
   },
 
-  /** `hb:<campaign>:the-party` -- an entity like any other, which is why
-   *  there is no separate party-inventory call. */
+  /** `hb:<campaign>:the-party`, an ordinary entity, so no separate party call. */
   partyId(campaign: string): string {
     return `hb:${campaign}:the-party`
   },
@@ -1117,8 +977,7 @@ export const tableAPI = {
     })
   },
 
-  /** Every character at the table, under its seat. `mine`/`active` are the
-   *  server's answers; the client never compares reader strings. */
+  /** Every character at the table. `mine`/`active` are the server's answers. */
   characters(campaign: string): Promise<{ characters: CharacterRow[] }> {
     return getJSON(`/table/characters?${query({ campaign })}`)
   },
@@ -1143,14 +1002,13 @@ export const tableAPI = {
       '/table/character/state', { campaign, pc, ...patch })
   },
 
-  /** Something to pin, portray, or open. Scoped to the books this table drew
-   *  on plus what it wrote -- a name belongs to the adventure that says it. */
+  /** Something to pin, portray, or open, scoped to this table's books plus
+   *  what it wrote. */
   search(campaign: string, q: string, label = ''): Promise<{ found: Found[] }> {
     return getJSON(`/table/search?${query({ campaign, q, label })}`)
   },
 
-  /** The URL of an asset's bytes. Content-addressed, so it never means
-   *  different pixels later. */
+  /** The URL of an asset's bytes. Content-addressed. */
   assetURL(assetId: string): string {
     return `${API_BASE}/table/asset/${encodeURIComponent(assetId)}`
   },
@@ -1205,8 +1063,7 @@ export const tableAPI = {
     }>('/table/session/transcript', { campaign, session, content })
   },
 
-  /** Planned scenes the recording appears to have reached. A list to press,
-   *  never an edge somebody else wrote for you. */
+  /** Planned scenes the recording appears to have reached. Suggestions only. */
   touched(campaign: string, sessionId: string): Promise<{
     touched: { section_id: string; heading: string; names: string[]; shared: number }[]
   }> {
@@ -1231,10 +1088,8 @@ export const tableAPI = {
     return getJSON(`/table/cast?${query({ campaign })}`)
   },
 
-  /** `preview` asks for the player's view of a map you run. It cannot ask for
-   *  the other direction. */
-  /** The atlas. A player sees only maps of places they have been told about
-   *  -- listing maps is listing place names. */
+  /** The atlas. A player sees only maps of places they were told about.
+   *  `preview` asks for the player's view; never the reverse. */
   pins(campaign: string, mapId: string, preview = false): Promise<{
     pins: Pin[]
     as_player: boolean
@@ -1263,8 +1118,7 @@ export const tableAPI = {
     return getJSON(`/table/portraits?${query({ entity_id: entityId, campaign })}`)
   },
 
-  /** Ask for a picture. Stores nothing -- the bytes come back to be looked
-   *  at, and `keepPortrait` is the apply. */
+  /** Ask for a picture. Stores nothing; `keepPortrait` is the apply. */
   draftPortrait(campaign: string, entityId: string, note = '') {
     return postTo<{ prompt: string; generator: string; image: string }>(
       '/table/portrait/draft', { campaign, entity_id: entityId, note })
@@ -1288,8 +1142,7 @@ export const tableAPI = {
   async upload(campaign: string, file: File): Promise<Portrait> {
     const form = new FormData()
     form.append('file', file)
-    // NO `Content-Type` HEADER. `fetch` sets it with the multipart boundary,
-    // and setting it by hand produces a body the server cannot parse.
+    // No `Content-Type`: `fetch` sets it with the multipart boundary.
     const response = await send(
       `${API_BASE}/table/asset/upload?${query({ campaign })}`,
       { method: 'POST', body: form },

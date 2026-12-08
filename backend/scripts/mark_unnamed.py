@@ -3,38 +3,11 @@
     uv run python -m backend.scripts.mark_unnamed            # plan
     uv run python -m backend.scripts.mark_unnamed --apply
 
-THE ALTERNATIVE TO DELETING THEM, and the reason `drop_unsupported` is not the
-answer to the seventh invariant. 154 canon entities hold no mention, so they
-cite no prose: the extractor title-cased common nouns the book writes only in
-lowercase, and it authored names for things the book describes without naming.
-The first instinct was to remove them. The DM's ruling was that they are worth
-keeping -- `Monodrones GUARDS Abacus Car` says something true about a real
-train car, and deleting the node to tidy a scan throws that away.
-
-SO THE DEFECT IS RESTATED. It was never that these nodes exist. It is that a
-read could not tell them from an entity the book names, and telling those apart
-is the one promise this project makes. This writes that distinction down.
-
-IT SETS FALSE AND CLEARS, AND NEVER SETS TRUE. An entity a mention names needs
-no property to say so, because the mention IS the saying; a second record of
-the same fact is a second place for it to go wrong. See `schema.NAMED_BY_BOOK`.
-
-IT CLEARS AS WELL AS SETS, which is the half that keeps it honest. An entity
-that earns a mention -- from a new alias, a re-scan, a chapter written since --
-is named by the book now, and a stale `named_by_book: false` on it would be the
-graph lying in the safe direction. Both moves are counted and printed.
-
-ONLY THE BOOK'S OWN PROSE COUNTS, and the plane on every `Mention` here is
-what says so. `expand` fleshes an entity out into a CAMPAIGN-plane section and
-writes a campaign-plane mention pointing at it -- and the entity it expands is
-often the book's. A mention is a mention to Cypher, so a query that does not
-name the plane reads the DM's generated scene as the book naming the thing and
-clears the mark. That is this project's promise failing in the direction
-nobody would check: a canon node quietly taking on the book's authority from
-prose written last night.
-
-IT TOUCHES NO EDGE, NO MENTION AND NO NAME. One property, on entities of the
-canon plane, and nothing else.
+Keeps canon entities with no mention instead of deleting them, and records the
+fact (`schema.NAMED_BY_BOOK`). Sets False and clears, never sets True; a stale mark
+is cleared once an entity earns a mention. Only canon-plane mentions count: a
+campaign-plane `expand` mention must not lend a node the book's authority.
+Touches one property on canon entities, nothing else.
 """
 
 from __future__ import annotations
@@ -55,7 +28,7 @@ RETURN e.id AS id, e.name AS name,
 ORDER BY e.id
 """
 
-#: Marked but named after all -- the mark went stale and would now be a lie.
+#: Marked but named after all: the mark went stale.
 TO_CLEAR = f"""
 MATCH (e:Entity {{plane:$plane}})<-[:REFERS_TO]-(:Mention {{plane:$plane}})
 WHERE e.{NAMED_BY_BOOK} IS NOT NULL
@@ -114,9 +87,7 @@ def main() -> int:
         print("\n  Nothing was written. Re-run with --apply.")
         return 0
 
-    # THE PREDICATE IS RE-STATED IN THE WRITE. The read and the write are two
-    # transactions, and an entity that earned a mention in between must not be
-    # marked on the strength of a stale read.
+    # The predicate is restated in the write: read and write are separate transactions.
     with neo4j_session() as session:
         marked = session.run(
             MARK, {"plane": args.plane, "ids": [r["id"] for r in mark]}

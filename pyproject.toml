@@ -18,10 +18,6 @@ dependencies = [
     "neo4j>=6.0.2",
     # PDF Processing
     "pymupdf>=1.25.0",
-    # NER & NLP
-    "spacy>=3.8.0",
-    "rapidfuzz>=3.0.0",
-    "pyahocorasick>=2.0.0",
     # Agent Protocol. HELD BELOW 2.0 until its migration is planned: the one live user,
     # `backend/scripts/harvest_ddb.py`, is written against the v1 client API. 1.30.0
     # is the patched release for every advisory open against it (2026-12-08),
@@ -31,10 +27,6 @@ dependencies = [
     # Utilities
     "pyyaml>=6.0.3",
     "httpx>=0.28.0",
-    "tenacity>=9.0.0",
-    "en-core-web-sm",
-    # Audio transcription
-    "deepgram-sdk>=3.0.0",
 ]
 
 [project.optional-dependencies]
@@ -47,10 +39,6 @@ dev = [
     "diff-cover>=12.0.0",
     "pytest-cov>=7.1.0",
 ]
-
-[project.scripts]
-ingest-pdf = "backend.scripts.ingest_pdf:main"
-process-transcript = "backend.scripts.process_transcript:main"
 
 [tool.setuptools.packages]
 find = { where = ["."], include = ["backend*"] }
@@ -80,6 +68,3 @@ markers = [
     "ci_only: guard test that is slow or needs git history; runs in CI, not in the Stop hook's fast tier",
     "corpus: test reads the ingested book and asserts what it says; skipped when the database holds no canon. These only read, so a populated database is safe to point them at.",
 ]
-
-[tool.uv.sources]
-en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }

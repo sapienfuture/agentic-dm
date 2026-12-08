@@ -15,10 +15,8 @@ CHAPTER_KEY_PATTERN = re.compile(
 def _chapter_key(title: str) -> str | None:
     """Normalized identity of the chapter a heading names, or None if not a chapter.
 
-    The same chapter renders differently in body headings and running headers —
-    "Chapter 4: Castle Ravenloft" versus "Chapter 4 | Castle Ravenloft" — and
-    apostrophes vary between straight and curly. Reducing both to "chapter 4"
-    makes those the same chapter rather than two.
+    Body headings and running headers render one chapter differently, so both reduce
+    to e.g. "chapter 4".
     """
     match = CHAPTER_KEY_PATTERN.match(title.strip())
     if match is None:

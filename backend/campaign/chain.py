@@ -1,25 +1,10 @@
 """The running order, planned as pointer rewires. Pure: no Neo4j, no I/O.
 
-Every mutation returns a `Rewire` -- what to unlink, what to link, and whether
-the start moved -- which a caller applies in ONE transaction and then asserts
-`integrity` on before committing. The split exists for the reason `plan_write`
-gives: what a change WOULD do should be printable without a write open, and the
-rules should be testable without a database.
-
-THE CHAIN IS A LINKED LIST AND THAT IS A REAL RISK. A dropped pointer truncates
-a DM's running order silently; a duplicated one loops it forever. Both are
-worse failures than the bad integer an index would give you. Three things make
-it acceptable here and none of them are available to canon's spine:
-
-  * every walk is BOUNDED and returns what it found plus a reason for stopping,
-    so a loop is reported rather than spun on;
-  * `integrity` names every violation, and a caller asserts it inside the same
-    transaction that made the change, so a bad rewire rolls back;
-  * every applied rewire is logged, so a chain can be re-seeded and replayed.
-
-`section_id` is the only identity used here. Campaign sections are recognised
-by their id prefix (`model.is_campaign_id`), never by a flag passed alongside,
-because two sources of that truth would be free to disagree.
+Each mutation returns a `Rewire` that a caller applies in one transaction and
+checks with `integrity` before committing. A linked list can silently truncate
+or loop, so walks are bounded and report why they stopped, and every rewire is
+logged for replay. Campaign sections are recognised by id prefix only
+(`model.is_campaign_id`), never a separate flag.
 """
 
 from __future__ import annotations
@@ -31,10 +16,8 @@ from backend.campaign.model import is_campaign_id
 #: A chain link, `from -> to`.
 Link = tuple[str, str]
 
-#: How far any walk will go before it decides it is looping. Set by the caller
-#: from the chain's own length: a correct chain cannot take more steps than it
-#: has links, so exceeding that IS the loop, detected without a `seen` set the
-#: size of the book.
+#: Step limit for a walk; callers pass the chain's own length, since a sound
+#: chain cannot take more steps than it has links.
 DEFAULT_BOUND = 10_000
 
 
@@ -42,21 +25,15 @@ DEFAULT_BOUND = 10_000
 class Rewire:
     """One planned change: pointers out, pointers in, and where the head goes.
 
-    `sets_start` IS SEPARATE FROM `start` because None means two different
-    things. A plan that does not touch the head and a plan that empties the
-    chain both want `start=None`, and collapsing them left the last section of
-    a chain deleted while `STARTS_AT` went on pointing at it -- a chain that
-    reads as one section long forever. `sets_start` says whether `start` is an
-    instruction at all.
+    `sets_start` says whether `start` is an instruction: `start=None` can mean
+    "leave the head" or "the chain is now empty".
     """
 
     unlink: tuple[Link, ...] = ()
     link: tuple[Link, ...] = ()
     start: str | None = None
     sets_start: bool = False
-    #: Set when the operation is a no-op, with the reason. A plan that changes
-    #: nothing is reported rather than applied silently -- "already skipped" and
-    #: "skipped it for you" are different answers to the DM.
+    #: The reason, when the operation is a no-op; reported, not applied silently.
     noop: str = ""
 
     @property
@@ -87,11 +64,7 @@ def _backward(links: frozenset[Link]) -> dict[str, str]:
 
 
 def walk(links: frozenset[Link], start: str | None, bound: int = DEFAULT_BOUND) -> Walk:
-    """The running order from `start`, bounded.
-
-    Returns what it found even when it stops badly. A truncated order a caller
-    can see is recoverable; one that looks complete is not.
-    """
+    """The running order from `start`, bounded; returns what it found even on a bad stop."""
     if start is None:
         return Walk()
     nxt = _forward(links)
@@ -114,16 +87,8 @@ def integrity(
 ) -> tuple[str, ...]:
     """Every violation, named. Empty means the chain is sound.
 
-    Asserted inside the transaction that changed the chain, so a rewire that
-    would corrupt the order never commits.
-
-    `expected` IS WHAT THE CHAIN SHOULD CONTAIN, and without it this cannot see
-    the worst failure it has. Pointer arithmetic alone only knows the sections
-    the links mention, so a section that fell out of the chain COMPLETELY --
-    every pointer to and from it gone -- leaves a shorter chain that is
-    internally perfect. A partially applied move did exactly that in testing:
-    five sections went in, four came out, and nothing objected. The caller
-    knows the membership it intended; pass it.
+    Pass `expected` (the intended membership): a section that fell out entirely
+    leaves a shorter chain that is otherwise internally sound.
     """
     problems: list[str] = []
 
@@ -184,13 +149,8 @@ def integrity(
 def seed_plan(section_ids: list[str]) -> Rewire:
     """The chain a new campaign starts with: the book's own order.
 
-    THE FLATTENING IS THE SPINE'S OWN ORDER, not a tree walk. Section `index`
-    is assigned as the document's headings are read, and a document's headings
-    are already a pre-order serialisation of its structure -- R1 follows Revel's
-    End Locations because the book prints it there. So the caller passes
-    `ORDER BY chapter_index, section_index` and this does no re-ordering at all.
-    `parent_index`/`depth` stay untouched and go on answering nesting; the chain
-    answers only what comes next at this table.
+    The caller passes spine order (already pre-order); nesting stays on
+    `parent_index`/`depth`, and the chain answers only what comes next.
     """
     if not section_ids:
         return Rewire(noop="no sections to seed from")
@@ -207,8 +167,7 @@ def insert_plan(
     nxt = _forward(links)
     if after is None:
         if start is None:
-            # The first section of a pure-homebrew campaign. `STARTS_AT` comes
-            # into existence exactly here.
+            # First section of a pure-homebrew campaign: `STARTS_AT` is born here.
             return Rewire(start=new_id, sets_start=True)
         return Rewire(link=((new_id, start),), start=new_id, sets_start=True)
 
@@ -219,13 +178,7 @@ def insert_plan(
 
 
 def remove_plan(links: frozenset[Link], start: str | None, section_id: str) -> Rewire:
-    """Splice the chain around `section_id`, leaving the order otherwise intact.
-
-    Shared by skip and delete: both take a section out of the running order and
-    differ only in what else they record. Keeping one implementation means the
-    two cannot drift on the pointer arithmetic, which is the part worth getting
-    right once.
-    """
+    """Splice the chain around `section_id`. Shared by skip and delete."""
     nxt, prev = _forward(links), _backward(links)
     before, after = prev.get(section_id), nxt.get(section_id)
     if before is None and after is None and section_id != start:
@@ -235,8 +188,7 @@ def remove_plan(links: frozenset[Link], start: str | None, section_id: str) -> R
     if before is not None and after is not None:
         return Rewire(unlink=unlink, link=((before, after),))
     if before is None:
-        # It was the head; the next section becomes one. `after` may be None,
-        # which correctly empties the chain and clears the start.
+        # It was the head; `after` (maybe None, emptying the chain) takes over.
         return Rewire(unlink=unlink, start=after, sets_start=True)
     return Rewire(unlink=unlink)
 
@@ -246,10 +198,8 @@ def move_plan(
 ) -> Rewire:
     """Take `section_id` out of its place and put it back after `after`.
 
-    Composed from `remove_plan` and `insert_plan` against the POST-REMOVAL
-    chain, rather than reasoning about both positions at once. Written the
-    direct way, moving a section to just after its own neighbour produces
-    pointer pairs that cancel, and the two that survive corrupt the order.
+    Composed as remove, then insert against the post-removal chain; the direct
+    way corrupts the order when moving next to a neighbour.
     """
     if section_id == after:
         return Rewire(noop=f"{section_id} cannot follow itself")
@@ -271,12 +221,9 @@ def move_plan(
 
     unlink = tuple(dict.fromkeys(taken.unlink + put.unlink))
     link = tuple(dict.fromkeys(taken.link + put.link))
-    # A pair both removed and re-added is not a change, and emitting it would
-    # make an apply that deletes then recreates the same edge -- churn in the
-    # log and a needless write.
+    # A pair both removed and re-added is not a change.
     both = set(unlink) & set(link)
-    # The later plan wins: `put` ran against the chain `taken` had already left
-    # behind, so its view of the head is the current one.
+    # The later plan's view of the head is the current one.
     latest = put if put.sets_start else taken
     return Rewire(
         unlink=tuple(p for p in unlink if p not in both),
@@ -290,9 +237,7 @@ def position_for(spine_order: list[str], in_chain: frozenset[str], section_id: s
     """Where an unplaced canon section goes: after its nearest in-chain
     predecessor in the BOOK's order, or at the head if it has none.
 
-    Used by unskip and by reconciliation, and deliberately the same rule for
-    both. It never moves anything the DM placed -- it only decides where a
-    section the DM has expressed no opinion about belongs.
+    One rule for unskip and reconciliation; never moves what the DM placed.
     """
     if section_id not in spine_order:
         return None
@@ -307,22 +252,10 @@ def adjacent_homebrew(
 ) -> tuple[tuple[str, ...], tuple[str, ...], int]:
     """Campaign sections chained immediately around `section_id`.
 
-    Returns `(before, after, cut)` -- `before` nearest-first.
-
-    THE RIDE-ALONG, AND WHY IT IS NOT A SEARCH. A scene the DM chained into the
-    voyage may share no vocabulary at all with "what happens on the way to the
-    prison", so no Lucene score and no occurrence count can find it. Its
-    relevance is POSITIONAL, and the chain records the position as a fact the
-    DM asserted. So it is fetched by walking, not ranked.
-
-    BOTH DIRECTIONS, because a scene chained just before Revel's End is as
-    adjacent to it as one chained just after Trek. CONTIGUOUS CAMPAIGN SECTIONS
-    ONLY, STOPPING AT THE FIRST CANON ONE: walking past a canon section would
-    drag in the neighbourhood of something retrieval did not retrieve, and canon
-    does not need riding along -- it is reachable on its own words. Homebrew two
-    canon sections away rides with ITS neighbour when that one is retrieved.
-
-    `cut` is what the bound dropped, for the render line. Never silent.
+    Returns `(before, after, cut)`, `before` nearest-first. Relevance is
+    positional (homebrew may share no words with the query), so it walks, not
+    ranks. Both directions, stopping at the first canon section. `cut` counts
+    what the bound dropped.
     """
     nxt, prev = _forward(links), _backward(links)
     cut = 0

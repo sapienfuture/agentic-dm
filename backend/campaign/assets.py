@@ -1,26 +1,10 @@
 """Pictures, and where each one came from.
 
-`origin` IS `plane` FOR PIXELS. The foundational promise -- a DM can tell what
-the published book says from what a model invented -- does not stop at
-sentences. A portrait the book printed, a photograph the DM uploaded, and a
-face a model imagined are three different things, and the moment they render
-alike the promise is broken in the most persuasive medium the product has.
-
-SO IT IS PINNED, NOT DEFAULTED, exactly as `plane` is pinned in
-`graph/operations.py` after a caller-supplied one was allowed to win. There is
-one writer per origin and no route may choose: `store_upload` can only ever
-stamp `uploaded`, `store_generated` can only ever stamp `generated`, and `book`
-is writable only by canon ingestion -- the same rule that makes `plane:'canon'`
-the seed loader's alone.
-
-BYTES ON DISK, METADATA IN THE GRAPH, keyed by content hash. Neo4j is not a
-blob store, and a hash key means the same portrait uploaded twice is one file.
-
-AN `:Asset` IS APPARATUS. A picture asserts nothing about the world -- the EDGE
-to an entity is the claim, and it carries the campaign that made it. So an
-asset takes no `plane`, and a generated portrait of a canon NPC is a campaign
-edge pointing at a canon node: canon is never mutated, which is the invariant
-the whole two-plane design rests on.
+`origin` is `plane` for pixels: book art, uploads and model images must never
+render alike. It is pinned, not defaulted: one writer per origin, no route may
+choose, and `book` is writable only by canon ingestion. Bytes on disk, metadata
+in the graph, keyed by content hash. An `:Asset` has no `plane`; the campaign
+lives on the edge, so canon nodes are never mutated.
 """
 
 from __future__ import annotations
@@ -33,8 +17,7 @@ UPLOADED = "uploaded"
 GENERATED = "generated"
 ORIGINS = frozenset({BOOK, UPLOADED, GENERATED})
 
-#: What a DM is told, per origin. Kept here rather than in the frontend so the
-#: words cannot drift from the property that decides them.
+#: What a DM is told, per origin; kept beside the property that decides it.
 CAPTION = {
     BOOK: "the book's art",
     UPLOADED: "yours",
@@ -76,16 +59,14 @@ def digest(payload: bytes) -> str:
 
 
 def path_for(root: Path, sha256: str, suffix: str) -> Path:
-    """`<root>/ab/cd/<sha>.png` -- fanned out so one directory never holds
-    tens of thousands of files."""
+    """`<root>/ab/cd/<sha>.png`, fanned out to keep directories small."""
     return root / sha256[:2] / sha256[2:4] / f"{sha256}{suffix}"
 
 
 def _write(tx, *, sha256: str, media_type: str, origin: str, campaign: str,
            created_at: str, generator: str = "", prompt: str = "",
            uploaded_by: str = "", kind: str = "image") -> dict:
-    """The one place an asset row is written. `origin` arrives already decided
-    by the caller that is allowed to decide it, and is never read from input."""
+    """The one asset writer. `origin` comes from the caller, never from input."""
     if origin not in ORIGINS:
         raise ValueError(f"{origin!r} is not an origin: {sorted(ORIGINS)}")
     row = tx.run(WRITE, {
@@ -107,13 +88,7 @@ def store_upload(tx, *, sha256: str, media_type: str, campaign: str,
 
 def store_generated(tx, *, sha256: str, media_type: str, campaign: str,
                     generator: str, prompt: str, created_at: str) -> dict:
-    """A picture a model made.
-
-    `generator` AND `prompt` ARE THE ASSET'S EVIDENCE, the same way a canon
-    edge carries the sentence it was read from. An image with no record of what
-    produced it is a claim nobody can check, and this is the medium where that
-    matters most.
-    """
+    """A picture a model made; `generator` and `prompt` are its evidence."""
     if not generator:
         raise ValueError("a generated asset must say what generated it")
     return _write(tx, sha256=sha256, media_type=media_type, origin=GENERATED,
@@ -125,10 +100,8 @@ def portray(tx, *, entity: str, asset: str, campaign: str,
             primary: bool = True) -> int:
     """Point an entity at a picture of it.
 
-    THE EDGE CARRIES THE CAMPAIGN, not the asset, because two tables may
-    imagine the same canon NPC differently and neither is the book's. It is
-    also what lets `delete_campaign` take the portrait without touching a node
-    the book owns.
+    The edge carries the campaign: tables may picture a canon NPC differently,
+    and `delete_campaign` can drop it without touching a canon node.
     """
     return tx.run(PORTRAY, {"entity": entity, "asset": asset,
                             "campaign": campaign, "primary": primary}).single()["n"]

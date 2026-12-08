@@ -1,12 +1,6 @@
 /**
- * QA findings 2/13: every room's `.catch` used to strip a leading "Error: "
- * off `String(error)` and print the rest, which does nothing for a
- * `TypeError` -- what a rejected `fetch` throws when the browser never
- * reached the server at all. So a dropped connection surfaced the literal
- * "TypeError: Failed to fetch" to a player, while a real server refusal (a
- * plain `Error` this codebase throws on purpose, with a message worth
- * reading) rendered correctly by accident. `describeFailure` is the one place
- * every room now asks this question.
+ * `describeFailure`: a dropped connection (a `TypeError`) must not surface
+ * "TypeError: Failed to fetch", while a server refusal keeps its message.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -25,9 +19,7 @@ describe('describeFailure', () => {
   })
 
   it('does not print any other native error type verbatim either', () => {
-    // Safari's "Load failed" and Firefox's "NetworkError…" both throw as a
-    // `TypeError` too, but this covers whatever else a browser's fetch throws
-    // that is not this codebase's own `Error`.
+    // Covers any non-`Error` a browser's fetch throws (Safari, Firefox, ...).
     expect(describeFailure(new RangeError('boom'))).not.toContain('RangeError')
   })
 

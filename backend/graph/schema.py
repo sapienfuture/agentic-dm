@@ -29,20 +29,9 @@ class EntityType(str, Enum):
 class LocationSubtype(str, Enum):
     """Where a LOCATION sits in the spatial hierarchy.
 
-    An ADDITIONAL label, never a replacement: `:LOCATION` stays on every place,
-    because it is what makes "every place in the book" a one-word query. The
-    subtype narrows it -- `MATCH (n:AREA)` is every room.
-
-    A place wears at most one of these. They are rungs of a single ladder, not
-    orthogonal facets, so `:SITE:SETTLEMENT` would be a contradiction rather
-    than two readings the way a disputed `:NPC:MONSTER` is.
-
-    SITE and AREA are DERIVED from the book's own key convention -- see
-    `KEYED_HEADING` -- and are never authored by hand. REGION, SETTLEMENT and
-    WILD cannot be derived from anything the document says about itself and are
-    authored, roughly fifteen entries for a whole book. A place with neither
-    stays plain `:LOCATION`: there is no default, because an unclassified place
-    must be visibly unclassified rather than quietly filed somewhere plausible.
+    An additional label: `:LOCATION` stays on every place. A place wears at most
+    one rung. SITE and AREA are derived from the book's keys (`KEYED_HEADING`);
+    the rest are hand-authored. No default: unclassified must stay visible.
     """
 
     REGION = "REGION"  # A land or domain -- Barovia
@@ -121,9 +110,7 @@ class Layer(str, Enum):
     NARRATIVE = "narrative"
 
 
-# Every RelationshipType maps to a layer or explicitly to None. None means "not a
-# surface": plane-linking, character-sheet, and runtime edges. A partial map would
-# silently mis-count intersection queries, so tests assert this is total.
+# Total over RelationshipType (tests assert it); None means "not a surface".
 LAYER_MAP: dict[RelationshipType, Layer | None] = {
     # Spatial
     RelationshipType.LOCATED_IN: Layer.SPATIAL,
@@ -168,9 +155,7 @@ LAYER_MAP: dict[RelationshipType, Layer | None] = {
     RelationshipType.OCCURRED_IN: None,
 }
 
-# The entity types a source book can describe. Campaign-runtime types (PC, PLAYER,
-# SESSION, CAMPAIGN) and mechanical ones (CLASS, RACE, RULE, SPELL) are deliberately
-# excluded: canon extraction that proposes them is miscategorizing, not discovering.
+# Types a source book can describe; runtime and mechanical types are excluded on purpose.
 CANON_ENTITY_TYPES: frozenset[EntityType] = frozenset({
     EntityType.LOCATION,
     EntityType.NPC,
@@ -183,10 +168,8 @@ CANON_ENTITY_TYPES: frozenset[EntityType] = frozenset({
     EntityType.SETTING,
 })
 
-# The two rungs the book's own key convention decides -- an unsuffixed key is a
-# building, a suffixed one is a room inside it. Everything else is hand-authored.
-# Split here rather than at either use site so the seed's validator and the
-# writer's deriver cannot disagree about which half owns a rung.
+# Rungs the book's keys decide (unsuffixed key = building, suffixed = room). Split
+# here so the seed validator and the writer's deriver cannot disagree.
 DERIVED_LOCATION_SUBTYPES: frozenset[LocationSubtype] = frozenset({
     LocationSubtype.SITE,
     LocationSubtype.AREA,
@@ -196,34 +179,18 @@ AUTHORED_LOCATION_SUBTYPES: frozenset[LocationSubtype] = (
     frozenset(LocationSubtype) - DERIVED_LOCATION_SUBTYPES
 )
 
-# The one item label: an ADDITIONAL label on the handful of ITEMs the campaign
-# turns on, so `MATCH (n:Artifact)` can answer "where are the artifacts".
-#
-# NOT A RUNG: a LocationSubtype is a position on a ladder; this is orthogonal to it
-# and supersedes nothing.
-#
-# HAND-AUTHORED in `canon/seeds/location-subtypes.yaml`. An item with no authored
-# entry stays plain :ITEM; mundane is the absence of significance, so it gets no label.
-#
-# A bare string, cased like `:Entity` and `:Chapter`. A second item label is a
-# design decision, not an entry to append here.
+# Additional label on the few ITEMs the campaign turns on; hand-authored in
+# `canon/seeds/location-subtypes.yaml`. Mundane items get no label.
 ARTIFACT_LABEL = "Artifact"
 
-#: NODES THAT ARE APPARATUS, NOT CLAIMS -- and therefore carry no `plane`.
-#:
-#: `plane` says WHO ASSERTS a thing: the book, or the DM. A stored conversation,
-#: a seat at a table, an image file or a map is no assertion about the world.
-#:
-#: NAMED SO PLANE-SCOPED READS EXCLUDE THEM KNOWINGLY.
+#: Apparatus, not claims, so no `plane` (which says who asserts a thing: book or DM).
+#: Named so plane-scoped reads exclude them knowingly.
 APPARATUS_LABELS = frozenset(
     {"SessionMemory", "Player", "Session", "Asset", "Map", "Sitting", "Vitals"}
 )
 
-#: EVERY LABEL A CAMPAIGN MINTS, and therefore every label `delete_campaign`
-#: must sweep.
-#:
-#: Both the sweep and its test iterate this one set, so "added a label and forgot
-#: to delete it" is a failing test (`invariants.py` records the defect).
+#: Every label a campaign mints, so every label `delete_campaign` must sweep.
+#: The sweep and its test both iterate this set.
 CAMPAIGN_OWNED_LABELS: tuple[str, ...] = (
     "SessionMemory",
     "Player",
@@ -234,19 +201,8 @@ CAMPAIGN_OWNED_LABELS: tuple[str, ...] = (
     "Vitals",
 )
 
-#: SET WHEN NO SECTION OF THE BOOK NAMES AN ENTITY, and absent otherwise.
-#:
-#: A mention is how a canon entity cites the prose that says it. 154 entities
-#: hold none: the extractor named things the book only describes. They are kept.
-#:
-#: SO THE DEFECT WAS NEVER THAT THEY EXIST. It is that a read could not tell
-#: them from an entity the book names, which is the one promise this project
-#: makes. This property is that distinction, recorded on the node and returned
-#: by `lookup`, so keeping them costs nothing the DM has to take on trust.
-#:
-#: FALSE OR ABSENT, NEVER TRUE. A mention is its own saying, so a second place
-#: recording the same fact is a second place for it to be wrong. `mark_unnamed`
-#: clears it from any entity that has since earned a mention.
+#: Set False when no section names an entity (it has no mention); absent otherwise.
+#: Never True: the mention itself is the proof. `lookup` returns it so reads can tell.
 NAMED_BY_BOOK = "named_by_book"
 
 # The narrative spine, and the mention triangle hanging off it.
@@ -257,53 +213,31 @@ NAMED_BY_BOOK = "named_by_book"
 #   (:Entity)<-[:ALIAS_OF]-(:Alias)<-[:USES_ALIAS]-(:Mention)
 #   (:Mention)-[:CO_OCCURS_WITH]->(:Entity)
 #
-# BARE STRINGS, not `RelationshipType` members. That enum is the vocabulary of
-# relationships BETWEEN ENTITIES, which `LAYER_MAP` partitions into surfaces and
-# `RELATIONSHIP_DOMAIN_RANGE` type-checks. None of these joins two entities or is
-# proposed by a model, so none belongs in it.
+# Bare strings, not `RelationshipType`: none joins two entities or is model-proposed.
 BOOK_LABEL = "Book"
 CHAPTER_LABEL = "Chapter"
 SECTION_LABEL = "Section"
 MENTION_LABEL = "Mention"
-#: One node per distinct SURFACE FORM, global rather than per entity: two things
-#: that answer to `Barovia` share the node, and the graph says so. An entity's
-#: own canonical name is one of these, always -- that is what makes resolving a
-#: name ONE traversal instead of "check `e.name`, then check the aliases".
+#: One global node per surface form. An entity's canonical name is always one too,
+#: so resolving a name is one traversal.
 ALIAS_LABEL = "Alias"
 
 HAS_CHAPTER = "HAS_CHAPTER"
 HAS_SECTION = "HAS_SECTION"
-#: A recorded spelling of an entity's name. Carries no `chapter_slug`: what a
-#: thing is called is not a claim any one chapter owns.
+#: No `chapter_slug`: a name is not a claim any one chapter owns.
 ALIAS_OF = "ALIAS_OF"
-#: Which spelling the book used at THIS mention -- itself story information,
-#: since the party meets the devil Strahd well before Strahd von Zarovich.
+#: Which spelling the book used at this mention (itself story information).
 USES_ALIAS = "USES_ALIAS"
-#: A keyed section IS the place it names. Range is :LOCATION and nothing else --
-#: `E5d. Trapdoor` is keyed and is an item, and a section is not a room because
-#: of the shape of its heading.
+#: A keyed section is the place it names. Range is :LOCATION only (some keys are items).
 DESCRIBES = "DESCRIBES"
 REFERS_TO = "REFERS_TO"
 IN_SECTION = "IN_SECTION"
-#: Another entity the mention's own SENTENCE also names. Arithmetic over offsets
-#: the scan already found -- see `backend/canon/cooccurrence.py` -- so it belongs
-#: beside these and not in `RelationshipType`, and it carries no `status`: the
-#: `accepted`/`proposed` split exists because a model GUESSED a typed
-#: relationship, and there is nothing here for a reviewer to accept.
-#:
-#: NOT A RELATIONSHIP BETWEEN THE TWO ENTITIES, and the shape says so. That
-#: Strahd and Barovia share a sentence is a fact; that it means `THREATENS` is a
-#: judgment this project has failed to automate four times over. The far end is
-#: an `:Entity` rather than a `:Mention` because an entity is global to the book
-#: and has no one place, while the near end keeps the section and the offset that
-#: make the claim checkable against the prose.
+#: Another entity named in the mention's sentence (`backend/canon/cooccurrence.py`).
+#: Computed, so no `status`; a shared sentence is a fact, not a typed relationship.
 CO_OCCURS_WITH = "CO_OCCURS_WITH"
 
-# A directional gloss for every relationship type offered to the extraction prompt
-# (i.e. every type in a layer vocabulary -- see `layer_vocabulary`). A bare type
-# name like OWNS does not say which endpoint is the owner; the gloss does. Types
-# outside the three extraction layers (structural/runtime edges) are not glossed --
-# the extractor never offers them, so there is nothing to disambiguate.
+# Directional gloss for every type the extractor is offered (`layer_vocabulary`):
+# a bare name like OWNS does not say which endpoint is the owner.
 RELATIONSHIP_GLOSS: dict[RelationshipType, str] = {
     RelationshipType.CONNECTED_TO: "A CONNECTED_TO B - a route or passage joins A and B.",
     RelationshipType.CONTAINS: (
@@ -355,33 +289,15 @@ RELATIONSHIP_GLOSS: dict[RelationshipType, str] = {
 
 # Shorthands for the domain/range table below, so widening "what can act" is one edit.
 _ANIMATE: frozenset[EntityType] = frozenset({EntityType.NPC, EntityType.MONSTER})
-# A FACTION acts, but has no body: it can ally, own and threaten, but cannot be
-# wielded, contained, or carry a family tie.
+# A FACTION acts but has no body.
 _AGENT: frozenset[EntityType] = _ANIMATE | {EntityType.FACTION}
 _PHYSICAL: frozenset[EntityType] = _ANIMATE | {EntityType.ITEM, EntityType.LOCATION}
 # What one thing can sit inside: a coin may sit in a chest as well as in a room.
 _CONTAINER: frozenset[EntityType] = frozenset({EntityType.LOCATION, EntityType.ITEM})
 
-# What each relationship's endpoints may be: `(domain, range)`, the domain
-# constraining the SOURCE and the range the TARGET. This makes the direction the
-# gloss states machine-checkable -- "A OWNS B - A is the owner" already says an
-# owner is an agent and a possession is not -- at no cost in LLM calls or
-# external sources.
-#
-# Only the types the extractor is offered are constrained -- i.e. exactly the
-# types in a layer vocabulary, the same set RELATIONSHIP_GLOSS covers. Runtime
-# and character-sheet edges are not proposed by any extractor, so a constraint
-# on them would assert an ontology nothing can violate. Tests assert this
-# totality by iterating Layer and layer_vocabulary, so a type added to LAYER_MAP
-# fails until it is given a domain and range.
-#
-# Two entries look wrong until checked against the data:
-# - RELATED_TO is NPC->NPC only. Its gloss is "kin ... Family ties ONLY", and
-#   widening it to _AGENT would blunt the IDENTITY_OF / RELATED_TO contrast the
-#   glosses were written to fix.
-# - RESOLVES_TO has ITEM in its domain. Not a slip: the Tarokka reading resolves
-#   an item to a place, and `tome-of-strahd RESOLVES_TO church-of-barovia` is a
-#   real golden edge.
+# `(domain, range)` for source and target of every type the extractor is offered
+# (same set as RELATIONSHIP_GLOSS; tests assert totality). RELATED_TO is NPC-only to
+# keep it distinct from IDENTITY_OF; RESOLVES_TO takes ITEM (Tarokka item -> place).
 RELATIONSHIP_DOMAIN_RANGE: dict[
     RelationshipType, tuple[frozenset[EntityType], frozenset[EntityType]]
 ] = {
@@ -431,25 +347,9 @@ RELATIONSHIP_DOMAIN_RANGE: dict[
     RelationshipType.THREATENS: (_AGENT, _PHYSICAL | {EntityType.FACTION}),
 }
 
-# Pairs of relationship types that CANNOT both hold between the same ORDERED pair
-# of entities. Exclusion is about contradiction, not redundancy or rarity: the bar
-# is that the contradiction can be stated in one sentence.
-#
-# Motivating measurement: the live chapter-3 graph holds both
-# `Ireena -IDENTITY_OF-> Tatyana` and `Ireena -RELATED_TO-> Tatyana`. One says they
-# are one soul, the other that they are kin. Nothing noticed, because
-# RELATIONSHIP_DOMAIN_RANGE checks each edge in isolation and both are legal alone.
-#
-# ORDERED is the whole of the second entry. `Church CONTAINS Undercroft` beside
-# `Undercroft LOCATED_IN Church` is the ordinary inverse pair -- the derived
-# structural layer emits exactly that, and it is the cleanest layer in the graph.
-# Only the SAME direction contradicts: A cannot both hold B and sit inside B.
-#
-# Deliberately NOT here, and why the table is short:
-# - KNOWS / ENEMY_OF -- both are true of plenty of people.
-# - ALLIED_WITH / HOSTILE_TO -- a betrayal arc makes both true of one ordered pair
-#   at different points of one book, and these edges carry no time index. Merely
-#   unusual is not exclusive.
+# Type pairs that contradict on the same ORDERED pair (A CONTAINS B with B LOCATED_IN A
+# is a normal inverse). Contradiction only, not rarity: a betrayal arc makes
+# ALLIED_WITH and HOSTILE_TO both true, and edges carry no time.
 MUTUALLY_EXCLUSIVE: frozenset[frozenset[RelationshipType]] = frozenset(
     {
         # One being under two names cannot also be its own kin.
@@ -459,9 +359,8 @@ MUTUALLY_EXCLUSIVE: frozenset[frozenset[RelationshipType]] = frozenset(
     }
 )
 
-# Campaign edges of these types SHADOW canon edges of the same type from the same
-# source, rather than adding to them. This is the Tarokka collapse: canon fans out to
-# ten candidate sites, a table's draw resolves it to one.
+# Campaign edges of these types shadow canon edges of the same type from the same
+# source (the Tarokka draw collapses canon's fan-out to one).
 RESOLVABLE_TYPES: set[RelationshipType] = {RelationshipType.RESOLVES_TO}
 
 
@@ -469,31 +368,18 @@ RESOLVABLE_TYPES: set[RelationshipType] = {RelationshipType.RESOLVES_TO}
 GRAPH_SCHEMA = {
     "constraints": [
         "CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (e:Entity) REQUIRE e.id IS UNIQUE",
-        # A chapter is identified by its slug and nothing else, and the spine
-        # MERGEs its sections against it -- a second node for one slug would
-        # split a chapter's sections in two.
+        # The spine MERGEs sections on the slug; a duplicate would split a chapter.
         "CREATE CONSTRAINT chapter_slug IF NOT EXISTS FOR (c:Chapter) REQUIRE c.slug IS UNIQUE",
         "CREATE CONSTRAINT book_slug IF NOT EXISTS FOR (b:Book) REQUIRE b.slug IS UNIQUE",
-        # `cos:<chapter>#<index>`. Keyed on the index, not the heading: a chapter
-        # can hold four sections headed "Treasure".
+        # `cos:<chapter>#<index>`: headings repeat within a chapter.
         "CREATE CONSTRAINT section_id IF NOT EXISTS FOR (s:Section) REQUIRE s.id IS UNIQUE",
-        # `<entity>@<section>`. The pair IS the identity, so a re-scan MERGEs
-        # onto the same mention rather than doubling it.
+        # `<entity>@<section>`, so a re-scan MERGEs rather than doubling.
         "CREATE CONSTRAINT mention_id IF NOT EXISTS FOR (m:Mention) REQUIRE m.id IS UNIQUE",
-        # The SURFACE FORM is the identity, so `Bildrath's Mercantile` and
-        # `Bildrath’s Mercantile` are two nodes -- which is the point: they
-        # normalize alike and a mention records which of them the book set.
+        # Keyed on surface form: curly and straight apostrophes are two nodes on purpose.
         "CREATE CONSTRAINT alias_name IF NOT EXISTS FOR (a:Alias) REQUIRE a.name IS UNIQUE",
-        # `identity.create_account` MERGEs on email; under concurrency two
-        # racing MERGEs can both see no match, so the constraint -- not the
-        # MERGE -- is what actually guarantees one account per address.
+        # Racing MERGEs can both miss; the constraint guarantees one account per email.
         "CREATE CONSTRAINT account_email IF NOT EXISTS FOR (a:Account) REQUIRE a.email IS UNIQUE",
-        # `identity.redeem_invite` MERGEs an `:InviteClaim` keyed on the code
-        # being spent, exactly the `account_email` idiom above: under
-        # concurrency two racing accepts of the SAME code can both see no
-        # claim yet, so the constraint -- not the MERGE -- is what forces one
-        # of them to CREATE and the other to MATCH, which is what makes a
-        # code single-use rather than merely first-checked.
+        # Same idiom: the constraint is what makes an invite code single-use under races.
         "CREATE CONSTRAINT invite_claim_code IF NOT EXISTS "
         "FOR (c:InviteClaim) REQUIRE c.code IS UNIQUE",
     ],
@@ -509,26 +395,13 @@ GRAPH_SCHEMA = {
         # Canon/campaign resolver indexes
         "CREATE INDEX entity_plane IF NOT EXISTS FOR (e:Entity) ON (e.plane)",
         "CREATE INDEX entity_canon_id IF NOT EXISTS FOR (e:Entity) ON (e.canon_id)",
-        # The spine. Mentions will outnumber entities by an order of magnitude,
-        # and the replace path scopes every delete on `chapter_slug`, so an
-        # unindexed one would make re-writing a chapter a scan of the book.
+        # Chapter replace scopes every delete on `chapter_slug`.
         "CREATE INDEX mention_chapter IF NOT EXISTS FOR (m:Mention) ON (m.chapter_slug)",
         "CREATE INDEX section_chapter IF NOT EXISTS FOR (s:Section) ON (s.chapter_slug)",
-        # Every name lookup resolves on `normalized` and nothing else, so this
-        # is the index the read path lives on.
+        # Every name lookup resolves on `normalized`.
         "CREATE INDEX alias_normalized IF NOT EXISTS FOR (a:Alias) ON (a.normalized)",
-        # The prose itself, for questions that DESCRIBE instead of naming.
-        #
-        # "Who is the old woman selling pastries?" and "what do I roll for a
-        # random house?" name no entity, so the graph path has nothing to anchor
-        # on and correctly returns nothing. This index is the fallback, and it is
-        # deliberately the LAST resort rather than the first: a name resolved
-        # through `:Alias` is a fact, a Lucene score is a guess, and the two must
-        # not be blended into one ranking where nobody can tell which answered.
-        #
-        # Heading first, text second, both searched. A section's heading is the
-        # book's own summary of it and is worth far more per word than the prose,
-        # which is why `whats_here` reads it too.
+        # Last-resort fallback for questions that describe rather than name. Never
+        # blended with alias hits: an alias match is a fact, a Lucene score a guess.
         "CREATE FULLTEXT INDEX section_text IF NOT EXISTS "
         "FOR (s:Section) ON EACH [s.heading, s.text]",
     ],

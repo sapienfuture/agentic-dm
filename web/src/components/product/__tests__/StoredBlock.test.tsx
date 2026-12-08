@@ -16,11 +16,8 @@ describe('StoredBlock', () => {
 })
 
 describe('the draft/stored contrast', () => {
-  // THE PRODUCT'S CENTRAL TRANSITION, asserted directly: a draft is dashed and
-  // marked invented until it is stored, and a stored block is solid and marked
-  // yours. On the hand-written path (WriteBlock) there is no contrast to lose --
-  // it is already solid yours -- so this is the first test that can catch the
-  // two grammars being swapped.
+  // The central transition: a draft is dashed and invented until stored,
+  // then solid and yours. This catches the two grammars being swapped.
   const reply: GeneratedReply = {
     kind: 'scene',
     subject: 'A quiet room',

@@ -5,21 +5,9 @@
     uv run python -m backend.scripts.create_campaign \
         --slug p13-home --name "Prisoner 13" --book kftgv --apply
 
-DRY-RUN IS THE DEFAULT and `--apply` is spelled out, as everywhere else here
-that writes. Seeding is not destructive on a fresh campaign, but `--reseed` is:
-it throws away every insertion, skip and move the DM has made, which is the one
-thing in this system that cannot be recomputed from anything.
-
-A CAMPAIGN NEEDS NO BOOK. `--book` may be omitted, and the campaign starts with
-an empty chain that grows from its first insertion. That is a wholly invented
-world, and it is the same mechanism with the seed step skipped -- not a second
-code path.
-
-ONE BOOK AT A TIME, for now. The model permits several and the API refuses
-them, because a retriever that reads two books at once has never been measured
-and the one time retrieval went book-blind, 45 of 96 evaluation questions took
-a passage from the wrong book and MRR fell from 0.61 to 0.56. Refusing beats
-blending and hoping.
+Dry-run is the default. `--reseed` DESTROYS every insertion, skip and move the
+DM made, which nothing can recompute. `--book` is optional (empty chain). One
+book at a time: multi-book retrieval is unmeasured and went wrong when tried.
 """
 
 from __future__ import annotations

@@ -5,24 +5,8 @@ import type { SubgraphView } from '@/lib/api'
 import { HOW_COLOUR, NOT_HELD } from './subgraph-legend'
 
 /**
- * The working set drawn as a graph.
- *
- * An earlier attempt at this failed and was replaced by the ledger, on the
- * finding that "most held edges point at a name that is NOT a held node, so a
- * node-and-edge drawing can only show the node-to-node minority". The finding
- * was right and the conclusion was wrong: it is only true if the HELD set is
- * the node set. Those far ends ARE nodes -- the neighbourhood -- and drawing
- * them is what gives the picture something to be about.
- *
- * Measured on a real turn ("tell me about Strahd"): 1 held node and 51 edges,
- * which the old panel rendered as an empty canvas. Adding the unheld far ends
- * makes it 24 nodes, and 16 of those far ends carry more than one edge --
- * Castle Ravenloft five, the Abbot four. That recurrence is the thing this
- * view shows and the ledger cannot: the ledger lists Strahd's relationships in
- * reading order, and you would have to hold twenty lines in your head to
- * notice that five of them land on the same castle.
- *
- * So the two views answer different questions and both are kept:
+ * The working set drawn as a graph: held nodes plus the unheld far ends of
+ * their edges, so recurrence (five relationships landing on one castle) shows.
  *   ledger -- what exactly is the model reading, line by line
  *   graph  -- what is this conversation actually circling
  */
@@ -35,8 +19,8 @@ type Node = {
   /** The held record, or null for a name known only through a relationship. */
   held: Held | null
   degree: number
-  /** Written by the simulation. Kept because reusing a node object across
-   *  turns is what stops the whole picture from re-scrambling (see `previous`). */
+  /** Written by the simulation. Reused across turns so the picture does not
+   *  re-scramble (see `previous`). */
   x?: number
   y?: number
   vx?: number
@@ -50,28 +34,17 @@ type Node = {
 type Link = {
   source: string
   target: string
-  /** Every relationship between this pair, collapsed. Five parallel edges drawn
-   *  on top of each other look like one line, so they are one line -- with the
-   *  count in its width, and the detail on hover. EMPTY for a pair the book
-   *  only names together. */
+  /** Every relationship between this pair, collapsed into one line (count in
+   *  width, detail on hover). Empty for a pair the book only names together. */
   rels: { type: string; status: string; from: string }[]
   accepted: number
-  /** How many sentences name both. 0 when the graph never puts them in one.
-   *
-   *  A pair with typed relationships draws as a typed line even when it also
-   *  co-occurs: the relationship is the stronger statement, and the sentence
-   *  count joins it on hover. The dashed line is reserved for the case that
-   *  carries information -- named together, and that is ALL that is known. */
+  /** How many sentences name both; 0 if none. A typed relationship wins the
+   *  line style; dashed means co-occurrence is all that is known. */
   sentences: number
 }
 
-/** Unordered pair key: A→B and B→A are one line on the canvas, and splitting
- *  them would draw two edges the eye cannot tell apart anyway. Direction is
- *  kept per-relationship in `from`.
- *
- *  `::` and not a NUL separator, for the reason recorded in `SubgraphPanel`:
- *  a NUL in the source makes git treat the FILE as binary, so it ships with no
- *  diff and no review. Entity names carry no colons. */
+/** Unordered pair key; direction is kept per relationship in `from`.
+ *  `::`, not NUL: a NUL in the source makes git treat the file as binary. */
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}::${b}` : `${b}::${a}`
 }
@@ -108,9 +81,8 @@ function build(
     }
   }
 
-  // The sentence layer, folded onto the pairs that already exist and added as
-  // new ones where they do not. Both ends are held by construction -- the query
-  // requires it -- so this never introduces a node.
+  // The sentence layer, folded onto existing pairs or added. Both ends are
+  // held by construction, so this never introduces a node.
   for (const pair of view.together ?? []) {
     const key = pairKey(pair.source, pair.target)
     const existing = pairs.get(key)
@@ -129,9 +101,8 @@ function build(
     }
   }
 
-  // Held nodes first, then every far end that is not held. A held entity with
-  // no edges still gets a dot -- "held and connected to nothing" is a real
-  // state and the one worth seeing.
+  // Held nodes first, then unheld far ends. A held node with no edges still
+  // gets a dot: "held and connected to nothing" is worth seeing.
   const names = new Set<string>(view.nodes.map((n) => n.name))
   for (const edge of view.edges) {
     names.add(edge.source)
@@ -147,7 +118,6 @@ function build(
 
   parkIsolated(nodes)
   for (const node of nodes) {
-    // A parked node already has its seat, and it is a deliberate one.
     if (node.fx !== undefined) continue
     const seat = seats.get(node.id)
     if (seat) {
@@ -161,29 +131,20 @@ function build(
 /**
  * Pin every edgeless node to an outer ring, out of the simulation's hands.
  *
- * A held node with no edges this turn is a real and common state -- the
- * conversation moved on, its one connection was evicted, and it is still being
- * carried. Measured on turn 9 of a real session: five of them. Left to d3 they
- * are pure repulsion with nothing pulling back, so they fly to the corners,
- * and `zoomToFit` then has to frame the corners -- which squeezed a fifteen
- * node cluster into an illegible smudge in the middle. That single effect is
- * most of what "the graph is shitty" was.
- *
- * A ring says what is true: these are held, and they connect to nothing here.
+ * Left to d3 they fly to the corners and `zoomToFit` shrinks the cluster to
+ * frame them. A ring says what is true: held, connected to nothing here.
  */
 function parkIsolated(nodes: Node[]): void {
   const loose = nodes.filter((n) => n.degree === 0)
-  // A node that was isolated last turn may be connected this turn; the pin has
-  // to be cleared or it stays frozen where it was parked.
+  // Clear a pin from last turn, or a now-connected node stays frozen.
   for (const node of nodes) {
     node.fx = undefined
     node.fy = undefined
   }
   if (loose.length === 0) return
 
-  // A first guess, so they are pinned before the first tick rather than
-  // drifting during it. `ringIsolated` replaces this with a measured radius
-  // once the cluster has actually settled.
+  // A first guess so they are pinned before the first tick; `ringIsolated`
+  // replaces it once the cluster settles.
   place(loose, 110 + Math.min(nodes.length - loose.length, 40) * 7, 0, 0)
 }
 
@@ -198,13 +159,8 @@ function place(loose: Node[], radius: number, cx: number, cy: number): void {
 }
 
 /**
- * Re-seat the parked nodes just outside the settled cluster.
- *
- * The build-time radius is a guess about a layout that has not run yet, and
- * guessing it too wide is not harmless: the fit has to frame the ring, so
- * every extra unit of empty gap shrinks the cluster you are trying to read.
- * Measured at the guessed radius, the ring sat at roughly twice the cluster's
- * own, and the fifteen connected nodes used about a third of the pane.
+ * Re-seat the parked nodes just outside the settled cluster. Too wide a ring
+ * shrinks the cluster, since the fit must frame the ring.
  */
 function ringIsolated(nodes: Node[]): void {
   const loose = nodes.filter((n) => n.degree === 0)
@@ -228,14 +184,8 @@ function ringIsolated(nodes: Node[]): void {
   place(loose, reach + 34, cx, cy)
 }
 
-/** What one line says, in as few characters as fit on it.
- *
- *  UNLABELLED LINES ARE WHY THIS EXISTS. Asked to list the Vistani, a reader
- *  looked at Vistani's hub -- 25 lines to 25 names -- and reasonably read it as
- *  25 members. Four were `MEMBER_OF`. Rictavio and Rudolph van Richten are
- *  HOSTILE_TO and ENEMY_OF: the picture was drawing "enemy" and "member" as the
- *  same grey line and leaving the difference on hover, where nobody scanning a
- *  hub is looking. */
+/** What one line says, in as few characters as fit on it. Unlabelled lines
+ *  read "enemy" and "member" as the same grey line. */
 function linkLabel(link: Link): string {
   if (link.rels.length === 0) return 'together'
   const first = link.rels[0].type
@@ -255,10 +205,8 @@ function colour(node: Node): string {
 }
 
 export function SubgraphGraph({ view }: { view: SubgraphView }) {
-  // Imported in an effect rather than through `next/dynamic`. The library
-  // touches canvas and window, so it cannot render on the server either way --
-  // but this component needs the instance ref to call `zoomToFit`, and
-  // next/dynamic's wrapper does not pass a ref through to what it loads.
+  // Imported in an effect, not `next/dynamic`: the library needs the browser,
+  // and next/dynamic's wrapper does not pass the ref `zoomToFit` needs.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [ForceGraph2D, setForceGraph2D] = useState<any>(null)
   useEffect(() => {
@@ -279,8 +227,7 @@ export function SubgraphGraph({ view }: { view: SubgraphView }) {
     link: null,
   })
 
-  // The graph only fills a resizable pane, so its size is not knowable at
-  // render time and a hardcoded one is how the old panel ended up a sliver.
+  // The pane is resizable, so size is measured, not hardcoded.
   useEffect(() => {
     const element = holder.current
     if (!element) return
@@ -292,15 +239,11 @@ export function SubgraphGraph({ view }: { view: SubgraphView }) {
     return () => observer.disconnect()
   }, [])
 
-  // Positions from the previous turn, by name. Without this every answer
-  // reshuffles the whole picture and the reader loses the map they had just
-  // built; with it, the subject stays put and the new names arrive around it.
+  // Last turn's positions by name, so the picture doesn't reshuffle.
   const [previous] = useState(() => new Map<string, Seat>())
 
-  // Seating happens inside `build`, on objects it still owns. These nodes are
-  // mutable by contract -- the simulation writes x, y, vx and vy into them
-  // every tick -- so they cannot be treated as a frozen derived value, and the
-  // seat store cannot be a ref, which may not be read during render.
+  // Seating happens inside `build`: the simulation mutates these nodes every
+  // tick, so the seat store cannot be a ref read during render.
   const data = useMemo(() => build(view, previous), [view, previous])
 
   useEffect(() => {
@@ -329,8 +272,7 @@ export function SubgraphGraph({ view }: { view: SubgraphView }) {
         ctx.stroke()
       }
 
-      // Divided by scale so type stays the same size on screen at every zoom;
-      // constant graph-unit type is what made the last attempt illegible.
+      // Divided by scale so type stays one size on screen at every zoom.
       const font = 11 / scale
       ctx.font = `${font}px ui-sans-serif, system-ui, sans-serif`
       ctx.textAlign = 'center'
@@ -343,9 +285,7 @@ export function SubgraphGraph({ view }: { view: SubgraphView }) {
 
   const paintLink = useCallback(
     (link: Link, ctx: CanvasRenderingContext2D, scale: number) => {
-      // Zoom-gated: at a distance the labels overlap into a smear and the
-      // shape of the neighbourhood is what is worth seeing. They appear as
-      // soon as you lean in, which is when the question becomes "how".
+      // Zoom-gated: at a distance labels smear; they appear as you lean in.
       if (scale < 1.1) return
       const a = link.source as unknown as Node
       const b = link.target as unknown as Node
@@ -359,8 +299,7 @@ export function SubgraphGraph({ view }: { view: SubgraphView }) {
       const x = ((a.x ?? 0) + (b.x ?? 0)) / 2
       const y = ((a.y ?? 0) + (b.y ?? 0)) / 2
 
-      // Knocked out of the line rather than drawn over it: a label with the
-      // edge running through it is harder to read than no label.
+      // Knocked out of the line: an edge through a label is worse than none.
       const width = ctx.measureText(text).width
       ctx.fillStyle = '#0a0a0a'
       ctx.fillRect(x - width / 2 - 1 / scale, y - font / 2, width + 2 / scale, font)
@@ -386,29 +325,22 @@ export function SubgraphGraph({ view }: { view: SubgraphView }) {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const graph = useRef<any>(null)
-  // Refit once per (data, size) pair. Without the guard the simulation's own
-  // settling re-triggers the fit and the view creeps while you are reading it.
+  // Refit once per (data, size); otherwise settling re-triggers the fit and
+  // the view creeps.
   const fitted = useRef('')
   const fitKey = `${view.turn}:${data.nodes.length}:${size.width}x${size.height}`
 
   const fit = useCallback(() => {
     if (fitted.current === fitKey) return
     fitted.current = fitKey
-    // Default zoom left the picture using about half the pane -- measured 52%
-    // wide by 38% tall on a 24-node turn, which is the "too small" complaint
-    // in numbers. `maxZoom` is what keeps this from going the other way on a
-    // one-node subgraph, whose bounding box is a point and would otherwise
-    // magnify without limit.
+    // Fill the pane; `maxZoom` stops a one-node subgraph magnifying without
+    // limit.
     ringIsolated(data.nodes)
     graph.current?.zoomToFit(400, 48)
   }, [fitKey, data])
 
-  // The default d3 forces pack twenty nodes into a knot a couple of hundred
-  // units across, which then has to be magnified past `maxZoom` to fill the
-  // pane -- measured: the fit asked for more than 3x, got clamped to 3, and
-  // the drawing still covered 38% of the width. Spreading the layout in graph
-  // units is the half of the fix that also separates the labels; raising the
-  // cap is the other half.
+  // Default forces pack the layout too tight to fill the pane under
+  // `maxZoom`; spreading it also separates the labels.
   useEffect(() => {
     if (!ForceGraph2D) return
     graph.current?.d3Force('charge')?.strength(-220)
@@ -441,10 +373,8 @@ export function SubgraphGraph({ view }: { view: SubgraphView }) {
             nodePointerAreaPaint={paintPointerArea}
             onNodeHover={(node: Node | null) => setHover({ node, link: null })}
             onLinkHover={(link: Link | null) => setHover({ node: null, link })}
-            // Three classes, and the dashed one is not a relationship. A
-            // solid line is something the graph asserts about the pair; a
-            // dashed one is only "the book named these in one sentence", which
-            // `cooccurrence` is emphatic must not be read as more than that.
+            // Solid lines are relationships; dashed is only "named in one sentence",
+            // which must not be read as more (see `cooccurrence`).
             linkColor={(link: Link) =>
               link.rels.length === 0
                 ? '#5b7fa8'
@@ -460,25 +390,20 @@ export function SubgraphGraph({ view }: { view: SubgraphView }) {
                 ? Math.min(0.5 + link.sentences * 0.35, 2)
                 : Math.min(0.6 + link.rels.length * 0.55, 4)
             }
-            // Long enough that a hub's neighbours ring it rather than pile on
-            // top of the label, which is most of what made the old one a blob.
+            // Long enough that a hub's neighbours ring it instead of piling on.
             linkDirectionalArrowLength={0}
             d3VelocityDecay={0.35}
             cooldownTicks={90}
             warmupTicks={20}
             enableNodeDrag
             minZoom={0.4}
-            // Generous, because it also caps `zoomToFit`. It only binds in the
-            // degenerate case -- a lone held node, whose bounding box is a
-            // point -- and one large dot with a readable name is a fine
-            // rendering of "the conversation is holding exactly one thing".
+            // Also caps `zoomToFit`; only binds for a lone held node.
             maxZoom={8}
           />
         )}
       </div>
-      {/* One strip rather than a floating tooltip: the detail is several lines
-          of relationship types, and a box that follows the cursor covers the
-          neighbours you are comparing against. */}
+      {/* One strip, not a tooltip: a following box covers the neighbours
+          you are comparing. */}
       <p className="h-8 shrink-0 truncate border-t border-line px-3 py-2 text-meta text-ink-dim">
         {detail || 'Hover a name or a line. Drag to rearrange, scroll to zoom.'}
       </p>
@@ -506,8 +431,7 @@ function linkDetail(link: Link): string {
       ? ''
       : `named together in ${link.sentences} sentence${link.sentences === 1 ? '' : 's'}`
   if (link.rels.length === 0) {
-    // No relationship type at all. Say exactly that, because the whole risk of
-    // showing this layer is it being read as one.
+    // No relationship type at all; say so, so it is not read as one.
     return `${link.source} / ${link.target}:  ${sentences} — no relationship recorded`
   }
   const shown = link.rels
@@ -515,8 +439,7 @@ function linkDetail(link: Link): string {
     .map((r) => `${r.from === link.source ? '→' : '←'} ${r.type}${r.status === 'accepted' ? '' : '?'}`)
     .join('  ')
   const more = link.rels.length > 6 ? `  +${link.rels.length - 6} more` : ''
-  // `?` marks a guessed relationship, matching the ledger's dim styling; a
-  // third of them are wrong and the picture must not imply otherwise.
+  // `?` marks a guessed relationship; many are wrong, so don't imply otherwise.
   const also = sentences ? `;  ${sentences}` : ''
   return `${link.source} / ${link.target}:  ${shown}${more}${also}`
 }

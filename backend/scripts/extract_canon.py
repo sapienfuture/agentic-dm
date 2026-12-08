@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Extract canon candidates from a chapter and score them against the golden set.
 
-Nothing here writes to Neo4j. The output is a candidate set on disk plus a
-score, which keeps a tuning run from being able to corrupt anything.
+Writes nothing to Neo4j: output is a candidate file plus a score. Paid: every unit
+is a model call per layer per sample; try --limit or --report-structure first.
 """
 
 import argparse
@@ -48,19 +48,12 @@ DEFAULT_PDF = Path("data/cos.pdf")
 CORPORA = ("ddb", "transcription")
 DEFAULT_CORPUS = "ddb"
 
-# The document's own title line. D&D Beyond opens every chapter with exactly one.
+# D&D Beyond opens every chapter with exactly one H1.
 _H1 = re.compile(r"^#\s+(?!#)(.+?)\s*$", re.MULTILINE)
 
 
 def _known_sources(data: dict) -> list[str]:
-    """Every `--grade` value this seed can actually answer.
-
-    DEFAULT_SOURCE (unmarked entries) is always answerable. Beyond that, only
-    the `extractable_from` markers actually present in the seed -- not the
-    full schema-valid set in `EXTRACTABLE_SOURCES`, some of which may not yet
-    have any entries -- so the error message never claims a source is usable
-    when it would itself return empty.
-    """
+    """Every `--grade` value this seed can answer: markers present, not merely valid."""
     markers = {
         entry.get(EXTRACTABLE_FROM)
         for entry in [*data.get("nodes", []), *data.get("edges", [])]
@@ -70,15 +63,9 @@ def _known_sources(data: dict) -> list[str]:
 
 
 def _gradeable_subset(data: dict, source: str) -> dict:
-    """The golden subset for `source`, or a clear error naming what exists.
+    """The golden subset for `source`, or an error naming what exists.
 
-    `extractable_subset` silently returns an empty subset for any unmatched
-    source marker, and an empty subset scores a perfect (and meaningless)
-    1.00 recall for both nodes and edges -- `_recall`'s empty-denominator
-    behavior is deliberate and untouched here (see grade.py), but a bad
-    --grade value must not be allowed to reach it silently. Measured:
-    `--grade ch4`, `--grade appendix-d`, and `--grade typo-source` all
-    printed a perfect score after a paid extraction run.
+    An empty subset would score a meaningless perfect 1.00, so a bad --grade fails here.
     """
     subset = extractable_subset(data, source)
     if not subset["nodes"] and not subset["edges"]:
@@ -91,13 +78,9 @@ def _gradeable_subset(data: dict, source: str) -> dict:
 
 
 def chapter_place(chapter: Chapter, sections: list[Section]) -> str | None:
-    """The place a chapter is about, or None if it demonstrably has no rooms.
+    """The place a chapter is about, or None if it has no letter-keyed rooms.
 
-    A title alone is not evidence: Chapter 1, "Into the Mists", keys its
-    sections to Tarokka card results ("1. The Tome of Strahd"), not rooms, and
-    treating its title as a containing place would invent one. Only a chapter
-    with at least one letter-keyed section -- see `place_of_section` -- is
-    trusted to be about a physical place.
+    A title alone is not evidence: some chapters key sections to non-places.
     """
     if not any(place_of_section(s) for s in sections):
         return None
@@ -107,16 +90,8 @@ def chapter_place(chapter: Chapter, sections: list[Section]) -> str | None:
 def _load_ddb_chapters(root: Path, book_slug: str) -> list[Chapter]:
     """Read the harvested D&D Beyond cache: one markdown file per chapter.
 
-    No model in the loop and no PDF -- this is a directory walk. The manifest
-    fixes the order, because it is the book's order and the filesystem's is
-    alphabetical: `castle-ravenloft` sorts before `introduction`.
-
-    The title comes from the document's own H1 rather than the manifest, which
-    carries D&D Beyond's table-of-contents label ("Ch. 3: The Village of
-    Barovia"). `find_chapter` matches on "Chapter 3" and `chapter_place` strips
-    `^chapter \\d+[:.]`; the label would satisfy neither, and the chapter place
-    would silently become the literal string "Ch. 3: The Village of Barovia" on
-    every derived edge.
+    The manifest fixes book order. Titles come from each file's H1, not the
+    manifest's "Ch. 3:" label, which `find_chapter` and `chapter_place` can't parse.
     """
     book = root / book_slug
     manifest = book / "manifest.json"
@@ -138,8 +113,7 @@ def _load_ddb_chapters(root: Path, book_slug: str) -> list[Chapter]:
             Chapter(
                 slug=entry["slug"],
                 title=heading.group(1).strip() if heading else entry["title"],
-                # The DDB reader has no page numbers to report. Nothing
-                # downstream of the splitter reads them.
+                # DDB has no page numbers; nothing downstream reads them.
                 start_page=0,
                 end_page=0,
                 markdown=markdown,
@@ -151,10 +125,7 @@ def _load_ddb_chapters(root: Path, book_slug: str) -> list[Chapter]:
 def _load_transcription_chapters(pdf_path: Path, book_slug: str) -> list[Chapter]:
     """Rebuild chapters from the transcript cache. No API calls: cache only.
 
-    The source PDF repeats every page, so pages are grouped by image hash --
-    preserving first-seen (page) order -- and the richer of each pair's two
-    transcriptions is chosen with `get_best`. This yields one transcript per
-    real page, in page order, ready for `assemble_chapters`.
+    The PDF repeats every page, so pages group by image hash and `get_best` picks one.
     """
     cache = TranscriptCache(settings.canon_dir / book_slug)
     extractor = PageExtractor(pdf_path)
@@ -180,14 +151,7 @@ def load_chapters(
     book_slug: str = "cos",
     ddb_root: Path | None = None,
 ) -> list[Chapter]:
-    """Every chapter of the book, as objects carrying `.title` and `.markdown`.
-
-    `ddb` is the default and the future: the user owns 35 books and wants one
-    reader for all of them, which the transcription path -- a PDF renderer plus a
-    vision model, per book -- can never be. `transcription` is kept reachable
-    because legs A and B of the splitter measurement need it, and because a
-    fallback is cheap insurance while the new path is young.
-    """
+    """Every chapter of the book. `ddb` is the default; `transcription` is the fallback."""
     if corpus == "ddb":
         return _load_ddb_chapters(ddb_root or settings.ddb_dir, book_slug)
     if corpus == "transcription":
@@ -225,8 +189,7 @@ async def run(
     concurrency: int = 6,
     book_slug: str = "cos",
 ) -> dict:
-    # Validated before the paid extraction call below: a bad --grade value
-    # must fail fast, not silently score 1.00/1.00 after money is spent.
+    # Validated before any paid call.
     golden: dict | None = None
     if grade_against:
         data = yaml.safe_load((SEED_DIR / "village-of-barovia.yaml").read_text())
@@ -242,10 +205,7 @@ async def run(
     print(f"{chapter.title} [{corpus} corpus, {splitter} splitter]: "
           f"{len(units)} of {units_available} units")
     if splitter == "depth":
-        # Printed on every run, not hidden behind a diagnostic flag: the derived
-        # area depth is the single assumption this splitter rests on, and a run
-        # that silently derived the wrong one would look exactly like a run that
-        # derived the right one.
+        # Always printed: the derived depth is the splitter's one assumption.
         print(f"  area depth: h{split.area_depth}"
               f"{'' if split.depth_qualified else ' (NO DEPTH QUALIFIED -- deepest present)'}"
               f"; {split.before_refinement} sections before refinement, "
@@ -255,8 +215,7 @@ async def run(
                   f"{EXTRACTION_BUDGET_TOKENS}-token budget with no deeper heading to "
                   "cut at -- left whole !!")
 
-    # Sample i is drawn at EXTRACTION_SEED + i. Five draws at one seed would be
-    # a vote on residual API nondeterminism, which is the thing being measured.
+    # Distinct seeds: one seed would only vote on API nondeterminism.
     seeds = [EXTRACTION_SEED + i for i in range(samples)]
     calls_per_sample = len(units) * len(layers or list(Layer))
     total_calls = calls_per_sample * samples
@@ -271,12 +230,8 @@ async def run(
         s_nodes, s_edges, s_failed = await extractor.extract_units(units, layers=layers)
         sample_failures.append(s_failed)
         model, temperature = extractor.model, extractor.temperature
-        # A sample with any failed call is dropped from the vote, not counted
-        # weakly: a truncated sample makes every candidate in it look rarer than
-        # it is, which is a false negative dressed as evidence. One sample is
-        # not a vote, so there is nothing to exclude it from -- a partial single
-        # run still writes its candidates, flagged partial, exactly as it did
-        # before consensus existed.
+        # A sample with any failed call is dropped from the vote (it would make
+        # candidates look rarer). A single sample is kept, flagged partial.
         votes = samples == 1 or s_failed == 0
         if samples > 1:
             if votes:
@@ -291,9 +246,7 @@ async def run(
                 )
         if votes:
             drawn.append((s_nodes, s_edges))
-            # Counted only for samples that vote. A rejected candidate in an
-            # excluded sample never reached the output, so reporting it would
-            # describe candidates this run did not produce.
+            # Counted only for samples that vote.
             rejected_entity_types += extractor.rejected_entity_types
     failed = sum(sample_failures)
 
@@ -301,9 +254,7 @@ async def run(
         node_hist, edge_hist = vote_histograms(drawn)
         print(f"  nodes  by votes: {format_votes(node_hist)}")
         print(f"  edges  by votes: {format_votes(edge_hist)}")
-        # Named per side, because they are separate knobs: node_k=1 with
-        # edge_k=5 over 3 samples empties the edges and leaves the nodes alone,
-        # and a warning that claimed the whole result was empty would overstate.
+        # Warned per side: node_k and edge_k are separate knobs.
         for label, k in (("node_k", node_k), ("edge_k", edge_k)):
             if k > len(drawn):
                 print(
@@ -324,11 +275,7 @@ async def run(
     if rejected_entity_types:
         print(f"  rejected {rejected_entity_types} nodes with an unknown entity_type")
 
-    # Derived AFTER the vote and ONCE, from the consensus node set. These edges
-    # are a deterministic function of that set, so sampling them N times yields
-    # N identical copies; voting on them would score one computation five times
-    # and make the one layer that provably cannot hallucinate look like the
-    # weakly-supported one. Their `votes` stays 0, meaning "never voted on".
+    # Derived once, after the vote: deterministic, so never voted on (`votes` stays 0).
     structure = derive_structure(sections, nodes, chapter_place(chapter, sections))
     derived = structure.edges
     print(f"  {len(derived)} derived structural edges "
@@ -341,9 +288,7 @@ async def run(
     if before_dedup != len(edges):
         print(f"  merged {before_dedup - len(edges)} duplicate edges")
 
-    # Applied at chapter level, after all three layer passes are merged: a quest
-    # coined by the narrative pass may be anchored by an entity the social pass
-    # found, so a per-unit or per-layer filter would discard it wrongly.
+    # Chapter level, after all layers merge: a quest's anchor may come from another layer.
     nodes, edges, dropped_quests, dropped_edges = anchor_quests(nodes, edges)
     if dropped_quests:
         print(
@@ -351,20 +296,13 @@ async def run(
             f"and {dropped_edges} edge(s) with them"
         )
 
-    # Same position as `anchor_quests`, and for the same reason: an endpoint's
-    # type comes from a candidate node, and every node that will exist exists by
-    # here. Reporting by default -- the table is new, and this project has twice
-    # had silent filtering hide a defect for weeks.
+    # Here for the same reason: every node exists by now. Reports by default.
     edges, constraints = enforce(nodes, edges, reject=reject_violations)
     print(format_report(constraints))
     if reject_violations and constraints.violations:
         print(f"  dropped {len(constraints.violations)} type-violating edges")
 
-    # Provenance travels WITH the candidates, not just on stdout and the exit
-    # code. A first-ever `--out ch4.json` whose run lost 12 of 180 calls to rate
-    # limits cannot trip the no-clobber guard below -- there is nothing to
-    # clobber -- and stage 2b consumes the artifact, not the exit code. Reading
-    # this object must be enough to tell a complete run from a partial one.
+    # Provenance travels with the candidates: the artifact alone must show a partial run.
     run_meta = {
         "chapter": chapter.title,
         "corpus": corpus,
@@ -384,9 +322,6 @@ async def run(
         "seeds": seeds,
         "node_k": node_k,
         "edge_k": edge_k,
-        # Per sample, so a reader can tell a 5-sample vote from a 5-sample run
-        # in which two samples were thrown away -- the vote counts below mean
-        # something different in each case.
         "sample_failures": sample_failures,
         "samples_voting": len(drawn),
         "layers": [layer.value for layer in (layers or list(Layer))],
@@ -395,27 +330,16 @@ async def run(
         "total_calls": total_calls,
         "failed": failed,
         "complete": failed == 0 and len(units) == units_available,
-        # Both counts travel with the candidates, and the flag with them: a
-        # consumer cannot otherwise tell an artifact whose violations were
-        # dropped from one whose violations are still in the edge list.
+        # Shows whether violations were dropped or are still in the edge list.
         "reject_violations": reject_violations,
         "constraint_violations": len(constraints.violations),
         "constraint_unchecked": constraints.unchecked,
-        # The evidence for whether an auto-repair pass is worth building. It is
-        # the reason the check records reversals at all, so it travels with the
-        # candidates rather than only across a terminal.
+        # Evidence for whether an auto-repair pass is worth building.
         "constraint_reversals_would_pass": constraints.reversals_would_pass,
     }
 
-    # The guard asks whether THIS OUTPUT is truncated, not whether a call failed
-    # somewhere. With `samples > 1` a failed sample is excluded from the vote, so
-    # the candidates below came only from clean samples and are not truncated --
-    # refusing to write them would throw away every paid call in the run to
-    # protect the output from a sample that did not contribute to it. On chapter
-    # 4 (147 units x 3 layers x 5 samples ~= 2,205 calls) at least one failure
-    # somewhere is close to expected, so that refusal would be the normal case.
-    # Every sample failing is different: there is nothing left to write, and an
-    # empty artifact must not clobber a good one.
+    # Is THIS output truncated? With samples > 1 failed samples never voted, so the
+    # output is clean unless none survived. Never clobber a good file with a bad one.
     output_truncated = failed > 0 if samples == 1 else not drawn
 
     if out_path:
@@ -460,8 +384,7 @@ async def run(
 
     if golden is not None:
         report = grade(nodes, edges, golden)
-        # The ceiling is what the KEY admits at all. Printed next to every score
-        # so a bar can never again be set above what is achievable.
+        # The ceiling (what the key admits at all) sits beside every score.
         print(
             f"\n  node recall: {report.node_recall:.2f} "
             f"(unambiguous: {report.node_recall_unambiguous:.2f}, "
@@ -511,12 +434,9 @@ async def run(
 
 
 def report_structure(chapters: list[Chapter], splitter: str = "depth") -> list[dict]:
-    """What the splitter derives for every chapter, without spending anything.
+    """What the splitter derives for every chapter, free, before a paid run.
 
-    The area depth is derived per chapter from that chapter's own headings, so
-    "it works on chapter 3" says nothing about the other 24. This walks all of
-    them for free -- no model, no network -- so a rule that lands one level wrong
-    somewhere is visible before a paid run rather than after one.
+    Area depth is derived per chapter, so one chapter proves nothing about the rest.
     """
     rows: list[dict] = []
     for chapter in chapters:
@@ -555,13 +475,9 @@ def print_structure_report(rows: list[dict]) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Built here rather than inline in `main` so the defaults are testable.
-
-    `--reject-violations` defaulting off is a decision, not an accident, and a
-    test has to be able to see it without spending a paid extraction run.
-    """
+    """Separate from `main` so tests can see the defaults without a paid run."""
     parser = argparse.ArgumentParser(description=__doc__)
-    # Optional, because --report-structure walks every chapter and needs none.
+    # Optional: --report-structure needs none.
     parser.add_argument("chapter", nargs="?",
                         help="Chapter title prefix, e.g. 'Chapter 3'")
     parser.add_argument("--grade", dest="grade_against", metavar="SOURCE",
@@ -570,30 +486,20 @@ def build_parser() -> argparse.ArgumentParser:
                         choices=[layer.value for layer in Layer],
                         help="Restrict to one layer; repeatable")
     parser.add_argument("-o", "--out", type=Path, help="Write candidates as JSON")
-    # The try-a-few-first valve on the only path that spends money: chapter 4
-    # alone is 147 units x 3 layers = 441 calls. (It was ~84 units before
-    # sections split on the key rather than on `##`.)
+    # Try a few units first: this is the path that spends money.
     parser.add_argument("--limit", type=int, metavar="N",
                         help="Process only the first N extraction units")
-    # Default 1 keeps the present single-run behaviour, and keeps the money a
-    # run costs proportional to what was asked for.
+    # Default 1 keeps cost proportional to what was asked for.
     parser.add_argument("--samples", type=int, default=1, metavar="N",
                         help="Draw N extraction samples (seed EXTRACTION_SEED+i) and vote")
-    # Default 1 is "keep everything the vote saw", NOT a recommended threshold:
-    # the k worth defaulting to is decided from the measured recall/precision
-    # curve, not chosen here.
+    # Default 1 keeps everything; not a recommended threshold.
     parser.add_argument("--node-k", type=int, default=1, metavar="K",
                         help="Keep nodes found in at least K samples (default 1: no filtering)")
     parser.add_argument("--edge-k", type=int, default=1, metavar="K",
                         help="Keep edges found in at least K samples (default 1: no filtering)")
-    # Off by default: the domain/range table is new and validated against one
-    # chapter's golden set only, so it reports before it is trusted to filter.
-    # The counts are printed and written to the artifact either way.
+    # Off by default: the domain/range table reports before it is trusted to filter.
     parser.add_argument("--reject-violations", action="store_true",
                         help="Drop edges violating RELATIONSHIP_DOMAIN_RANGE (default: report)")
-    # The pivot. `ddb` is the publisher's own markup for any of the 35 books the
-    # user owns; `transcription` is the retired per-book vision pass, kept
-    # reachable for the A/B and as a fallback while the new path is young.
     parser.add_argument(
         "--book-slug",
         default="cos",
@@ -603,23 +509,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--corpus", choices=CORPORA, default=DEFAULT_CORPUS,
                         help=f"Which corpus to read (default {DEFAULT_CORPUS})")
-    # `key` is Curse of Strahd-specific by construction and cannot serve a book
-    # with no keyed rooms. It stays selectable because leg B of the measurement
-    # -- DDB text through the OLD splitter -- is the only thing that separates a
-    # corpus effect from a splitter effect.
+    # `key` is Curse of Strahd-specific; kept to separate corpus from splitter effects.
     parser.add_argument("--splitter", choices=SPLITTERS, default="depth",
                         help="How to cut chapters into sections (default depth)")
-    # Measured: 841 units x 3 layers x 5 samples is 12,615 calls, and at the
-    # historical 6 that is 21 hours for the book. At 40 it is about 3. Every
-    # earlier measurement in this project ran at 6, so 6 stays the default and
-    # a faster run is an explicit choice. Raising it raises 429 risk, which
-    # `CandidateExtractor.max_retries` absorbs -- and must, because a call that
-    # runs out of retries drops its whole SAMPLE from the vote.
+    # Raising it raises 429 risk; a call out of retries drops its whole sample.
     parser.add_argument("--concurrency", type=int, default=6,
                         help="In-flight extraction calls (default 6)")
-    # Free: no model, no network, no money. Exists because the area depth is
-    # derived per chapter, so evidence from one chapter is not evidence about
-    # the book.
+    # Free: no model, no network.
     parser.add_argument("--report-structure", action="store_true",
                         help="Print the derived area depth and section counts for every "
                              "chapter, then exit without extracting")
@@ -627,10 +523,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    # No handler is configured anywhere else in this chain, so without this
-    # the extraction warnings logged on a swallowed exception (see extract.py)
-    # depend on logging.lastResort rather than a deliberate, discoverable
-    # configuration.
+    # The only handler in this chain; extract.py logs swallowed exceptions.
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
     parser = build_parser()

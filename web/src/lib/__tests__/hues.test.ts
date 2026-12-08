@@ -4,16 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /**
- * The four source hues, measured rather than asserted.
- *
- * THIS TEST EXISTS BECAUSE THE MEASUREMENT WAS WRONG ONCE. Three designers
- * each proposed moving a hue for colour blindness and all three were overruled
- * on a simulation run against colours the product did not use — emerald-500
- * and amber-400, while the app was painted in emerald-300 and amber-200. What
- * actually shipped had a worst pair of dE 8.8: `yours` against `invented`,
- * the DM's own material against a model's invention.
- *
- * A number in a comment cannot fail. This can.
+ * The four source hues, measured rather than asserted: a number in a comment
+ * cannot fail.
  */
 
 const CSS = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8')
@@ -69,35 +61,15 @@ const contrast = (a: number[], b: number[]) => {
 
 const SOURCES = ['book', 'yours', 'table', 'invented'] as const
 
-/** Every surface a source or a word can land on.
- *
- *  `overlay` IS THE STRICT CASE, and only since the move to paper. The body
- *  wash runs the ground up into white at the top of the page, and on paper the
- *  brightest point is the WORST case for dark text — the exact inverse of the
- *  dark theme, where the wash could only ever help. Measuring the ground alone
- *  would pass a token that fails where the page is brightest.
- */
+/** Every surface a source or a word can land on. `overlay` is the strict case
+ *  on paper: the body wash brightens toward white, the worst case for dark text. */
 const SURFACES = ['ground', 'surface', 'overlay'] as const
 
-/** The separation floor, unchanged by the theme. Below about 20 a pair starts
- *  reading as one colour; the palette this replaced sat at 8.8, and the paper
- *  set measures 42.2. */
+/** The separation floor. Below about 20 a pair starts reading as one colour. */
 const SEPARATION = 25
 
-/** The contrast floor — and the one number the move to paper cost.
- *
- *  THIS ASSERTION USED TO BE `> 7`. On a near-black ground the four sources
- *  carried 7.76–9.17 and cleared it with room to spare. Paper cannot: a hue
- *  still recognisable as green, amber, blue or rose bottoms out around 5.4
- *  against this ground before it turns to mud. The floor is now WCAG AA for
- *  normal text and the shipped tokens sit at 4.50–5.37 — above it, with none
- *  of the old headroom. `yours` at 4.50 on ground is the tightest token in the
- *  product.
- *
- *  LOWERING THIS AGAIN IS NOT A FIX. It is the whole trade of the light theme,
- *  written down once so the next person meets it deliberately. If a token
- *  fails, move the token.
- */
+/** The contrast floor: WCAG AA, the trade of the light theme (paper hues bottom
+ *  out near 5.4). Lowering it is not a fix; if a token fails, move the token. */
 const TEXT_FLOOR = 4.5
 
 describe('the four source hues', () => {
@@ -125,8 +97,7 @@ describe('the four source hues', () => {
   })
 
   it('the ink ladder clears the text floor on every surface', () => {
-    // `ink-faint` is the dimmest thing allowed to carry words. The first paper
-    // draft put it at #7a7266, which measured 4.15 on ground and failed here.
+    // `ink-faint` is the dimmest thing allowed to carry words.
     for (const ink of ['ink', 'ink-dim', 'ink-faint'] as const) {
       for (const surface of SURFACES) {
         const c = contrast(token(ink), token(surface))
@@ -136,9 +107,7 @@ describe('the four source hues', () => {
   })
 
   it('the ground ladder still climbs', () => {
-    // Elevation is lightness, and on paper it runs upward into white. Two
-    // steps collapsed in the first draft — surface and overlay were both
-    // #ffffff, which left a popover indistinguishable from the panel under it.
+    // Elevation is lightness, running upward into white; steps must stay distinct.
     const steps = SURFACES.map((s) => luminance(token(s)))
     for (let i = 1; i < steps.length; i++) {
       expect(steps[i], `${SURFACES[i]} is not lighter than ${SURFACES[i - 1]}`).toBeGreaterThan(
@@ -148,10 +117,7 @@ describe('the four source hues', () => {
   })
 
   it('the theme is light, and says so', () => {
-    // A guard, not a preference. Every floor above is written for dark text on
-    // a pale ground; flipping the palette back to dark without revisiting them
-    // would leave the assertions measuring the wrong thing, which is the exact
-    // failure this file was written to catch.
+    // A guard: every floor above assumes dark text on a pale ground.
     expect(luminance(token('ground'))).toBeGreaterThan(luminance(token('ink')))
   })
 })

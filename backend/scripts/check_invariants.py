@@ -2,16 +2,8 @@
 
     uv run python -m backend.scripts.check_invariants
 
-READS AND NEVER WRITES, so it is safe to point at a live table mid-session.
-Exits non-zero when something is broken, which is what makes it usable as a
-gate rather than only as a thing to run when suspicious.
-
-WHY IT EXISTS: four times in one week the same defect appeared -- a
-campaign-plane thing joining nodes the campaign does not own, outliving
-whatever made it -- and each instance was invisible to the check written for
-the one before it. Every one was found by hand, after the fact, in a graph
-that already held it. `backend/campaign/invariants.py` states the rules and is
-the file to read first; this one only prints them.
+Read-only, so safe mid-session; exits non-zero on a violation so it can gate.
+The rules live in `backend/campaign/invariants.py`; this only prints them.
 """
 
 from __future__ import annotations
@@ -42,13 +34,10 @@ def main() -> int:
                 print(f"  ok      {check.name}")
             continue
         broken += 1
-        # A CAPPED RESULT IS NOT A COUNT. The queries take `LIMIT ROW_LIMIT`,
-        # so a full page means "at least this many" -- printing it as a total
-        # told a reader 154 unsupported entities were 50.
+        # Queries are capped at `ROW_LIMIT`: a full page means "at least".
         capped = "at least " if len(rows) >= invariants.ROW_LIMIT else ""
         print(f"  BROKEN  {check.name} -- {capped}{len(rows)} row(s)")
-        # A HANDFUL, NOT ALL OF THEM. The rows are evidence a person reads, and
-        # fifty lines of the same shape teaches them to skip the next run.
+        # A handful of example rows, not all.
         for row in rows[:5]:
             campaign = row.get("campaign") or "-"
             print(f"            {campaign}  {row.get('id')}  ({row.get('why')})")

@@ -13,19 +13,11 @@ export interface SourceGroup {
 }
 
 /**
- * THE ONE PLACE THE API'S NAMES MEET THE PALETTE'S.
+ * The one place the API's names (`from_canon`, `from_context`) meet the
+ * palette's (book, table), so labels never drift between screens.
  *
- * The API says `from_canon` and `from_context`; the design system says BOOK and
- * TABLE. Translating in a second place is how `from_context` ends up labelled
- * "context" on one screen and "table" on another, which is the drift
- * `palette.ts` exists to stop. Every consumer reads the split from here.
- *
- * ORDER IS THE PALETTE'S ORDER, not the interface's: book, yours, table,
- * invented. A reader learns one sequence and meets it everywhere.
- *
- * AN EMPTY SOURCE IS OMITTED, not rendered blank. "Nothing came from the book"
- * is a claim worth making by absence; a headed empty list makes it look like
- * something failed to load.
+ * Order is the palette's: book, yours, table, invented. An empty source is
+ * omitted, not rendered as a blank list that looks like a failed load.
  */
 export function splitOf(reply: GeneratedReply): SourceGroup[] {
   const bare = (claims: string[] | undefined): SourceClaim[] =>
@@ -43,10 +35,8 @@ export function splitOf(reply: GeneratedReply): SourceGroup[] {
 export type StoreBody = Parameters<typeof labAPI.store>[0]
 
 /**
- * A SCENE A PERSON TYPED. Every source list is empty and that is the true
- * answer, not a degenerate one: nothing was drawn from anywhere, because
- * somebody wrote it. `generated_body: ''` is how a later reader tells this
- * apart from a draft that was accepted unchanged.
+ * A scene a person typed: every source list is truly empty, and
+ * `generated_body: ''` tells it apart from a draft accepted unchanged.
  */
 export function handWrittenStore(a: {
   campaign: string
@@ -71,9 +61,8 @@ export function handWrittenStore(a: {
 }
 
 /**
- * A DRAFT THE DM KEPT. `body` carries their edits; `generated_body` keeps what
- * the model produced. The pair is the whole record of how much of this is
- * theirs, and it is why editing by hand does not erase the split.
+ * A draft the DM kept: `body` has their edits, `generated_body` the model's
+ * original, so hand-editing does not erase the split.
  */
 export function draftedStore(a: {
   campaign: string

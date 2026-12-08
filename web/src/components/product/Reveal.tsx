@@ -7,19 +7,11 @@ import { useRuns } from '@/lib/role'
 import { CHROME } from '@/lib/palette'
 
 /**
- * Whether the table has been told about this.
+ * Whether the table has been told about this, on the thing itself.
  *
- * ON THE THING ITSELF, not in a permissions screen. A DM decides what the
- * players know while reading the scene where it comes up, and a separate list
- * of grants somewhere in settings would be filled in never.
- *
- * IT SAYS WHAT IT CANNOT DO. Concealing removes the grant; it does not remove
- * what anybody already read. That is not a defect to apologise for -- it is
- * the whole reason the default is "not shown", and the copy says so where the
- * decision is made rather than in a document nobody opens.
- *
- * NO HUE. `palette.ts` keeps every hue for a SOURCE, and "the table knows
- * this" is not a source -- it is a fact about an audience. Contrast carries it.
+ * Concealing removes the grant, not what anybody already read, which is why
+ * the default is "not shown" and the copy says so. No hue: an audience is
+ * not a source.
  */
 export function Reveal({
   campaign,
@@ -35,9 +27,7 @@ export function Reveal({
   const [alias, setAlias] = useState('')
   const [naming, setNaming] = useState(false)
   const [failed, setFailed] = useState('')
-  // WHAT THE TABLE KNOWS IS THE DM'S DECISION, so it is the DM's control. A
-  // player was being shown "your table knows about this — take it back", which
-  // is the one sentence on the screen that is not addressed to them.
+  // What the table knows is the DM's decision, so only the DM gets the control.
   const runs = useRuns(campaign)
 
   const load = useCallback(() => {
@@ -47,9 +37,8 @@ export function Reveal({
         setGrant(r.revealed.find((g) => g.id === target) ?? null)
         setReady(true)
       })
-      // A PLAYER GETS NO CONTROL AT ALL, and a failure here is how this
-      // component learns that: the route is the DM's. Not an error banner --
-      // just nothing, which is the correct amount of interface.
+      // A player gets no control at all: the route refuses them, and the right
+      // interface is nothing, not an error banner.
       .catch(() => setReady(false))
   }, [campaign, target])
 
@@ -68,9 +57,7 @@ export function Reveal({
 
   return (
     <div className="flex flex-col gap-1">
-      {/* STACKED, NOT A ROW. This sits in the section reader's narrow rail as
-          well as under a profile heading, and a horizontal row wrapped "tell
-          them" onto two lines mid-phrase. */}
+      {/* Stacked, not a row: it also sits in the narrow reader rail. */}
       <div className="flex flex-col items-start gap-2">
         <span className="text-meta text-ink-faint">
           {grant
@@ -90,9 +77,7 @@ export function Reveal({
           <div className="flex flex-col items-start gap-1">
             <button
               onClick={() => act(tableAPI.tellTable(campaign, target))}
-              // AN ACTION, NOT A SELECTION. `CHROME.selected` is the grammar
-              // for the row you are on; on an unpressed button it reads as a
-              // toggle that is already on.
+              // An action, not a selection: `CHROME.selected` would read as toggled on.
               className={`rounded-md px-3 py-1 text-ui ${CHROME.primary}`}
             >
               tell them

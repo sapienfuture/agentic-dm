@@ -1,40 +1,22 @@
 """Shaping what a DM is shown, apart from the routes that fetch it.
 
-WHY IT IS ITS OWN MODULE. These rules lived inside `api/routes/homebrew.py`,
-between the session handling and the response dict, so the only way to exercise
-one was over HTTP with a live graph behind it. They are not plumbing: they
-decide what the reader is told a section says, which of a section's
-relationships are about the scene in front of them, and which of the book's
-sentences are quoted back. The docstrings there record two bugs that reached a
-DM through exactly these rules.
-
-Nothing here touches a database. Rows in, response out.
+Pure functions (rows in, response out) so the rules are testable without HTTP
+or a graph.
 """
 
 from __future__ import annotations
 
 import json
 
-#: How much either side of a mention to keep when no sentence end is found --
-#: enough to be a claim, short enough to stay a quote.
+#: Chars either side of a mention when no sentence end is found.
 QUOTE_WINDOW = 220
 
 
 def sentences_at(text: str, offsets: list[int], limit: int = 3) -> list[str]:
-    """The sentences that actually name the thing, quoted exactly.
+    """The sentences that name the thing, quoted verbatim, never summarised.
 
-    A LIST OF HEADINGS IS NOT AN ANSWER. "Named in: Trek to the Prison" tells a
-    DM where to go looking; "directs them to report to a ship called the Jolly
-    Pelican the following dawn" tells them what it IS. The offsets have been
-    stored all along and the difference between the two is one hop.
-
-    QUOTED, NEVER SUMMARISED. Everything else the endpoint returns is the
-    graph's own record; this is the book's words, and a paraphrase here would
-    be the one kind of sentence a DM has no way to check.
-
-    Sentence bounds by punctuation, falling back to a window when a section has
-    none -- headings and table rows often do not. A quote that runs on is worse
-    than one that stops early, so the window is small.
+    Falls back to a small window when there is no sentence end (headings, table
+    rows): a quote that runs on is worse than one that stops early.
     """
     found: list[str] = []
     for offset in offsets[:limit]:
@@ -54,18 +36,8 @@ def sentences_at(text: str, offsets: list[int], limit: int = 3) -> list[str]:
 def entity_card(row: dict) -> dict:
     """One entity, as the reader's card wants it.
 
-    THE THREE THINGS THIS DECIDES, each of which reached a DM wrongly once:
-
-      * WHERE ELSE IT IS NAMED, with the sentence rather than the heading.
-        A row carrying no `section_id` is a `collect` of nothing -- Cypher's
-        answer to "this entity is named nowhere" -- and passing it through
-        produced a citation to a section that does not exist.
-      * WHAT IT IS: `labels` minus the bare `:Entity`, which every node has and
-        which says nothing.
-      * WHETHER THE BOOK NAMES IT, as a plain boolean. The property is only
-        ever set to false, so absence is the ordinary case, and answering
-        `None` would ask a reader to tell "not marked" from "not known" -- a
-        distinction they do not have.
+    Drops `named_in` rows with no `section_id` (an empty `collect`, not a real
+    citation). `named_by_book` is only ever stored as false, so absence is true.
     """
     found = dict(row)
     found["invented"] = json.loads(found["invented"]) if found.get("invented") else []

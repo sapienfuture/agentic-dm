@@ -9,18 +9,9 @@ import { Shell } from '@/components/product/Shell'
 import { auth, describeFailure, labAPI, tableAPI, type BookRow, type CampaignInfo } from '@/lib/api'
 
 /**
- * The way in: pick a table.
- *
- * THE CAMPAIGN IS THE CONTAINER, and it is now in the URL. Everything the
- * roadmap adds -- an entity profile a player can be sent a link to, a map, a
- * session -- needs to be addressable, and the app had exactly one route with
- * every piece of state in React. You could not bookmark a scene or reopen
- * where you were.
- *
- * "TABLE" IS THE WORD FOR THE PRODUCT, NOT FOR A CAMPAIGN. `palette.ts` spends
- * `sky` on "the table -- said in conversation, in no book", and the old Setup
- * drawer also called a campaign "your table". One of those had to give, and it
- * was not the provenance hue.
+ * The way in: pick a table. The campaign is the container, and it lives in the
+ * URL so everything is addressable. "Table" names the product, not a campaign
+ * (`sky` in `palette.ts` already means "the table", a provenance hue).
  */
 export default function Home() {
   const router = useRouter()
@@ -33,9 +24,8 @@ export default function Home() {
   const [book, setBook] = useState('')
   const [failed, setFailed] = useState('')
 
-  // A CALLBACK, NOT AN AWAIT IN THE EFFECT BODY. The same shape the lab uses:
-  // setState belongs in a promise callback, which is what the effect rule
-  // permits and what keeps a cascading render out of first paint.
+  // A callback, not an await in the effect body: setState in a promise callback
+  // keeps a cascading render out of first paint.
   const open = useCallback(() => {
     labAPI
       .campaigns()
@@ -45,8 +35,8 @@ export default function Home() {
         setLocked(false)
       })
       .catch((error) => {
-        // A 401 raises the Door through `auth.onRefused`; anything else is the
-        // API being unreachable, which must never read as "you have no tables".
+        // A 401 raises the Door via `auth.onRefused`; anything else is
+        // unreachable and must never read as "you have no tables".
         if (!String(error).includes('401')) setReachable(false)
         setLocked(false)
       })
@@ -59,9 +49,7 @@ export default function Home() {
     tableAPI.books().then((r) => setBooks(r.books)).catch(() => undefined)
   }, [open])
 
-  // A SLUG IS DERIVED, NOT ASKED FOR. It is the key every node this table will
-  // ever write carries, and it can never change -- so it is the last thing to
-  // put in front of somebody who has typed a name and wants to start playing.
+  // A slug is derived, not asked for: it keys every node and can never change.
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -88,10 +76,7 @@ export default function Home() {
           what you wrote are kept apart everywhere in here.
         </p>
 
-        {/* CAUTION IS NOT A SOURCE. This wore the "written for this campaign"
-            hue, so amber meant "your material" everywhere and "something is
-            wrong" here. Reliability is a glyph and muted text on its own axis,
-            which is what `palette.ts` has said all along. */}
+        {/* Caution is not a source: reliability is a glyph and muted text, not a hue. */}
         {!reachable && (
           <p className="mt-8 text-ui text-ink-dim">
             ⚠ Could not reach the API. This is not &ldquo;you have no
@@ -121,9 +106,7 @@ export default function Home() {
           )}
         </div>
 
-        {/* MAKING ONE WAS A SCRIPT. `store.create` had exactly one caller and
-            it was a command line, while this page said the lab could do it --
-            which was not true of the lab either. */}
+        {/* Making a table here, not only from the command line. */}
         <div className="mt-6">
           {making ? (
             <div className="flex flex-col gap-2 rounded-md bg-surface p-4 lit">

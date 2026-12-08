@@ -1,21 +1,10 @@
 #!/usr/bin/env python3
 """Print one chapter's UNVETTED canon for a human to read at gate G3.
 
-This is the only precision gate the pipeline has. Recall is monotone in
-candidate count, so it cannot rank extractors -- a regex shotgun outscores the
-tuned pipeline -- and a wiki oracle failed because 8 of the 13 core NPCs have no
-page. A hand read of all 30 LLM edges in chapter 3 found about a third wrong
-while all 37 derived edges were sound, which is why the accepted layer is not
-printed here at all: a reviewer's attention is the scarce resource, and spending
-it on edges that are already deterministic wastes it.
+The pipeline's only precision gate. Accepted (derived) edges are omitted to
+save reviewer attention. Grouped by relationship type, conflicts first.
 
     uv run python -m backend.scripts.review_queue the-village-of-barovia
-
-A TERMINAL report, not a JSON dump. It is grouped by relationship type because a
-reviewer judges `OWNS` claims as a set -- three tavern patrons promoted to
-owners is obvious in a group and invisible one edge at a time -- and conflicts
-are hoisted to the top because a contradiction is a stronger signal than any
-single edge's plausibility.
 """
 
 import argparse
@@ -28,17 +17,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from backend.canon.writer import ACCEPTED, CANON_PLANE, CONFLICTED
 from backend.core.database import neo4j_session
 
-#: Evidence spans run to a full sentence of book prose. Wrapped rather than
-#: truncated: the span IS the thing being reviewed, and a cut one would have a
-#: reviewer approving a claim on half of its support.
+#: Evidence spans are wrapped, never truncated: the span is what is reviewed.
 WRAP = 96
 
 
 def fetch_rows(session, chapter_slug: str) -> list[dict]:
     """Every non-accepted canon edge of one chapter, with its evidence.
 
-    Scoped by `plane` as well as `chapter_slug`: a campaign's own play may carry
-    a chapter slug for provenance, and it is not canon under review.
+    Plane-scoped too: campaign play may carry a chapter slug but is not canon.
     """
     return [
         dict(record)
@@ -67,8 +53,7 @@ def _edge_block(row: dict) -> list[str]:
     if row.get("status") == CONFLICTED:
         flags.append("LOST TO AN ACCEPTED EDGE")
     if row.get("endpoint_resolved"):
-        # The domain/range check is vacuous on these -- the endpoint was CHOSEN
-        # to satisfy it -- so a reviewer must not read a clean check as support.
+        # The endpoint was chosen to satisfy domain/range, so the check proves nothing.
         flags.append("endpoint chosen by constraint")
 
     head = f"  {row['source']} -> {row['target']}"
@@ -85,8 +70,7 @@ def _edge_block(row: dict) -> list[str]:
             )
         )
     else:
-        # Absence is itself review-relevant: an edge with no span is a claim
-        # with no stated support.
+        # No span means no stated support; say so.
         lines.append("    (no evidence span recorded)")
     if row.get("section_heading"):
         lines.append(f"    from: {row['section_heading']}")
@@ -94,10 +78,7 @@ def _edge_block(row: dict) -> list[str]:
 
 
 def render(chapter_slug: str, rows: list[dict]) -> str:
-    """The whole queue as one block of text.
-
-    Pure, so what a reviewer sees is assertable without a database.
-    """
+    """The whole queue as one block of text; pure, so testable without a database."""
     conflicted = [row for row in rows if row.get("conflict")]
     lines = [
         f"REVIEW QUEUE -- {chapter_slug}",
@@ -108,8 +89,7 @@ def render(chapter_slug: str, rows: list[dict]) -> str:
     ]
 
     if not rows:
-        # Printed rather than silent: an empty queue and a query that found the
-        # wrong chapter look identical otherwise.
+        # Printed: an empty queue otherwise looks like a wrong-chapter query.
         lines.append("  nothing proposed for this chapter.")
         return "\n".join(lines)
 

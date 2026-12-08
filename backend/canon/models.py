@@ -42,22 +42,15 @@ class Chapter:
 
 @dataclass
 class Section:
-    """One section of a chapter, with its chapter provenance.
-
-    A section starts at a heading no deeper than the chapter's derived area
-    depth, and any section too large for one extraction pass is subdivided at
-    its own next heading level -- see `sections.split_sections`.
-    """
+    """One section of a chapter, with its chapter provenance (see `sections.split_sections`)."""
 
     chapter_slug: str
     chapter_title: str
     heading: str
     index: int
     markdown: str
-    # The heading level this section starts at, or 0 for "unknown" -- the
-    # preamble, and every section from the `key` splitter, whose corpus assigns
-    # levels at random. `structure.py` derives containment from nesting, so a
-    # depth it cannot vouch for must be reported as absent rather than guessed.
+    # Heading level, or 0 for unknown (preamble, `key` splitter). `structure.py`
+    # derives containment from nesting, so an unvouched depth is absent, not guessed.
     depth: int = 0
     # The index of the nearest enclosing section, or -1. Depth 0 never has one.
     parent_index: int = -1
@@ -85,13 +78,10 @@ class CandidateNode:
     layer: str = ""
     chapter_slug: str = ""
     section_heading: str = ""
-    # `(chapter_slug, section_heading)` is not a unique key -- duplicate H2
-    # headings occur within a chapter (four "Treasure" sections in Chapter 4,
-    # three "Actions" sections in Appendix D). `section_index` is.
+    # The unique key: headings repeat within a chapter (several "Treasure" sections).
     section_index: int = -1
-    # How many distinct extraction samples produced this candidate -- see
-    # `backend.canon.consensus`. 0 means it was never voted on: a single-sample
-    # run, or an edge derived from document structure, which is deterministic.
+    # Distinct extraction samples that produced this (`backend.canon.consensus`);
+    # 0 means never voted on (single-sample run, or derived from structure).
     votes: int = 0
 
 
@@ -107,8 +97,7 @@ class CandidateEdge:
     chapter_slug: str = ""
     section_heading: str = ""
     section_index: int = -1
-    # See CandidateNode.votes. A derived structural edge keeps 0: it is not
-    # voted on, because it is the same deterministic computation every sample.
+    # See CandidateNode.votes; a derived structural edge keeps 0.
     votes: int = 0
 
 
@@ -116,15 +105,9 @@ class CandidateEdge:
 class GradeReport:
     """Recall against a golden subset, plus what to look at by hand.
 
-    Precision is deliberately absent: the golden set is not exhaustive, so an
-    unmatched candidate is usually a legitimate entity the key omits rather than
-    a fabrication. Scoring it would punish thoroughness.
-
-    `node_ceiling` / `edge_ceiling` are the best unambiguous recall this golden
-    subset admits at all -- the key graded against itself. Below 1.0 means the
-    key contains entries indistinguishable under the matcher, and no extractor
-    can reach the difference. Reported next to the score so a bar can never
-    again be set above what is achievable without anyone noticing.
+    No precision: the golden set is not exhaustive, so scoring unmatched candidates
+    would punish thoroughness. `node_ceiling` / `edge_ceiling` are the key graded
+    against itself, the best recall achievable, so no bar is set above it.
     """
 
     node_recall: float

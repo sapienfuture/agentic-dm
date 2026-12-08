@@ -3,27 +3,10 @@
     uv run python -m backend.scripts.build_book --dry-run
     uv run python -m backend.scripts.build_book --max-spend 2.50
 
-One chapter at a time, never in parallel: the write path replaces a chapter's
-canon in a single transaction, and two of those interleaving is the one way this
-pipeline could half-write a chapter.
-
-WHY A DRIVER RATHER THAN A SHELL LOOP. Three things have to happen between
-chapters and a `for` loop in bash does none of them: the verifier's exit code
-has to HALT the run rather than be swallowed, spend has to accumulate against a
-cap, and what happened to each chapter has to be recorded where a human can read
-it afterwards. The loop's own gates say exactly this -- G2 halts on a verifier
-anomaly, G5 halts on spend -- and a gate that only exists in a document is not a
-gate.
-
-IT HALTS, IT DOES NOT SKIP. A chapter that fails verification stops the run with
-its output intact. The alternative -- carry on and report at the end -- means a
-systematic fault discovered after twenty-four chapters instead of after one,
-which is the cost this project has already written into its gate list.
-
-COST IS ESTIMATED FROM THE ARTIFACT, not guessed. Each run records
-`run.total_calls`; the price per call comes from the one measurement this
-project has (chapter 3: 270 calls for roughly $0.05). It is an estimate and
-prints as one.
+PAID RUN: extraction spends; `--dry-run` first, and spend is capped (gate G5).
+One chapter at a time, never in parallel, so no chapter is half-written. A
+verifier failure halts the run (gate G2), it does not skip. Cost is estimated
+from each artifact's `run.total_calls`.
 """
 
 from __future__ import annotations
@@ -38,19 +21,14 @@ CANDIDATES = Path("data/canon/candidates")
 RUNS = Path("data/canon/runs")
 LOG = Path("data/canon/build-book.jsonl")
 
-#: Chapter 3's artifact records 270 calls for roughly $0.05. The only
-#: measurement available, and used as such rather than dressed up.
+#: From chapter 3's artifact (270 calls, about $0.05); an estimate.
 USD_PER_CALL = 0.05 / 270
 
-#: The vote settings the knowledge skill fixes. Repeated here as explicit
-#: arguments rather than relied on as defaults, so a reader of this file can see
-#: what the book is being built with.
+#: The knowledge skill's vote settings, passed explicitly so they're visible.
 SAMPLES, NODE_K, EDGE_K = "5", "1", "3"
 
-#: In-flight extraction calls. The book is 841 units x 3 layers x 5 samples =
-#: 12,615 calls; at the historical 6 that is 21 hours, at 40 about 3. The
-#: extractor's SDK backoff is raised to match, because a call that exhausts its
-#: retries drops its whole sample from the vote and fails the chapter.
+#: In-flight extraction calls. SDK backoff is raised to match: an exhausted
+#: retry drops a whole sample from the vote and fails the chapter.
 CONCURRENCY = "40"
 
 
@@ -87,9 +65,7 @@ def main() -> int:
                         help="Build just these chapters. Repeatable.")
     parser.add_argument("--start-at", metavar="SLUG",
                         help="Resume from this chapter, skipping earlier ones.")
-    # `--start-at` only expresses a contiguous tail. A chapter already built at
-    # the same settings sits wherever the book puts it, and re-extracting it is
-    # paying twice for an identical artifact.
+    # Skip chapters already built at these settings, wherever they sit.
     parser.add_argument("--skip", action="append", default=[], metavar="SLUG",
                         help="Leave these chapters alone. Repeatable.")
     parser.add_argument("--max-spend", type=float, default=2.50,
@@ -138,21 +114,14 @@ def main() -> int:
             note({"slug": slug, "stage": "extract", "ok": False, "output": output[-2000:]})
             return 1
 
-        # `--replace` on every chapter, including ones already written. The
-        # instruction was to build the whole book the same way, and a chapter
-        # left over from an earlier pipeline is exactly what that forbids.
+        # `--replace` everywhere: the whole book is built the same way.
         code, output = run([
             "uv", "run", "python", "-m", "backend.scripts.write_canon", str(artifact),
             "--chapter", slug, "--replace",
         ])
         if code != 0:
-            # A chapter with nothing in it is not a failure, and telling the two
-            # apart matters for exactly the chapters gate G2 was worried about.
-            # Appendix A is backgrounds and trinket tables: 69 candidates, all
-            # correctly rejected by the gazetteer, nothing in-world left. The
-            # write path refuses to write an empty chapter -- rightly, since an
-            # empty chapter is not a written one -- and the driver must not read
-            # that refusal as a fault in the pipeline.
+            # An empty chapter (e.g. Appendix A) is refused by the writer but is
+            # not a pipeline fault.
             if "no node survived the filters" in output:
                 calls, usd = spend_of(slug)
                 spent += usd

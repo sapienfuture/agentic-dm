@@ -4,58 +4,26 @@ import { useEffect, useRef, useState } from 'react'
 
 import { WhatWeKnow } from '@/components/product/WhatWeKnow'
 
-//: WHAT COUNTS AS "IN THE DIALOG" FOR TAB TO CYCLE THROUGH. Plain elements,
-//: because the overlay's own contents (a close button, an input, a "look it
-//: up" button, and whatever anchors `WhatWeKnow` renders once it has an
-//: answer) are all ordinary focusable things -- nothing here needs a
-//: `tabindex` audit to find.
+//: What counts as "in the dialog" for Tab to cycle through.
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
- * The table's memory, one keystroke from wherever you are.
+ * The table's memory, one keystroke from wherever you are (spec §5).
  *
- * A GESTURE, NOT A PLACE. Spec §5: reference used to live on one page, which
- * meant leaving Tonight, or Party, or the middle of the Journal, just to ask
- * who the burgomaster was. `WhatWeKnow` already answers that safely -- this
- * only changes where a player can reach it from, which is everywhere `Shell`
- * mounts it, once.
- *
- * NOT A NEW ANSWER. This wraps `WhatWeKnow` rather than reimplementing it, so
- * the retrieval-only promise -- `/api/table/ask` quotes what the table has
- * already been shown, with no model in the loop -- is made once and inherited
- * here, not restated and risked drifting.
- *
- * SAID ON ITS OWN FACE, because a player should not have to trust a docstring
- * they will never read. The line below is the same promise `WhatWeKnow`'s
- * comment makes, put where a reader of the SCREEN can see it.
- *
- * THE LISTENER IS CLEANED UP. It lives on `window` for the whole app, mounted
- * once in `Shell` -- a handler that outlives the component that added it is a
- * leak nothing in this suite would catch, so the effect below removes exactly
- * what it added.
- *
- * IT TAKES FOCUS, AND GIVES IT BACK. QA finding 15: `⌘K` opened the panel and
- * left focus on `<body>`, so the keyboard user who just used a keyboard
- * shortcut had to reach for the mouse anyway, and a screen reader never
- * announced that anything had opened at all -- no `role`, no `aria-modal`, no
- * label, Tab still walking the page behind it. The panel is a dialog now:
- * opening moves focus to the question input (the one control worth landing
- * on first), Tab loops within the panel while it is open rather than
- * escaping into the room behind it, and closing -- by Escape or the close
- * button -- returns focus to whatever had it before the gesture fired, so the
- * overlay is a detour, not a place a keyboard user gets stranded.
+ * Wraps `WhatWeKnow`, so its retrieval-only promise (`/api/table/ask` quotes
+ * what the table has been shown, no model) is made once and also said on
+ * screen. The `window` listener is removed on unmount. It is a dialog: focus
+ * moves to the input, Tab is trapped inside, and closing restores focus.
  */
 export function AskOverlay({ campaign }: { campaign: string }) {
   const [open, setOpen] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
-  // WHERE FOCUS CAME FROM, so closing can put it back. A ref, not state --
-  // this never needs to trigger a render, only to be read once on close.
+  // Where focus came from, so closing can put it back; a ref, never rendered.
   const returnFocusTo = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      // BOTH MODIFIERS, because not every table is on a Mac -- Cmd on macOS,
-      // Ctrl everywhere else that calls itself a "control" key.
+      // Cmd on macOS, Ctrl everywhere else.
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         returnFocusTo.current = document.activeElement as HTMLElement | null
@@ -70,10 +38,8 @@ export function AskOverlay({ campaign }: { campaign: string }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  // FOCUS MOVES IN, ONCE THE PANEL EXISTS TO RECEIVE IT -- and moves back OUT
-  // the moment it stops existing. One effect covers both halves of the trip,
-  // keyed on `open`, so opening and closing by ANY route (the shortcut, the
-  // close button, or Escape) land the same way.
+  // Focus moves in when the panel exists and back out when it closes, by any
+  // route (shortcut, close button, Escape).
   useEffect(() => {
     if (open) {
       panelRef.current?.querySelector<HTMLElement>('input')?.focus()
@@ -83,11 +49,8 @@ export function AskOverlay({ campaign }: { campaign: string }) {
     returnFocusTo.current = null
   }, [open])
 
-  // A FOCUS TRAP, BECAUSE IT FELL OUT CLEANLY ALONGSIDE THE REST OF THIS
-  // FIX -- not a separate undertaking. Tab and Shift+Tab cycle within the
-  // panel's own focusable elements instead of walking off the front or back
-  // edge into the 19 focusable elements of the room this overlay sits on top
-  // of.
+  // A focus trap: Tab and Shift+Tab cycle within the panel, not the room
+  // behind it.
   function trapTab(e: React.KeyboardEvent) {
     if (e.key !== 'Tab' || !panelRef.current) return
     const focusable = panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)
@@ -118,9 +81,7 @@ export function AskOverlay({ campaign }: { campaign: string }) {
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-ui font-medium text-ink">What we know</h2>
-            {/* THE PROMISE, ON ITS FACE. Matches `WhatWeKnow`'s own docstring:
-                no model is in the loop, so nothing shown here was written by
-                one. */}
+            {/* The promise on its face: no model in the loop. */}
             <p className="mt-0.5 text-meta text-ink-faint">
               Quoted, not generated -- this only repeats what your table has
               already been shown.

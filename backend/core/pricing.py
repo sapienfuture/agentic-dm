@@ -1,13 +1,8 @@
 """What a call cost, estimated from a table a human has to keep honest.
 
-The table is `pricing.yaml` beside this file. Nothing here fetches a rate, and
-nothing infers one: a model absent from the table has no price, and that is
-reported rather than guessed at, because a guessed rate looks exactly like a
-checked one once it reaches a dollar figure on a screen.
-
-`last_verified` travels with every estimate for the same reason. A cost is a
-claim about the outside world made by a file that may not have been touched in
-months, and the only defence a reader has is knowing how old it is.
+The table is `pricing.yaml` beside this file. A model absent from it has no price,
+reported rather than guessed. `last_verified` travels with every estimate so a
+reader knows how old the rate is.
 """
 
 from __future__ import annotations
@@ -21,10 +16,7 @@ import yaml
 
 DEFAULT_TABLE = Path(__file__).with_name("pricing.yaml")
 
-#: Rates are quoted per million tokens because that is how vendors quote them.
-#: Converting at the point of use rather than storing a per-token float keeps
-#: the number in the file identical to the number on the vendor's page, which is
-#: what makes the file checkable by a human at a glance.
+#: Per million tokens, as vendors quote, so the file matches the vendor's page.
 PER = 1_000_000
 
 
@@ -40,13 +32,7 @@ class Usage:
         return self.input_tokens + self.output_tokens
 
     def __add__(self, other: Usage) -> Usage:
-        """Two calls' usage, summed.
-
-        A turn is no longer one call: the agent may reach into the graph and
-        come back. Reporting only the final call would tell somebody a turn
-        cost a fraction of what it did, and the cost shown beside an answer is
-        the number a person paying for this actually acts on.
-        """
+        """Two calls' usage, summed: a turn may span several calls."""
         return Usage(
             input_tokens=self.input_tokens + other.input_tokens,
             output_tokens=self.output_tokens + other.output_tokens,
@@ -56,9 +42,7 @@ class Usage:
     def from_response(cls, response: Any) -> Usage:
         """Read an OpenAI response's usage block, tolerating its absence.
 
-        A streamed or mocked response may carry no usage at all. Zeroes are the
-        honest reading -- they show as zero on the dashboard rather than as a
-        plausible-looking number nobody can source.
+        A streamed or mocked response may carry none; zeroes are the honest reading.
         """
         usage = getattr(response, "usage", None)
         if usage is None:
@@ -76,9 +60,7 @@ class Cost:
     usd: float | None
     model: str
     last_verified: date | None
-    #: True when the model is not in the table at all. Distinct from a rate that
-    #: exists but nobody has confirmed: one is "we do not know what this costs",
-    #: the other is "we have a number of unknown age".
+    #: True when the model is not in the table at all (not merely unverified).
     unpriced: bool = False
 
     @property
@@ -104,9 +86,7 @@ def load_table(path: Path | str = DEFAULT_TABLE) -> dict[str, dict]:
 def models(path: Path | str = DEFAULT_TABLE) -> list[dict]:
     """Every model the dashboard may offer, with its rates and their age.
 
-    Order is the file's order, which is the author's chosen order -- cheapest
-    first here -- rather than alphabetical. A dashboard listing `gpt-4o` above
-    `gpt-4o-mini` invites the expensive click.
+    In file order (cheapest first), not alphabetical, so the expensive one isn't on top.
     """
     return [
         {
@@ -124,9 +104,7 @@ def models(path: Path | str = DEFAULT_TABLE) -> list[dict]:
 def estimate(model: str, usage: Usage, path: Path | str = DEFAULT_TABLE) -> Cost:
     """What that call probably cost, or an honest refusal to say.
 
-    Returns `usd=None` for a model the table does not list. The alternative --
-    falling back to some other model's rate, or to zero -- produces a number
-    that is wrong in a direction nobody can see.
+    `usd=None` for an unlisted model: never another model's rate or zero.
     """
     entry = load_table(path).get(model)
     if entry is None:

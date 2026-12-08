@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Harvest the Forgotten Realms Wiki's Curse of Strahd index into a local gazetteer.
 
-This is the only part of the gazetteer that touches the network. It fetches, hands the
-payloads to `backend.canon.wiki` to parse, and writes JSON. No LLM calls, no Neo4j, no
-extraction code touched -- wiring the result into the pipeline is a separate decision.
-
-The output lands under `data/`, which is gitignored, because the wiki's text is
-third-party CC-BY-SA content: ours to use, not ours to commit and redistribute.
+The gazetteer's only network step: fetch, parse via `backend.canon.wiki`, write
+JSON. Output goes under gitignored `data/`: the wiki text is third-party
+CC-BY-SA, ours to use but never to commit.
 
     uv run python -m backend.scripts.harvest_gazetteer --out data/gazetteer/curse-of-strahd.json
 """
@@ -27,9 +24,9 @@ from backend.canon.wiki import parse_pages_response as parse_pages
 
 DEFAULT_OUT = Path("data/gazetteer/curse-of-strahd.json")
 
-#: MediaWiki accepts 50 titles per query, so 677 entities cost ~14 calls, not 677.
+#: MediaWiki's max titles per query.
 BATCH_SIZE = 50
-#: Courtesy pause between calls. We are a guest on someone else's server.
+#: Courtesy pause between calls.
 DELAY_SECONDS = 0.5
 USER_AGENT = "agentic-dm canon gazetteer harvester (https://github.com/PythonAlchemist)"
 

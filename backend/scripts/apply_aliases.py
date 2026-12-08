@@ -3,25 +3,10 @@
     uv run python -m backend.scripts.apply_aliases --seed data/aliases/kftgv.yaml
     uv run python -m backend.scripts.apply_aliases --seed data/aliases/kftgv.yaml --apply
 
-THE SECOND HALF OF `propose_aliases`, AND THE IRREVERSIBLE ONE. That script asks
-a model which names are one thing and writes a file; this one carries the file
-into Neo4j after a person has read it. The split is the whole design: a model
-proposes, a human reads, a script applies.
-
-DRY-RUN IS THE DEFAULT and `--apply` is spelled out, as in `merge_duplicates`.
-Everything it deletes is regenerable by a re-write from the extraction
-artifacts, but "regenerable" is a thing to know before rather than after.
-
-IT MERGES THROUGH `merge_duplicates`, NOT THROUGH A SECOND IMPLEMENTATION. That
-module already knows how to repoint every edge of an entity, move its mentions,
-keep its spellings as aliases and fold the doubled mentions that repointing
-leaves behind -- and it learned the last of those from a defect nobody caught
-until they looked. A second merge here would be free to forget any of it.
-
-A NAME THAT RESOLVES TO SEVERAL ENTITIES IS REFUSED, not guessed at. In an
-anthology one name legitimately belongs to several adventures, and picking one
-would silently move another adventure's mentions into a heist they have nothing
-to do with. Refused whole, reported by name.
+The irreversible half of `propose_aliases`: a model proposes, a human reads
+the seed, this applies it. DELETES NODES: dry-run is the default (regenerable
+from extraction artifacts). Merges go through `merge_duplicates`. Ambiguous
+names, cross-adventure groups and keyed-room losers are refused, not guessed.
 """
 
 from __future__ import annotations
@@ -46,8 +31,7 @@ RETURN e.name AS name, collect(e.id) AS ids
 """
 
 
-#: A keyed area, read off the id -- `mint_id` resolves a keyed place to
-#: `(book, chapter, key)`, so `p15-guest-bathroom` carries its map key.
+#: A keyed area's id carries its map key, e.g. `p15-guest-bathroom`.
 _KEYED = re.compile(r"^[a-z]{1,2}\d+[a-z]?-")
 
 
@@ -57,12 +41,7 @@ def keyed(entity_id: str) -> bool:
 
 
 def chapter_of(entity_id: str) -> str:
-    """The adventure an id is scoped to, or "" for one the book holds book-wide.
-
-    The middle segment IS the scope -- `kftgv:the-stygian-gambit:the-heist` is
-    the Stygian Gambit's, and `kftgv:prisoner-13` has no middle segment because
-    it is the adventure itself rather than something inside one.
-    """
+    """The adventure an id is scoped to (its middle segment), or "" if book-wide."""
     parts = entity_id.split(":")
     return parts[1] if len(parts) > 2 else ""
 
@@ -74,17 +53,8 @@ def plan(
 ) -> tuple[list[Merge], list[str]]:
     """Turn read groupings into merges. Returns `(merges, refusals)`.
 
-    Pure over the name index, so what a seed WOULD do can be printed without a
-    write transaction open.
-
-    A STRUCTURAL HEADING IS NEVER A SPELLING OF ANYTHING. Its seed says so in
-    its first line -- "headings the book writes that are NOT it naming a thing"
-    -- and one got through anyway: `Planning the Heist` heads seven of the
-    thirteen adventures and was grouped under `Heist for the Golden Vault`,
-    which then held the heists of three of them and answered questions about
-    all three as one job. The spanning refusal below could not see it, because
-    that asks whether one NAME resolves across adventures and a heading resolves
-    to nothing at all.
+    Pure, so a plan prints without a write transaction. A structural heading is
+    never a spelling of anything.
     """
     merges: list[Merge] = []
     refused: list[str] = []
@@ -101,9 +71,7 @@ def plan(
 
         missing = [n for n in names if n not in by_name]
         if missing:
-            # The seed was written against a graph that has since changed --
-            # an earlier merge already folded this name, or a re-write dropped
-            # it. Not an error, but not something to apply blind either.
+            # The graph changed since the seed was written; report, don't apply blind.
             refused.append(f"{canonical!r}: no entity named {missing!r}")
             continue
         ambiguous = {n: by_name[n] for n in names if len(by_name[n]) > 1}
@@ -111,21 +79,7 @@ def plan(
             refused.append(f"{canonical!r}: {ambiguous!r} names more than one entity")
             continue
 
-        # A GROUP MAY NOT SPAN ADVENTURES. Every heist in this book is a
-        # heist, so `Heist`, `The Heist`, `Planning the Heist`, `Casino Heist`
-        # and `Vidorant's Next Heist` came back as one thing -- and one QUEST
-        # node scoped to the Stygian Gambit ended up holding the jobs of four
-        # separate adventures, with mentions in chapters its own scope forbids
-        # it from being scanned in.
-        #
-        # The existing refusal above catches a NAME that resolves to several
-        # entities. This catches a GROUP that reaches across several, which is
-        # the same anthology rule from the other side and did not fire because
-        # each of those names resolved perfectly well on its own.
-        #
-        # A book-wide member does not conflict: it legitimately belongs to no
-        # one adventure, which is why `chapter_of` returns "" rather than
-        # guessing.
+        # A group may not span adventures (book-wide members don't count).
         chapters = {c for n in names if (c := chapter_of(by_name[n][0]))}
         if len(chapters) > 1:
             refused.append(
@@ -135,16 +89,8 @@ def plan(
 
         survivor = by_name[canonical][0]
         losers = tuple(sorted(by_name[n][0] for n in names if n != canonical))
-        # A KEYED ROOM MAY NOT BE FOLDED AWAY. The book gave `P11` and `P15`
-        # separate keys because they are separate rooms, and a grouping that
-        # makes the main bathroom into the guest one is wrong however alike
-        # the names read. Same for `G19` and `G22` -- a north balcony and a
-        # south balcony -- and for the livery stables disappearing into the
-        # keys that open them.
-        #
-        # THE LOSER SIDE ONLY. A keyed room absorbing an unkeyed spelling of
-        # itself is the thing this script is for: `Reconstructed Shrine` really
-        # is what the section calls `Shrine`.
+        # A keyed room may not be a loser: separate keys are separate rooms.
+        # It may absorb an unkeyed spelling of itself.
         buried = [loser for loser in losers if keyed(loser)]
         if buried:
             refused.append(
@@ -166,12 +112,7 @@ def plan(
 
 
 def _structural_for(book: str) -> frozenset[str]:
-    """This book's scaffolding headings, normalised for comparison.
-
-    Read through `BookScheme` rather than from a path spelled here, because the
-    two books name different files and one seed shared between them would be
-    each book carrying the other's exceptions.
-    """
+    """This book's scaffolding headings, normalised; each book names its own seed."""
     from backend.canon.books import LEGACY as LEGACY_BOOK
     from backend.canon.books import SEEDS
     from backend.canon.books import load as load_book
@@ -218,18 +159,14 @@ def main() -> int:
         print("\nNothing changed. Re-run with --apply to merge.")
         return 0
 
-    # COUNTED BY WHATEVER `_apply` REPORTS, not by a list written out here. It
-    # gained a `renamed` tally and this did not, so every apply died on a
-    # KeyError after doing the merges -- the work landed and the summary
-    # crashed, which is the worst way round.
+    # Keyed by whatever `_apply` reports, so a new tally can't crash the summary.
     totals: dict[str, int] = defaultdict(int)
     with neo4j_session() as session:
         for merge in merges:
             tally = session.execute_write(_apply, merge, args.plane)
             for key, value in tally.items():
                 totals[key] += value
-        # After every merge, for the reason `merge_duplicates` gives: a section
-        # only holds two mentions of one entity once its entities are folded.
+        # After every merge, as in `merge_duplicates`.
         doubled = [
             dict(r) for r in session.run(_DOUBLED_MENTIONS, {"plane": args.plane})
         ]

@@ -15,29 +15,18 @@ import {
 import { Explain } from './ui'
 
 /**
- * What the conversation is holding, two ways.
+ * What the conversation is holding, two ways: the working set, which is the
+ * memory now the transcript is bounded, so "forgot" and "never knew" differ.
  *
- * Not the whole graph -- the working set, which is the MEMORY now that the
- * transcript is bounded to the current question. Seeing it is the only way to
- * tell "the agent forgot" apart from "the agent never knew".
- *
- * The LEDGER (this file) mirrors `Subgraph.render()` one-to-one: held
- * entities, then every relationship line, split derived/guessed. What the
- * developer reads IS what the model was shown, not a projection of it. That
- * exactness is why it is the default.
- *
- * The GRAPH (`SubgraphGraph`) shows what the ledger's reading order buries:
- * which names keep recurring across otherwise unrelated relationships. Its
- * node set deliberately includes far ends that are NOT held -- see the note
- * in that file for the measurement that forced it.
+ * The ledger (default) mirrors `Subgraph.render()` one-to-one, so it shows
+ * exactly what the model was shown. The graph (`SubgraphGraph`) shows which
+ * names recur, including unheld far ends.
  */
 
 type Edge = SubgraphView['edges'][number]
 
-/** One rendered relationship line: every far end an entity shares a direction,
- *  type and status with, on one line. Grouping is what keeps a hub readable --
- *  Strahd alone carried ~40 edges on a real turn, which grouped to ~20 lines
- *  and would otherwise have been 40. */
+/** One rendered relationship line: every far end sharing a direction, type
+ *  and status, grouped so a hub stays readable. */
 type Group = {
   dir: 'out' | 'in'
   rel: string
@@ -50,18 +39,15 @@ function groupEdges(name: string, edges: Edge[]): Group[] {
   for (const edge of edges) {
     const dir = edge.source === name ? 'out' : 'in'
     const other = dir === 'out' ? edge.target : edge.source
-    // `::` rather than a NUL separator. NUL cannot appear in the data either,
-    // but two of them made git treat this SOURCE FILE as binary -- no diff,
-    // no review. `dir` is in/out, `rel_type` is SCREAMING_SNAKE and `status`
-    // is accepted/proposed, so no colon can collide.
+    // `::`, not NUL: a NUL makes git treat this source file as binary. No
+    // field can contain a colon.
     const key = `${dir}::${edge.rel_type}::${edge.status}`
     const group = groups.get(key)
     if (group) group.others.push(other)
     else groups.set(key, { dir, rel: edge.rel_type, status: edge.status, others: [other] })
   }
-  // Derived before guessed, mirroring the two headings `Subgraph.render()`
-  // puts in front of the model; alphabetical within, so re-asking a question
-  // does not reshuffle the panel.
+  // Derived before guessed, as `Subgraph.render()` orders them; alphabetical
+  // within so the panel doesn't reshuffle.
   return [...groups.values()].sort(
     (a, b) =>
       Number(a.status !== 'accepted') - Number(b.status !== 'accepted') ||
@@ -83,10 +69,8 @@ function GroupLine({ group, held }: { group: Group; held: Map<string, SubgraphVi
   const guessed = group.status !== 'accepted'
   return (
     <li className="pl-4 leading-relaxed">
-      {/* No per-line Explain: forty dotted underlines drowned the panel. The
-          bright/dim encoding is explained once, on the footer's counts. Kept
-          hue-free deliberately -- colour already means how a NODE got here,
-          and a green rel label would read as "seeded". */}
+      {/* No per-line Explain (too noisy); the footer explains bright/dim.
+          Hue-free: colour already means how a node got here. */}
       <span className={guessed ? 'text-ink-dim' : 'font-medium text-ink'}>
         {group.dir === 'out' ? `${group.rel} →` : `← ${group.rel}`}
       </span>{' '}
@@ -105,9 +89,8 @@ export function SubgraphPanel({ view }: { view: SubgraphView | null }) {
   const shaped = useMemo(() => {
     if (!view) return null
     const held = new Map(view.nodes.map((n) => [n.name, n]))
-    // Every edge is shown under exactly ONE held endpoint -- the source when
-    // it is held, else the target. Under both, each node-to-node edge would
-    // appear twice and the counts in the footer would stop matching the list.
+    // Each edge appears under exactly one held endpoint (source if held), so
+    // footer counts match the list.
     const byOwner = new Map<string, Edge[]>()
     const orphans: Edge[] = []
     for (const edge of view.edges) {
@@ -147,9 +130,7 @@ export function SubgraphPanel({ view }: { view: SubgraphView | null }) {
           In this conversation
         </span>
         <div className="flex items-center gap-2">
-          {/* Both views read the same working set, so switching is free and
-              never costs a call -- worth making obvious by keeping the toggle
-              beside the turn counter rather than in the page's tab bar. */}
+          {/* Switching views costs no call, so the toggle sits by the turn counter. */}
           <div className="flex rounded-md border border-line">
             {(['ledger', 'graph'] as const).map((id) => (
               <button
@@ -176,10 +157,7 @@ export function SubgraphPanel({ view }: { view: SubgraphView | null }) {
         </p>
       )}
 
-      {/* Both stay MOUNTED. The graph keeps each name's position across turns
-          so the picture does not reshuffle under the reader, and that memory
-          lives in the component -- unmounting it on every toggle would throw
-          the layout away and defeat the point. */}
+      {/* Both stay mounted: the graph holds node positions across turns. */}
       {!empty && (
         <div className={mode === 'graph' ? 'min-h-0 flex-1' : 'hidden'}>
           <SubgraphGraph view={view} />
@@ -194,9 +172,7 @@ export function SubgraphPanel({ view }: { view: SubgraphView | null }) {
               : 'hidden'
           }
         >
-          {/* API order is kept: most recently touched first, which is also
-              reverse eviction order -- the list reads top-to-bottom as
-              "safest to next out the door". */}
+          {/* API order: most recently touched first, i.e. reverse eviction order. */}
           {view.nodes.map((n) => {
             const groups = groupEdges(n.name, shaped.byOwner.get(n.name) ?? [])
             const stale = n.turn < view.turn
@@ -204,24 +180,18 @@ export function SubgraphPanel({ view }: { view: SubgraphView | null }) {
               <div key={n.id}>
                 <div className="flex items-baseline gap-2">
                   <Explain text={HOW_LABEL[n.how] ?? n.how}>
-                    {/* THE SHAPE SAYS HOW IT ARRIVED, the brightness how
-                        strongly. The hues belong to `palette.SOURCE` and say
-                        where a sentence CAME FROM, which is a different axis. */}
+                    {/* Shape says how it arrived, brightness how strongly; hues are for
+                        sources only. */}
                     <span style={{ color: HOW_COLOUR[n.how] ?? '#a3a3a3' }}>
                       {HOW_GLYPH[n.how] ?? NOT_HELD_GLYPH}
                     </span>
                   </Explain>
                   <span className="font-medium text-ink">{n.name}</span>
                   <span className="truncate text-ink-faint">{n.labels.join('/')}</span>
-                  {/* NOT NAMED BY THE BOOK. Explicitly false only: a node the
-                      lookup could not find is left unmarked rather than
-                      described either way. */}
+                  {/* Explicitly false only; a failed lookup stays unmarked. */}
                   {n.named_by_book === false && (
                     <Explain text="No section of the book names this. It came from the extraction — a common noun title-cased into a name, or a name written for something the book only describes — so there is no sentence to quote about it. What it connects to may still be right.">
-                      {/* INVENTED, which is what the palette calls a name the
-                          model supplied with nothing behind it. This borrowed
-                          `sky`, which names THE TABLE -- something said in
-                          conversation -- and these were never said by anyone. */}
+                      {/* Invented, per the palette: the model supplied this name. */}
                       <span
                         className={`shrink-0 rounded-md border border-line px-1 text-label ${SOURCE.invented}`}
                       >
@@ -256,10 +226,8 @@ export function SubgraphPanel({ view }: { view: SubgraphView | null }) {
             )
           })}
 
-          {/* Eviction deletes a node's edges with it, so this should stay
-              empty -- but an edge both of whose ends are unheld would
-              otherwise vanish, and silently showing fewer relationships than
-              the model reads is the old panel's sin. */}
+          {/* Should stay empty, but never silently show fewer relationships than
+              the model reads. */}
           {shaped.orphans.length > 0 && (
             <div>
               <p className="text-ink-faint">between names not held:</p>

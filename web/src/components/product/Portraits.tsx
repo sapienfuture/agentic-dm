@@ -6,28 +6,16 @@ import { describeFailure, tableAPI, type Portrait } from '@/lib/api'
 import { useRuns } from '@/lib/role'
 import { CHROME, SOURCE, SOURCE_GLYPH } from '@/lib/palette'
 
-/** A draft nobody has kept. It lives in the browser and nowhere else -- see
- *  `/table/portrait/draft`, which stores nothing. */
+/** A draft nobody has kept. Lives only in the browser; the draft route stores nothing. */
 type Draft = { prompt: string; generator: string; image: string }
 
 /**
- * The pictures of an entity, each saying where it came from.
+ * The pictures of an entity, each saying where it came from. `origin` is
+ * `plane` for pixels: a printed face and an imagined one never render alike,
+ * so the mark sits on the picture in the same four hues.
  *
- * `origin` IS `plane` FOR PIXELS, and this is where a reader sees it. The
- * foundational promise -- a DM can tell the published book from what a model
- * invented -- does not stop at sentences, and an image is the most persuasive
- * medium the product has. A face the book printed and a face a model imagined
- * must never render alike, so the mark is ON the picture rather than in a
- * tooltip or an info panel a reader can fail to open.
- *
- * THE SAME FOUR HUES, NOT A FIFTH SCHEME. `palette.ts` already spends emerald
- * on the book, amber on yours and rose on invented; a portrait's origin is the
- * same question about a different medium, so it takes the same answer.
- *
- * THE EMPTY SLOT STAYS UNREMARKABLE. Almost every entity has no picture and
- * will for a long time. A dashed box with a "generate" button on every one of
- * them would make invention ambient, which is the drift the colour rule exists
- * to stop -- so the actions appear on the full profile and never on the popout.
+ * The empty slot stays unremarkable; a generate button on every one would make
+ * invention ambient. Actions appear on the full profile, never the popout.
  */
 
 const ORIGIN_HUE: Record<string, string> = {
@@ -36,8 +24,7 @@ const ORIGIN_HUE: Record<string, string> = {
   generated: SOURCE.invented,
 }
 
-/** The same four marks the rest of the product uses. An image's provenance is
- *  the same claim as a sentence's and gets the same grammar. */
+/** The same four marks as everywhere else: an image's provenance is a sentence's. */
 const ORIGIN_GLYPH: Record<string, string> = {
   book: SOURCE_GLYPH.book,
   uploaded: SOURCE_GLYPH.yours,
@@ -48,8 +35,7 @@ const ORIGIN_GLYPH: Record<string, string> = {
 export function kindMark(labels: string[]): string {
   if (labels.includes('NPC')) return '☙'
   if (labels.includes('LOCATION')) return '⌂'
-  // NOT `◇`: that glyph means "a model invented this" everywhere else in the
-  // product, and an item with no picture is not an invention.
+  // Not `◇`, which means "a model invented this".
   if (labels.includes('ITEM')) return '⬡'
   if (labels.includes('MONSTER')) return '✦'
   return '·'
@@ -73,16 +59,14 @@ export function Portraits({
   const [draft, setDraft] = useState<Draft | null>(null)
   const [note, setNote] = useState('')
   const file = useRef<HTMLInputElement>(null)
-  // A PLAYER SEES THE PICTURE AND NONE OF THE MACHINERY. Uploading is the
-  // DM's, and "imagine one" is a model -- which players do not get at all.
+  // A player sees the picture and none of the machinery (upload, imagine).
   const runs = useRuns(campaign)
 
   const load = useCallback(() => {
     tableAPI
       .portraits(entityId, campaign)
       .then((r) => setFound(r.portraits))
-      // An entity with no pictures and an API that is down look identical
-      // here, and neither is worth an error banner on a profile.
+      // No pictures and a down API look the same; neither merits an error here.
       .catch(() => undefined)
   }, [entityId, campaign])
 
@@ -146,10 +130,8 @@ export function Portraits({
         className={`${size} relative overflow-hidden rounded-md border border-line bg-surface/60`}
       >
         {primary ? (
-          // A PLAIN `<img>`, DELIBERATELY. The bytes come from our own API at
-          // a content-addressed URL, which is already immutable and already
-          // cached forever; `next/image` would need a loader configured for an
-          // origin it cannot know at build time.
+          // A plain `<img>`: content-addressed bytes from our own API, already
+          // immutable; `next/image` cannot know the origin at build time.
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={tableAPI.assetURL(primary.id)}
@@ -166,10 +148,7 @@ export function Portraits({
         )}
 
         {primary && (
-          // THE MARK IS ON THE PICTURE, in hue AND glyph. Not beside it, not
-          // on hover: a provenance signal a reader can miss is one that will
-          // be missed exactly when it matters -- and colour alone is nothing
-          // at all to a reader who cannot see the difference.
+          // The mark is on the picture, in hue and glyph, never on hover.
           <span
             className={`absolute inset-x-0 bottom-0 bg-ground/80 px-1 py-0.5 text-center text-label leading-tight ${
               ORIGIN_HUE[primary.origin] ?? 'text-ink-dim'
@@ -204,9 +183,7 @@ export function Portraits({
             className="hidden"
             onChange={(event) => onPick(event.target.files?.[0])}
           />
-          {/* NOT THE SCREEN'S PRIMARY ACTION. A chrome fill is spent once per
-              screen on the thing the screen is for, and a profile is for
-              reading -- adding a picture is housekeeping. */}
+          {/* Housekeeping, not the screen's primary action. */}
           <button
             onClick={() => file.current?.click()}
             disabled={busy}
@@ -215,16 +192,8 @@ export function Portraits({
             {busy ? 'working…' : found.length ? 'another picture' : 'add a picture'}
           </button>
 
-          {/* IMAGINING IS A SECOND, QUIETER ACTION. Not a button on every empty
-              slot -- that is what would make invention ambient, which is the
-              drift the whole colour rule exists to stop. It sits under the
-              upload, in plain text, on the full profile only. */}
-          {/* A CONTROL IS NOT A SOURCE. This button was rose -- the hue that
-              means "a model invented this" -- which is the exact violation the
-              palette rule exists to prevent: the colour stopped naming where
-              something came from and started naming what a button does. The
-              PICTURE it produces is marked invented; the button that asks for
-              one is chrome like every other control. */}
+          {/* Imagining is quieter: under the upload, on the full profile only. */}
+          {/* A control is not a source: the picture is marked invented, the button is chrome. */}
           <button
             onClick={imagine}
             disabled={busy}
@@ -241,8 +210,7 @@ export function Portraits({
                 alt="a suggested portrait, not yet kept"
                 className="w-full rounded-md"
               />
-              {/* NOTHING HAS BEEN STORED YET, and the words say so. A DM who
-                  walks away here leaves the graph exactly as they found it. */}
+              {/* Nothing stored yet, and the words say so. */}
               <p className={`label ${SOURCE.invented}`}>
                 {SOURCE_GLYPH.invented} imagined — not kept yet
               </p>
@@ -269,9 +237,7 @@ export function Portraits({
               value={note}
               onChange={(event) => setNote(event.target.value)}
               placeholder="anything to add?"
-              // THE BOOK'S SENTENCES ARE ALREADY IN THE PROMPT and this only
-              // refines them, which is why it is an afterthought of a field
-              // rather than the main event.
+              // The book's sentences are already in the prompt; this only refines.
               className={`w-36 rounded-md bg-surface px-1.5 py-0.5 text-label text-ink-dim`}
             />
           )}

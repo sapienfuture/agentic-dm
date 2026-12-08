@@ -4,24 +4,10 @@
         --accept "Mirabel|OWNS|Blood of the Vine Tavern"
     uv run python -m backend.scripts.accept_edges the-village-of-barovia --reject "..."
 
-`review_queue.py` prints the queue; this is the other half, and without it the
-queue was a list nobody could act on. The design has said since the accepted /
-proposed split was introduced that unverified edges go to a human -- but there
-was no way to record what the human decided, so every reviewed edge stayed
-proposed and the agent went on hedging about facts somebody had already checked.
-
-WHAT ACCEPTANCE MEANS, precisely: a person read the edge against the book's own
-sentence and found it true. It does not mean a model agreed, or that votes were
-unanimous -- `Mirabel OWNS Blood of the Vine Tavern` had five of five votes and
-sat proposed beside `Madam Eva LOCATED_IN` the same tavern, which had none and
-sat accepted. Vote count is not evidence of truth; it is evidence of agreement.
-
-THE DECISION IS RECORDED, NOT JUST APPLIED. `reviewed_by` and `reviewed_at` land
-on the edge, so a later reader can tell an edge a human accepted from one the
-pipeline derived -- both end up `accepted`, and without the stamp they would be
-indistinguishable. A rejected edge is stamped and left in place rather than
-deleted: knowing an edge was examined and refused is worth more than its absence,
-which reads identically to never having been proposed.
+The other half of `review_queue.py`. Acceptance means a person read the edge
+against the book's sentence and found it true; votes measure agreement, not truth.
+`reviewed_by`/`reviewed_at` stamp the decision, and a rejected edge is stamped
+and kept, since "examined and refused" beats absence.
 """
 
 from __future__ import annotations
@@ -39,9 +25,7 @@ from backend.canon.writer import CANON_PLANE
 ACCEPTED = "accepted"
 REJECTED = "rejected"
 
-#: Matched on NAMES rather than ids, because a reviewer is reading the queue's
-#: rendered output, which prints names. The chapter scopes it, so two entities
-#: sharing a name in different chapters cannot be confused.
+#: Matched on names (what the queue prints), scoped to the chapter.
 SET_STATUS = """
 MATCH (a:Entity {plane:$plane})-[r]->(b:Entity {plane:$plane})
 WHERE a.name = $source AND b.name = $target AND type(r) = $rel_type
@@ -54,9 +38,7 @@ RETURN count(r) AS c
 def parse_spec(spec: str) -> tuple[str, str, str]:
     """`Source|REL_TYPE|Target`.
 
-    Pipe-separated because every one of the book's names contains spaces and
-    several contain commas, colons and apostrophes -- `The Blade of Truth: The
-    Uses of Logic...` is a real entity. A pipe appears nowhere in the corpus.
+    Pipes, because names contain spaces, commas and colons; no pipe is in the corpus.
     """
     parts = [part.strip() for part in spec.split("|")]
     if len(parts) != 3 or not all(parts):
@@ -109,9 +91,7 @@ def main() -> int:
             for status, specs in ((ACCEPTED, args.accept), (REJECTED, args.reject)):
                 for spec in specs:
                     changed = set_status(session, args.chapter, spec, status, args.by)
-                    # A spec that matched NOTHING is reported loudly. Silently
-                    # doing nothing is how a reviewer comes to believe they have
-                    # cleared a queue they have not touched.
+                    # A spec that matched nothing is reported loudly.
                     mark = "ok" if changed else "NO MATCH"
                     print(f"  {status:<8} {spec}  [{mark}]")
                     if not changed:

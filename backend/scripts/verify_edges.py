@@ -3,20 +3,9 @@
     uv run python -m backend.scripts.verify_edges --book cos --per-stratum 40
     uv run python -m backend.scripts.verify_edges --book kftgv --per-stratum 60
 
-READS AND REPORTS. Nothing here writes to the graph: the output is a rate and a
-list of failures a person can check, and what to do about them is a separate
-decision made with that number in hand.
-
-WHY STRATIFIED BY VOTE COUNT. Curse of Strahd was extracted with five samples
-and an edge kept only if three found it; the heist anthology was extracted once
-and keeps everything. If consensus works, the supported-rate should climb with
-the vote count -- and that is the question that decides whether re-extracting a
-book at five samples is worth its cost. It has never been measured. The figure
-this project quotes about itself, "roughly a third are wrong", comes from one
-hand read of thirty edges in a single chapter.
-
-`backend/canon/edge_check.py` holds the rules a verdict is checked against and
-is the file to read first.
+Paid: a judge model reads each sampled edge. Writes nothing unless `--write`,
+which only stamps verdicts. Stratified by vote count to test whether consensus
+raises the supported rate. Read `backend/canon/edge_check.py` first.
 """
 
 from __future__ import annotations
@@ -38,8 +27,7 @@ from backend.core.database import read_only_session
 MODEL = "gpt-4o-mini"
 SEED = 20260824
 CONCURRENCY = 8
-#: Edges per call. Small enough that every one gets read, large enough that the
-#: instructions are not re-sent per edge.
+#: Edges per call: small enough to read each, large enough to amortise instructions.
 BATCH = 10
 
 _EDGES = """
@@ -50,10 +38,7 @@ RETURN elementId(r) AS eid, a.name AS source, type(r) AS rel_type, b.name AS tar
        r.evidence AS evidence, coalesce(r.votes, 0) AS votes
 """
 
-#: The verdict, stamped on the edge it is about. ADDITIVE: nothing is deleted
-#: and nothing is hidden here, so a wrong verdict costs a property and not an
-#: edge. What the read path does with it is a separate decision, made after
-#: somebody has looked at the numbers.
+#: The verdict, stamped on its edge. Additive: nothing is deleted or hidden.
 _STAMP = """
 MATCH ()-[r]->() WHERE elementId(r) = $eid
 SET r.evidence_check = $verdict, r.evidence_check_why = $why
@@ -116,8 +101,7 @@ def main() -> int:
     for edge in edges:
         by_votes[edge["votes"]].append(edge)
 
-    # Seeded, so two runs judge the same edges and a change in the rate is a
-    # change in the edges rather than in which ones got looked at.
+    # Seeded, so two runs judge the same edges.
     if args.all:
         sample = edges
     else:
@@ -167,9 +151,7 @@ def main() -> int:
         print(f"\nstamped {len(verdicts)} edges with `evidence_check`")
         unjudged = len(sample) - len(verdicts)
         if unjudged:
-            # Left unstamped rather than defaulted: an edge nobody judged is
-            # not an edge that passed, and a reader must be able to tell those
-            # apart.
+            # Left unstamped: unjudged is not passed.
             print(f"  {unjudged} edge(s) got no verdict and were left unstamped")
 
     if args.out:

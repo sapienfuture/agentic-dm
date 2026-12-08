@@ -8,9 +8,9 @@ from pydantic import BaseModel, Field
 class SpeakerRole(str, Enum):
     """Role of a speaker in the session."""
 
-    DM = "dm"  # Dungeon Master
-    PLAYER = "player"  # Player
-    UNKNOWN = "unknown"  # Unknown role
+    DM = "dm"
+    PLAYER = "player"
+    UNKNOWN = "unknown"
 
 
 class Speaker(BaseModel):

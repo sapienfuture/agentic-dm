@@ -1,13 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Which nav tab lights up under a map, sat in by a DM or a player.
- *
- * THIS FILE HAD NO ROLE AWARENESS AT ALL before this test -- `section="play"`
- * was hardcoded, a DM's own tab, so a player following a map link saw
- * nothing selected in their own nav. `useRuns` is gated on `runs === true`,
- * never truthiness, because the in-flight `null` while the seat is unknown
- * must land a reader on the narrower, player-safe tab -- not the DM's, and
- * not a flash of one followed by the other.
+ * Which nav tab lights up under a map, sat in by a DM or a player. The
+ * in-flight `null` must land on the player-safe tab, never the DM's.
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -61,9 +55,7 @@ describe('the section a map page hands its own Shell', () => {
   })
 
   it('lands an unresolved seat on the maps tab, not the DM one', async () => {
-    // `null` is "not known yet", not "player" -- but the tab offered while it
-    // resolves must be the narrower one, so failing closed here means the
-    // player's view, never the DM's.
+    // `null` is "not known yet": fail closed to the player's tab.
     runs = null
     render(<MapPage />)
     expect(screen.getByTestId('shell').dataset.section).toBe('maps')

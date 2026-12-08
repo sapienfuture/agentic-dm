@@ -1,19 +1,9 @@
 // @vitest-environment jsdom
 /**
- * The name-popout inside the section reader, and the mark that may never
- * reach a player through it.
- *
- * `◇ INVENTED` IS THE DM'S. `player/reader.py` sends `named_by_book` to a
- * player -- right beside the deliberate `null AS invented` -- so the payload
- * alone does not stop `EntityCard` (in `SectionReader.tsx`) from saying "no
- * section of the book says this name" to the people least able to check it.
- * `/lab` is reached by a player too, token in hand, through the same `Door`
- * a DM uses. The gate is `runs === true`, and this file is what holds it
- * there.
- *
- * THE PROSE IS TESTED, NOT ONLY THE GLYPH. Both blocks read the same flag,
- * and a fix that gated the mark and forgot the paragraph would leak the
- * identical sentence in body text.
+ * The name-popout inside the section reader, and the mark that may never reach
+ * a player through it. `named_by_book` reaches players and `/lab` is open to
+ * them, so the `runs === true` gate on `◇ INVENTED` is held here, for the prose
+ * as well as the glyph.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,9 +12,7 @@ import type { SectionRead, Whoami } from '@/lib/api'
 
 let seat: Whoami = { identified: true, role: 'player', reader: 'kira' }
 
-// HOISTED, because `vi.mock`'s factory is itself hoisted above every other
-// top-level statement in this file -- a `const` declared below it would still
-// be in its temporal dead zone the first time the factory runs.
+// Hoisted, because `vi.mock`'s factory runs before other top-level statements.
 const { SECTION } = vi.hoisted(() => ({
   SECTION: {
     section_id: 'cos:the-thing',
@@ -106,8 +94,7 @@ describe('the invented mark on the section reader popout', () => {
 
   it('is never shown to a player, in either the mark or the prose', async () => {
     await openThePopout()
-    // Waits for the seat to arrive, so this cannot pass merely by asserting
-    // against the in-flight state.
+    // Waits for the seat, so this cannot pass on the in-flight state.
     await waitFor(() => expect(screen.getByText('The book.')).toBeTruthy())
     expect(screen.queryByText('Not named in the book.')).toBeNull()
     expect(screen.queryByText(PROSE)).toBeNull()
@@ -121,8 +108,7 @@ describe('the invented mark on the section reader popout', () => {
   })
 
   it('shows a player nothing while the seat is still unknown', async () => {
-    // `role.ts` documents `null` as "not known yet", and a mark that renders
-    // for a frame and vanishes is the failure this gate is `=== true` for.
+    // `null` means "not known yet"; a mark must not flash for a frame.
     let answer: (who: Whoami) => void = () => {}
     const held = new Promise<Whoami>((resolve) => {
       answer = resolve
@@ -144,8 +130,7 @@ describe('the invented mark on the section reader popout', () => {
     const name = await screen.findByTitle('Side Room 2')
     fireEvent.click(name)
 
-    // The popout is open (its "back" control is present) but neither the
-    // mark nor the prose has appeared while the seat is unresolved.
+    // The popout is open, but neither mark nor prose shows while the seat is unresolved.
     await screen.findByText('back (esc)')
     expect(screen.queryByText('Not named in the book.')).toBeNull()
     expect(screen.queryByText(PROSE)).toBeNull()

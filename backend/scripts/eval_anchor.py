@@ -6,42 +6,9 @@
     uv run python -m backend.scripts.eval_anchor --compare before.json after.json
     uv run python -m backend.scripts.eval_anchor --model gpt-4o-mini   # SPENDS
 
-COSTS NOTHING BY DEFAULT, like `eval_retrieval` and unlike `eval_answers`:
-retrieval is deterministic and `suggest_anchor` is a pure function over it.
-
-TEN CASES IS TEN CASES. A model run over them moves on resampling, and this
-harness reports no interval -- the answer eval's warning applies here in
-spirit: a two-case difference is not a result. What it can settle is a
-difference of the size actually seen, 4 of 10 against 8 of 10, where the four
-that flipped are exactly the four the deterministic rule is documented to get
-wrong.
-
-`--model` SCORES THE OTHER RULE, and spends. Every path that drafts something
-now refines the deterministic guess with `place_it`, which asks a model which
-beat the material comes after over the closed list of passages it was written
-against. Wiring that in on the strength of its docstring would have been faith;
-this is how the two are compared on the same ten cases.
-
-WHY THIS EXISTS. `evals/anchor-cases.yaml` was written carefully -- multi-accept
-semantics, a `why` on every case -- and nothing read it. A measurement that
-never runs is a design document, and this one describes the weakest link in the
-store flow: `suggest_anchor` answers "which section does the subject name most",
-which comes apart from "which beat is this" on any scene about GETTING
-somewhere. A fight on the voyage to Revel's End scores the prison at seven
-mentions and the voyage at two, so the suggestion lands after the party has
-already arrived.
-
-EVERY DEFENSIBLE ANSWER COUNTS, which is the seed's own rule and not a
-softening. A beat can honestly sit in more than one place -- a scene of the
-party arriving at a camp is defensible after the beat that sends them or after
-the one where they get there -- and a measurement insisting on a single id
-would score good suggestions as failures and teach whoever reads it to distrust
-the number.
-
-THE MISS IS PRINTED WITH ITS `why`. A bare "6/10" says nothing about which way
-the suggestion was wrong, and the two ways matter differently: landing in the
-right chapter and the wrong beat is a ranking problem, landing in another
-adventure entirely is the anthology rule failing.
+Free by default (`suggest_anchor` is deterministic). `--model` scores the
+model rule `place_it` and SPENDS. Ten cases, no interval: a two-case difference
+is not a result. Any accepted id counts; misses print with their `why`.
 """
 
 from __future__ import annotations
@@ -67,9 +34,7 @@ def score(case: dict, suggested: str, chapters: tuple[str, ...]) -> dict:
         "accept": accept,
         "suggested": suggested,
         "hit": hit,
-        # RIGHT CHAPTER, WRONG BEAT is a different failure from another
-        # adventure entirely: one is ranking inside a chapter, the other is the
-        # anthology rule not holding. A single pass rate hides which.
+        # Right chapter, wrong beat (ranking) vs another adventure (anthology rule).
         "right_chapter": bool(suggested) and suggested.split("#")[0] in wanted_chapters,
         "chapters": list(chapters),
     }
@@ -83,8 +48,7 @@ def summarize(rows: list[dict]) -> dict:
         "cases": total,
         "hits": len(hits),
         "rate": len(hits) / total if total else 0.0,
-        # Counted apart, never folded into the rate: a near miss is still a
-        # miss to a DM, who has to move the card.
+        # Counted apart, never folded into the rate: a near miss is still a miss.
         "right_chapter_wrong_beat": len(near),
         "elsewhere": total - len(hits) - len(near),
         "missed": [r["id"] for r in rows if not r["hit"]],
@@ -148,11 +112,7 @@ def _compare(before: Path, after: Path) -> int:
 
 
 def _with_model(cases, retrievers, model: str) -> list[dict]:
-    """The same cases, scored through `place_it`.
-
-    SEQUENTIAL AND UNCONCURRENT, deliberately: ten cheap calls, and a harness
-    that raced them would be harder to read than the thing it measures.
-    """
+    """The same cases, scored through `place_it`, sequentially on purpose."""
     import asyncio
 
     from openai import AsyncOpenAI
@@ -169,9 +129,7 @@ def _with_model(cases, retrievers, model: str) -> list[dict]:
             client, subject=case["subject"], body="",
             shown=sources(retrieval), model=model,
         )
-        # FALLS BACK EXACTLY AS THE APP DOES. `place_it` returns "" when it
-        # cannot answer and every caller keeps the deterministic guess, so
-        # scoring the empty string would measure a path nothing takes.
+        # Fall back to the deterministic guess on "", as the app does.
         deterministic, chapters = suggest_anchor(retrieval)
         return score(case, chosen or deterministic, chapters)
 
@@ -204,9 +162,7 @@ def main() -> int:
     from backend.canon.retrieval import CanonRetriever
 
     cases = yaml.safe_load(args.cases.read_text())["cases"]
-    # ONE RETRIEVER PER BOOK, and the book comes from the CASE -- the same rule
-    # `eval_retrieval` follows, and for the same reason: a suite spanning two
-    # books cannot be run against the wrong one by forgetting a flag.
+    # One retriever per book, chosen by the case, not a flag.
     retrievers: dict[str, CanonRetriever] = {}
     rows = []
     for case in cases:
@@ -238,9 +194,7 @@ def main() -> int:
             print(f"    {cid:5} {'hit' if was else 'miss'} -> "
                   f"{'hit' if now else 'miss'}")
     if args.save:
-        # WHEN A MODEL RAN, THAT IS THE RUN WORTH RECORDING -- it is the rule
-        # the app actually files by. The deterministic number is still printed
-        # above as the floor it has to beat.
+        # Record the model run when there is one: it is what the app files by.
         keep = placed_rows or rows
         _save(args.save, args.label, keep, summarize(keep))
         print(f"\n  saved to {args.save}")

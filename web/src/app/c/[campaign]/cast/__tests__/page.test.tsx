@@ -1,12 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The room that did not exist: everyone the table has met.
- *
- * Covers the two guarantees the fix-round review found untested: the alias
- * is the only name that ever appears, and the provenance mark reads `plane`
- * (where the FIGURE came from), never `as_name` (a property of the reveal,
- * not of the figure) -- see the page's own docstring for the full ruling.
- * Also covers the N-safe grid at both ends: one member and nine.
+ * Everyone the table has met. Pins that only the alias appears, that the
+ * provenance mark reads `plane`, never `as_name`, and the grid at one and nine.
  */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -26,11 +21,8 @@ vi.mock('@/lib/api', async (orig) => {
     tableAPI: {
       ...real.tableAPI,
       cast: async () => ({ cast: castRows }),
-      // MOCKED SO THE REAL `Shell` DOES NOT REACH THE NETWORK. This file
-      // mounts the page whole, `Shell` included, and `Shell` asks `whoami`
-      // for the nav. Unmocked that is a live fetch which rejects after the
-      // jsdom environment is torn down, and vitest reports the rejection as
-      // an unhandled error and exits 1 -- intermittently, on timing alone.
+      // Mocked so the real `Shell`'s `whoami` doesn't fetch after jsdom teardown
+      // (an intermittent unhandled rejection).
       whoami: async () => ({ identified: true, role: 'player', reader: 'kira' }),
       assetURL: (id: string) => `https://assets.test/${id}`,
     },
@@ -55,10 +47,8 @@ function member(over: Partial<CastMember>): CastMember {
 
 describe('Cast', () => {
   it('shows only the alias a member was met under, never the true name', async () => {
-    // The payload itself never carries the true name -- `cast_for` resolves
-    // it server-side -- so this pins the frontend half of that guarantee:
-    // rendering `name` as given, never reconstructing it from `as_name` or
-    // anything else.
+    // The server never sends the true name; render `name` as given, never
+    // rebuilt from `as_name`.
     castRows = [
       member({ id: 'e-coachman', name: 'the coachman', as_name: 'the coachman' }),
     ]
@@ -68,9 +58,8 @@ describe('Cast', () => {
   })
 
   it('marks a campaign-plane member YOURS and a canon one BOOK, from plane, not as_name', async () => {
-    // Both rows carry the SAME `as_name` (aliased) so a regression back to
-    // reading `as_name` for provenance -- the exact bug this round fixed --
-    // would print the same mark on both instead of one of each.
+    // Same `as_name` on both, so reading it for provenance would show one mark
+    // twice.
     castRows = [
       member({ id: 'e-yours', name: 'Ireena', plane: 'campaign', as_name: 'the wanderer' }),
       member({ id: 'e-book', name: 'Ismark', plane: 'canon', as_name: 'the wanderer' }),
@@ -82,11 +71,8 @@ describe('Cast', () => {
   })
 
   it('asserts nothing when the graph never recorded a plane', async () => {
-    // `CAST_PLAYER` selects `coalesce(e.plane, '') AS plane`, so '' is a real
-    // row the query author anticipated. Mapping it to BOOK stamps "a published
-    // book says this" on a figure whose origin nobody knows -- and `Tonight`
-    // already renders no mark for exactly this case, so the two rooms that
-    // exist to agree would disagree.
+    // An empty plane is a real row: it gets no mark, as in `Tonight`, never
+    // the book's.
     castRows = [member({ id: 'e-unknown', name: 'Nobody knows', plane: '' })]
     render(<CastPage />)
     await screen.findByText('Nobody knows')

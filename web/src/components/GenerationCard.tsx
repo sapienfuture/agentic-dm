@@ -8,23 +8,14 @@ import { ClusterReview } from './ClusterReview'
 /**
  * One draft, with its three sources kept apart, and the button that is the gate.
  *
- * THE SPLIT IS SHOWN, NOT SUMMARISED. A DM acting on this at a table cannot
- * afford to mistake an invented detail for the book's text, so what came from
- * canon, what came from the conversation and what the model supplied are three
- * lists a person reads before approving -- never one blended paragraph.
- *
- * NOTHING HERE IS IN THE GRAPH until Store is pressed. That is the whole shape
- * of the flow: a model proposes, a human reads, one step applies.
+ * Canon, conversation and invention are separate lists a DM reads before
+ * approving, never one blended paragraph. Nothing is in the graph until Store.
  */
-//: The kinds that CONTAIN things, and so have a cast worth asking about. An
-//: NPC or a monster IS one thing; asking it what it contains is a question
-//: with no answer, so the control is not offered. Mirrors `CLUSTER_KINDS` in
-//: `dm_agent`, which decides the same thing on the way out.
+//: Kinds that contain things, so asking for their cast makes sense.
+//: Mirrors `CLUSTER_KINDS` in `dm_agent`.
 const CAN_CONTAIN = new Set(['quest', 'scene', 'encounter'])
 
-//: The kinds that ARE a position in the running order rather than a write-up
-//: about something. A quest is not one: it spans the adventure rather than
-//: happening at a point in it.
+//: Kinds that are a position in the running order (a quest spans it).
 const PLAYS_SOMEWHERE = new Set(['scene', 'encounter'])
 
 
@@ -45,26 +36,17 @@ export function GenerationCard({
    *  cast asked for after the fact. */
   book: string
   onStored?: () => void
-  /** Throw the draft away. Nothing was written, so this is the whole of it --
-   *  but without it the only exit from a draft you do not want is to scroll
-   *  past it forever. */
+  /** Throw the draft away; nothing was written, so this is all of it. */
   onDiscard?: () => void
-  /** Ask for the same thing again with one change. Absent where revision has
-   *  nowhere to put the answer -- the chat card is a message in a transcript,
-   *  not a pane that can be replaced. */
+  /** Ask again with one change. Absent where the answer has nowhere to go
+     *  (the chat card is a transcript message). */
   onRevise?: (note: string) => void
   busy?: boolean
 }) {
   const [body, setBody] = useState(card.body)
-  // AN EXPANSION STARTS UNPLACED, matching what `expand` does on the server:
-  // a character's write-up is not an episode, and defaulting it into the
-  // running order would tell the table to play "The Red Barge" as a scene. A
-  // DM can still place one deliberately.
-  //
-  // UNLESS IT IS AN EPISODE. A scene or an encounter IS a position -- that is
-  // what distinguishes it from a write-up -- so fleshing one out and leaving
-  // it nowhere is the one case where the default is wrong. Reachable since
-  // those two became element kinds and a quest could mint them as stubs.
+  // An expansion starts unplaced, matching `expand` on the server: a
+  // write-up is not a scene. Unless it is an episode (scene or encounter),
+  // which is a position by definition.
   const [anchor, setAnchor] = useState(
     card.expands && !PLAYS_SOMEWHERE.has(card.kind) ? '' : (card.anchor ?? ''),
   )
@@ -74,13 +56,8 @@ export function GenerationCard({
   const [plan, setPlan] = useState<ClusterPlan | null>(null)
   const [clusterBody, setClusterBody] = useState<Record<string, unknown> | null>(null)
 
-  // STABLE ACROSS RENDERS, and the effect that calls it lists it as a
-  // dependency. As an inline arrow this was a new function every render, so:
-  // plan arrives -> setPlan/setClusterBody -> re-render -> new identity ->
-  // ClusterReview's effect sees changed deps -> plans again, for as long as the
-  // card is on screen. Each turn is a POST to `/homebrew/plan-cluster`.
-  // `ClusterReview` carries a comment memoising `card.elements` against this
-  // exact loop; the hole came back one prop over.
+  // Stable across renders: `ClusterReview`'s effect depends on it, and an
+  // inline arrow re-planned (a POST to `/homebrew/plan-cluster`) every render.
   const onClusterPlanned = useCallback(
     (next: ClusterPlan | null, body: Record<string, unknown>) => {
       setPlan(next)
@@ -88,9 +65,8 @@ export function GenerationCard({
     },
     [],
   )
-  //: A cast asked for AFTER the draft was written, when the pass that runs at
-  //  write time found nothing. Held beside the card rather than in it: the
-  //  card is what the model returned and stays that.
+  //: A cast asked for after the draft, held beside the card so the card
+  //  stays what the model returned.
   const [found, setFound] = useState<GeneratedReply | null>(null)
   const [finding, setFinding] = useState(false)
 
@@ -101,9 +77,7 @@ export function GenerationCard({
     setFinding(true)
     setFailed('')
     try {
-      // THE BODY AS IT NOW STANDS, not as it was generated. By the time a DM
-      // notices the cast is missing they have usually edited the prose, and
-      // annotating what the model first wrote would read the wrong scene.
+      // The body as it now stands: the DM has usually edited the prose.
       const cast = await labAPI.findElements(
         body, shown.subject, shown.kind, book, campaign, card.model ?? '',
       )
@@ -118,24 +92,18 @@ export function GenerationCard({
     }
   }
   const isCluster = (shown.elements?.length ?? 0) > 0
-  // A draft ABOUT something that already exists takes the expand path. The
-  // minting path would raise `AlreadyStored` -- correctly, since a second
-  // Captain Saltmarrow is not what "tell me more about him" means.
+  // A draft about something existing takes the expand path; minting would
+  // raise `AlreadyStored`.
   const isExpansion = Boolean(card.expands)
-  // A REWRITE REPLACES. `write` would mint a second entity of the same name
-  // and `AlreadyStored` would refuse it -- correctly, since two sea battles is
-  // not what "build this out" means. So storing a revision is an edit of the
-  // section it revises, which is also why it needs no anchor: it already has
-  // the position of the thing it is replacing.
+  // A rewrite replaces: storing a revision edits the section it revises
+  // (minting would hit `AlreadyStored`), so it needs no anchor.
   const isRevision = Boolean(card.revises)
-  // A collision is a question only a person can answer, so it BLOCKS the
-  // write rather than resolving itself in either direction.
+  // A collision is a question only a person can answer, so it blocks the write.
   const blocked = isCluster && plan !== null && !plan.storable
 
   const edited = body.trim() !== card.body.trim()
-  //: What to change, while a DM is typing it. A revision keeps the shape and
-  //  changes one thing; editing the prose by hand changes the words and keeps
-  //  the citations, which is a different move for a different moment.
+  //: What to change, while a DM types it. A revision keeps the shape and
+  //  changes one thing; hand-editing keeps the citations.
   const [note, setNote] = useState('')
 
   const store = async () => {
@@ -143,9 +111,8 @@ export function GenerationCard({
     setBusy(true)
     setFailed('')
     try {
-      // A cluster posts the payload the REVIEW built, with the edited body
-      // laid over it -- so what is written is what was planned and shown, not
-      // a second guess assembled here.
+      // A cluster posts the payload the review built, with the edited body laid
+      // over it, so what is written is what was shown.
       const common = {
         campaign,
         kind: card.kind,
@@ -183,8 +150,8 @@ export function GenerationCard({
             model: card.model,
           })
       setStored(result.entity_id)
-      // A NEW NODE IS READ BACK the same way an edited one is: the graph
-      // should hold what the prose says, not only what the manifest declared.
+      // A new node is read back like an edited one: the graph should hold what
+      // the prose says, not only what the manifest declared.
       const section = (result as { section_id?: string }).section_id
       if (campaign && section) {
         try {
@@ -254,8 +221,7 @@ export function GenerationCard({
         </div>
       )}
 
-      {/* Said plainly, because nothing re-checks a body after a person edits
-          it -- the citations below still claim what the model claimed. */}
+      {/* Nothing re-checks a body after a person edits it. */}
       {edited && (
         <p className="mt-1 text-meta text-ink-dim">
           Edited. The citations below were made about the original text and are
@@ -264,16 +230,9 @@ export function GenerationCard({
       )}
 
       <div className="mt-3 space-y-2 text-meta">
-        {/* FOUR SOURCES, FOUR HUES, AND NO TWO OF THEM ADJACENT. `From your own
-            material` and `Invented` were amber-200 and amber-300 -- one shade
-            step apart, in the one product whose entire promise is that a DM can
-            tell those two apart at a glance. Sourced-to-something-you-wrote and
-            the-model-made-it-up are the pair MOST worth confusing and were the
-            pair hardest to tell apart.
-
-            Green is the book, amber is yours, blue is the table, rose is
-            invention. Rose because it is the only one with nothing behind it:
-            every other row can be followed somewhere. */}
+        {/* Four sources, four hues, no two adjacent: green book, amber yours,
+            blue table, rose invention (nothing behind it). Yours and invented
+            must never be near-identical shades. */}
         <Provenance
           label="From the book"
           hint="Each cites a passage. A pointer for you to check, not a proof."
@@ -338,14 +297,9 @@ export function GenerationCard({
             {card.expands
               ? 'Where it goes in your running order (a write-up usually goes nowhere)'
               : 'Where it goes in your running order'}
-            {/* CHIPS FOR THE SHORTLIST, because the answer is almost always
-                one of these and a <select> hides them behind a click. These
-                are the passages the draft was written against; `suggest_anchor`
-                picks one of them and picks it by score, which answers "which
-                section does the subject name most" rather than "which beat is
-                this" -- so the DM's eye needs to reach the alternatives, not
-                just the default. The full 546 stay in the select below for the
-                times the right answer is somewhere else entirely. */}
+            {/* Chips for the shortlist: the answer is usually one of these, and
+                `suggest_anchor`'s score-based default is often not the right beat.
+                The full list stays in the select below. */}
             {writtenAgainst(card, order).length > 0 && (
               <div className="mt-1 flex flex-wrap gap-1">
                 {writtenAgainst(card, order).map((row) => (
@@ -369,18 +323,9 @@ export function GenerationCard({
               className="mt-1 w-full rounded-md border border-line bg-surface px-2 py-1 text-meta text-ink"
             >
               <option value="">Nowhere in particular</option>
-              {/* THE PASSAGES THIS WAS WRITTEN AGAINST, first and by
-                  themselves. `suggest_anchor` picks one of these and picks it
-                  by score, which answers "which section does the subject name
-                  most" rather than "which beat is this". For a sea battle on
-                  the voyage that is `Revel's End` at seven mentions, not `Trek
-                  to the Prison` at two -- the destination rather than the
-                  journey, so the scene lands after they have arrived.
-                  Nothing available reorders those scores into the right
-                  answer: "voyage" matches no heading. So the shortlist is
-                  shown instead of a better guess being faked. These eight are
-                  where the scene plausibly goes, and the DM knows which beat
-                  they mean. */}
+              {/* The passages this was written against, first: `suggest_anchor`
+                  ranks by mentions, so it picks the destination over the journey.
+                  No better guess is available, so the DM picks the beat. */}
               {writtenAgainst(card, order).length > 0 && (
                 <optgroup label="○ Written against">
                   {writtenAgainst(card, order).map((row) => (
@@ -390,10 +335,8 @@ export function GenerationCard({
                   ))}
                 </optgroup>
               )}
-              {/* GROUPED BY ADVENTURE, WITH THIS SCENE'S OWN FIRST. A flat
-                  list offered a museum room from an unrelated heist as
-                  readily as the voyage the scene is about -- 546 options
-                  across thirteen books that share no continuity. */}
+              {/* Grouped by adventure, this scene's first: a flat list spans books
+                  that share no continuity. */}
               {groupByChapter(order, card.relevant_chapters ?? []).map((group) => (
                 <optgroup
                   key={group.chapter}
@@ -427,20 +370,15 @@ export function GenerationCard({
                 Written as <code className="text-ink-dim">{stored}</code>
               </span>
             )}
-            {/* Named, not merely disabled: a greyed button with no reason
-                beside it is a dead end rather than a decision. */}
+            {/* Named, not merely disabled: a greyed button with no reason is a dead end. */}
             {blocked && (
               <span className="text-meta text-ink-dim">
                 Resolve the name{plan!.collisions.length === 1 ? '' : 's'} above first.
               </span>
             )}
 
-            {/* ASK THE DRAFT WHAT IS IN IT. A quest, scene or encounter is
-                annotated as it is written, and that pass is element-first --
-                it reads prose looking for things to MINT and goes quiet
-                exactly when the scene is built out of people who already
-                exist. When it finds nothing there was no way to ask again,
-                and the DM got one entity where they meant a cast. */}
+            {/* Ask the draft what is in it: the write-time pass looks for things to
+                mint and goes quiet when the cast already exists. */}
             {!stored && !isCluster && CAN_CONTAIN.has(shown.kind) && (
               <button
                 onClick={findCast}
@@ -451,9 +389,7 @@ export function GenerationCard({
               </button>
             )}
 
-            {/* NOTHING WAS WRITTEN, so this is the whole of discarding. It is
-                here because without it the only exit from a draft you do not
-                want is to scroll past it for the rest of the session. */}
+            {/* Nothing was written, so this is the whole of discarding. */}
             {!stored && onDiscard && (
               <button
                 onClick={onDiscard}
@@ -476,11 +412,8 @@ export function GenerationCard({
 }
 
 /**
- * The sections this generation actually cited, as anchor options.
- *
- * Filtered against the running order rather than rendered from `sources`
- * directly: an anchor has to BE in the DM's chain to be a place to insert
- * after, and a citation can point at a section they have skipped.
+ * The sections this generation cited, as anchor options: only those in the
+ * DM's running order, since a citation can point at a skipped section.
  */
 function writtenAgainst(card: GeneratedReply, order: OrderRow[]) {
   const inOrder = new Map(
@@ -494,11 +427,8 @@ function writtenAgainst(card: GeneratedReply, order: OrderRow[]) {
 }
 
 /**
- * The running order as chapters, with the ones this generation is about first.
- *
- * `relevant` comes from the generation's OWN retrieval -- the chapters its
- * passages came from, heaviest first -- so the picker leads with the adventure
- * the scene belongs to rather than with whatever the book prints first.
+ * The running order as chapters, with the ones this generation is about first
+ * (`relevant` comes from its own retrieval, heaviest first).
  */
 function groupByChapter(order: OrderRow[], relevant: string[]) {
   const groups = new Map<string, OrderRow[]>()

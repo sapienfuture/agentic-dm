@@ -40,15 +40,8 @@ class PageExtractor:
     ) -> Iterator[PageImage]:
         """Yield a PageImage for each requested page, skipping repeated images.
 
-        Flipbook exports repeat every page: `data/cos.pdf` has 509 PDF pages but
-        only 258 distinct images, 251 of them exact consecutive pairs. Transcribing
-        both halves costs twice as much and doubles every entity downstream, and
-        because the vision model is non-deterministic the two transcriptions differ
-        in wording -- so text-level dedup will not catch them. The image hash is
-        exact, so this is the only layer where the duplicate is unambiguous.
-
-        The first occurrence wins, keeping its PDF page number. Numbers therefore
-        become non-contiguous, which is honest: they still index the source PDF.
+        Flipbook exports repeat pages; the image hash is the only exact place to
+        dedup. The first occurrence keeps its PDF page number, so numbers may skip.
 
         Args:
             pages: 1-indexed page numbers to extract. Defaults to every page.

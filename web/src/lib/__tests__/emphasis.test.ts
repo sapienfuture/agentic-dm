@@ -2,10 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { EMPHASIS_MARK, readingBlocks, withEmphasis } from '@/lib/reading'
 
-/**
- * The book's italics were reaching the reader as punctuation: every
- * `_emphasised_` line in 1,378 sections showed its underscores.
- */
+/** The book's Markdown italics render as emphasis, not underscores. */
 describe('the book’s emphasis', () => {
   it('marks a whole-line emphasis', () => {
     const found = withEmphasis('_An Adventure for 1st-Level Characters_')
@@ -19,8 +16,7 @@ describe('the book’s emphasis', () => {
   })
 
   it('leaves an underscore inside a word alone', () => {
-    // `section_id` and `named_by_book` appear in prose about the graph, and a
-    // greedy rule would italicise the middle of them.
+    // Identifiers like `section_id` must not be italicised mid-word.
     expect(withEmphasis('the section_id column')).toBe('the section_id column')
   })
 
@@ -48,8 +44,7 @@ describe('read-aloud passages', () => {
   })
 
   it('the marker never reaches the reader', () => {
-    // 825 canon sections carried a literal `>` at the head of every line of
-    // the one text a DM reads out word for word.
+    // Read-aloud blockquotes must not show a literal `>` per line.
     const found = readingBlocks('> Boxed text.', 'X')
     expect(JSON.stringify(found)).not.toContain('>')
   })

@@ -1,28 +1,15 @@
 // @vitest-environment jsdom
 /**
- * The RSVP buttons on a proposed evening.
- *
- * `mine` IS THE ONLY SOURCE OF TRUTH FOR WHICH BUTTON IS PRESSED. The server
- * reads the seat and never tells a player which button they clicked -- it
- * tells them what their own answer now is, and the buttons have to re-derive
- * "pressed" from that on every render rather than remembering a click. A
- * stale closure over the answer just given would make case 4 below fail
- * silently: the button that looks pressed would be the one last clicked, not
- * the one the server actually recorded.
- *
- * MOCKS ARE TYPED THROUGH A FACTORY, following `Tonight.test.tsx` -- a
- * `Partial<Sitting>` over the real type, so a field renamed in `api.ts`
- * breaks this suite instead of leaving it green over a payload that no
- * longer exists.
+ * The RSVP buttons on a proposed evening. `mine` is the only source of truth
+ * for which button is pressed; never a remembered click. Mocks go through a
+ * typed factory so an `api.ts` rename breaks the suite.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Sitting, Whoami } from '@/lib/api'
 
-// `vi.mock` is hoisted above this file's own top-level declarations, so the
-// mutable state the factory closes over has to be created through
-// `vi.hoisted` rather than an ordinary `let`/`const` above it.
+// `vi.mock` is hoisted, so its mutable state comes from `vi.hoisted`.
 const state = vi.hoisted(() => ({
   sittingRows: [] as Sitting[],
   sittingsFail: false,
@@ -74,8 +61,7 @@ function sitting(over: Partial<Sitting> = {}): Sitting {
 }
 
 const PLAYER: Whoami = { identified: true, role: 'player', reader: 'kira' }
-// NOT IDENTIFIED. `Sittings.tsx` hides the RSVP row entirely in this case --
-// distinct from a seated player who simply has not answered (mine === '').
+// Not identified: no RSVP row at all, unlike a seated player with mine === ''.
 const ANONYMOUS: Whoami = { identified: false, role: 'player', reader: '' }
 
 describe('Sittings', () => {
@@ -137,10 +123,7 @@ describe('Sittings', () => {
   })
 
   it('draws the count line and the Bar widths from the numeric fields, not from array lengths', async () => {
-    // No `who_said` on this row at all -- the shape a player actually
-    // receives -- so a regression back to reading `.who_said.yes.length`
-    // would have nothing to read and would break this rather than pass by
-    // accident.
+    // No `who_said`, as a player receives it, so reading it would break here.
     setSittingRows([sitting({ yes: 2, no: 1, maybe: 1, seated: 5, unanswered: 1 })])
     const { container } = render(<Sittings campaign="p13-home" who={PLAYER} />)
     await screen.findByText('2 of 5')
@@ -153,11 +136,7 @@ describe('Sittings', () => {
     expect(noSeg.style.width).toBe('20%')
   })
 
-  // QA finding 3/14's family: the initial load used to swallow its own
-  // failure (`.catch(() => undefined)`), so "No evenings on the table." rendered
-  // as fact whenever the request never answered -- indistinguishable from a
-  // table that genuinely proposed nothing. This test fails against the
-  // pre-fix code because nothing there ever set `failed` from a read failure.
+  // A failed initial load must say so, not render "No evenings" as fact.
   it('does not claim no evenings are on the table when the load failed', async () => {
     setSittingRows([])
     state.sittingsFail = true
