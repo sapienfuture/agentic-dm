@@ -43,8 +43,9 @@ def table(monkeypatch):
             "MATCH (c:Campaign {slug:$slug}) "
             "OPTIONAL MATCH (p:Player {campaign:$slug}) "
             "OPTIONAL MATCH (v:Vitals {campaign:$slug}) "
+            "OPTIONAL MATCH (log:SheetChange {campaign:$slug}) "
             "OPTIONAL MATCH (orphan:Entity) WHERE orphan.id IN $ids "
-            "DETACH DELETE c, p, v, orphan",
+            "DETACH DELETE c, p, v, log, orphan",
             {"slug": SLUG, "ids": MINTED_ENTITY_IDS},
         )
 
@@ -214,8 +215,9 @@ def open_table():
             "MATCH (c:Campaign {slug:$slug}) "
             "OPTIONAL MATCH (p:Player {campaign:$slug}) "
             "OPTIONAL MATCH (v:Vitals {campaign:$slug}) "
+            "OPTIONAL MATCH (log:SheetChange {campaign:$slug}) "
             "OPTIONAL MATCH (orphan:Entity) WHERE orphan.id STARTS WITH $prefix "
-            "DETACH DELETE c, p, v, orphan",
+            "DETACH DELETE c, p, v, log, orphan",
             {"slug": OPEN_SLUG, "prefix": f"hb:{OPEN_SLUG}:"},
         )
 
