@@ -642,8 +642,7 @@ class TestRetrievingFromTheGraph:
         assert found.score is None
 
     def test_the_section_id_matches_the_one_the_write_path_minted(self, written):
-        """`_section_id` rebuilds the id from parts rather than reading it, so
-        the format has to be pinned against real sections in the graph."""
+        """Every cited id must name a real section in the graph."""
         rebuilt = set(
             CanonRetriever(book="pytest").retrieve(f"Who is {named('Donavich')}?").section_ids
         )

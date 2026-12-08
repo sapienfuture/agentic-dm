@@ -839,10 +839,10 @@ class CanonRetriever:
 
         merged: dict[str, dict] = {}
         for row in rows:
-            section_id = f"{row['chapter']}#{row['section_index']}"
             slot = merged.setdefault(
-                section_id,
+                row["section_id"],
                 {
+                    "section_id": row["section_id"],
                     "chapter": row["chapter"],
                     "chapter_index": row["chapter_index"],
                     "section": row["section"],
@@ -862,7 +862,7 @@ class CanonRetriever:
 
         passages = [
             Passage(
-                section_id=self._section_id(slot),
+                section_id=slot["section_id"],
                 chapter=slot["chapter"],
                 chapter_index=slot["chapter_index"],
                 section=slot["section"],
@@ -907,13 +907,6 @@ class CanonRetriever:
         if self.passage_width != WIDTH_SECTION:
             return False
         return derive_section(slot["text"], SECTION_MAX)[1]
-
-    def _section_id(self, slot: dict) -> str:
-        """The id the write path minted, rebuilt from its parts (format pinned by a test).
-
-        Uses this retriever's book, never a hard-coded one, so citations name the right book.
-        """
-        return f"{self.book}:{slot['chapter']}#{slot['section_index']}"
 
     def _session(self):
         from backend.core.database import neo4j_session
