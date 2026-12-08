@@ -32,7 +32,7 @@ def test_vulture_does_not_flag_routes_or_fixtures_the_framework_calls(repo):
     repo(
         {
             "r.py": (
-                "from fastapi import APIRouter\nimport pytest\n\nrouter = APIRouter()\n\n\n"
+                "from fastapi import APIRouter\nimport pytest\n\nrouter = APIRouter()\npytestmark = pytest.mark.ci_only\n\n\n"
                 "@router.get('/x')\ndef route():\n    return 1\n\n\n"
                 "@pytest.fixture\ndef fx():\n    return 1\n\n\n"
                 "def plain_unused():\n    return 1\n"
