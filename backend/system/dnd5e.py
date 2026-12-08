@@ -6,7 +6,7 @@ A campaign names its system; this module is where every 5e-specific fact lives.
 from __future__ import annotations
 
 from backend.canon.srd import SRD51, DocSpec, Spec
-from backend.system import RuleDocument
+from backend.system import FieldKind, RuleDocument, SheetField
 
 KEY = "dnd5e"
 NAME = "Dungeons & Dragons 5th Edition"
@@ -54,6 +54,32 @@ SRD52 = DocSpec(
         "Monsters A-Z": Spec("MONSTER", statblock=True),
         "Animals": Spec("MONSTER", statblock=True),
     },
+)
+
+_DEATH_SAVES = "{} is death saves: 0 to 3"
+
+#: Exactly the vitals the table tracked before systems had sheets, with the same limits.
+SHEET_FIELDS: tuple[SheetField, ...] = (
+    SheetField("hp_current", "current HP", FieldKind.WHOLE, "health", default=1,
+               in_play=True),
+    SheetField("hp_max", "max HP", FieldKind.WHOLE, "health", default=1, min=1,
+               refusal="a character needs at least 1 hit point to exist"),
+    SheetField("temp", "temp HP", FieldKind.WHOLE, "health", default=0, in_play=True),
+    SheetField("hit_dice_left", "hit dice left", FieldKind.WHOLE, "health", default=0,
+               in_play=True),
+    SheetField("saves_ok", "death saves made", FieldKind.WHOLE, "dying", default=0,
+               min=0, max=3, in_play=True, refusal=_DEATH_SAVES.format("saves_ok")),
+    SheetField("saves_fail", "death saves failed", FieldKind.WHOLE, "dying", default=0,
+               min=0, max=3, in_play=True, refusal=_DEATH_SAVES.format("saves_fail")),
+    SheetField("conditions", "conditions", FieldKind.WORDS, "status", default=(),
+               max_len=24, in_play=True),
+    SheetField("notes", "notes", FieldKind.TEXT, "notes", default=""),
+)
+
+CONDITIONS: tuple[str, ...] = (
+    "blinded", "charmed", "deafened", "exhaustion", "frightened", "grappled",
+    "incapacitated", "invisible", "paralyzed", "petrified", "poisoned", "prone",
+    "restrained", "stunned", "unconscious",
 )
 
 RULE_DOCUMENTS: dict[str, RuleDocument] = {

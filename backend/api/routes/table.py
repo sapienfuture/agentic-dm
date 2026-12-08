@@ -33,6 +33,7 @@ from backend.campaign import (
 )
 from backend.core.config import settings
 from backend.core.database import neo4j_session, read_only_session
+from backend.system import get_system, sheet
 
 #: GET routes use `read_only_session`, which exposes only `run`, so no write is
 #: reachable from them.
@@ -1085,20 +1086,17 @@ def choose_active_character(http: Request, request: CharacterRequest) -> dict:
 
 
 class VitalsRequest(BaseModel):
-    #: Forbid, not ignore: a typo'd field must be a 422, not a silent drop
-    #: (see `characters.WRITABLE`).
-    model_config = ConfigDict(extra="forbid")
+    """A sheet write: the fields go as they are and the campaign's system checks them.
+
+    Extra keys are the fields; `why` is an optional reason (a roll id, a turn id,
+    "manual") the change log keeps.
+    """
+
+    model_config = ConfigDict(extra="allow")
 
     campaign: str
     pc: str
-    hp_current: int | None = None
-    hp_max: int | None = None
-    temp: int | None = None
-    hit_dice_left: int | None = None
-    saves_ok: int | None = None
-    saves_fail: int | None = None
-    conditions: list[str] | None = None
-    notes: str | None = None
+    why: str | None = Field(default=None, max_length=200)
 
 
 def _may_write_vitals(http: Request, campaign: str, pc: str) -> str:
@@ -1133,14 +1131,49 @@ def write_character_state(http: Request, request: VitalsRequest) -> dict:
     Every write stamps `by`/`at`, shown when the last writer wasn't the reader.
     """
     reader = _may_write_vitals(http, request.campaign, request.pc)
-    fields = request.model_dump(exclude_none=True, exclude={"campaign", "pc"})
+    # A null means "leave it alone", as it did when the body was a fixed model.
+    fields = {k: v for k, v in (request.model_extra or {}).items() if v is not None}
+    with read_only_session() as session:
+        known = {f.name for f in characters.sheet_fields(session, slug=request.campaign)}
+    unknown = sorted(set(fields) - known)
+    if unknown:
+        # A 422 like any malformed body, so a typo is never dropped while the rest lands.
+        raise HTTPException(status_code=422, detail=f"not sheet fields: {unknown}")
     try:
         with neo4j_session() as session:
             return session.execute_write(lambda tx: characters.write_state(
                 tx, slug=request.campaign, pc=request.pc, fields=fields,
-                by=reader, at=now_iso()))
+                by=reader, at=now_iso(), why=request.why))
     except ValueError as bad:
         raise HTTPException(status_code=400, detail=str(bad)) from bad
+
+
+@router.get("/character/log")
+def read_character_log(http: Request, campaign: str, pc: str) -> dict:
+    """A character's sheet changes, newest first; whoever may read the character may read this."""
+    reader = _at_this_table(http, campaign)
+    with read_only_session() as session:
+        as_dm = access.is_dm_chair(session, slug=campaign, reader=reader)
+        if characters.one(session, slug=campaign, pc=pc) is None:
+            raise HTTPException(status_code=404,
+                                detail=f"no character {pc!r} at this table")
+        changes = characters.change_log(session, slug=campaign, pc=pc)
+    for change in changes:
+        change["by_me"] = change["by"] == reader
+        if not as_dm:
+            change["by"] = _seat_name(change["by"] or "")
+    return {"changes": changes}
+
+
+@router.get("/system")
+def read_system(http: Request, campaign: str) -> dict:
+    """The campaign's game system: what its sheet holds and which conditions it has."""
+    _at_this_table(http, campaign)
+    with read_only_session() as session:
+        system = get_system(characters.system_of(session, slug=campaign))
+    return {"key": system.KEY, "name": system.NAME,
+            "fields": [sheet.describe(f) for f in system.SHEET_FIELDS],
+            "conditions": list(system.CONDITIONS)}
 
 
 # --------------------------------------------------------------- images

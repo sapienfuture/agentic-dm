@@ -1,14 +1,16 @@
 """Game systems. A campaign names one by key; everything specific to a system lives in
 its own module here, so no other package hard-codes a rule set.
 
-Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS`, `DM_PROMPT` and `edition_label()`. They
-are loaded by name on first use, so this package never imports the modules that import it.
+Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS`, `DM_PROMPT`, `edition_label(edition)`,
+and its character sheet as `SHEET_FIELDS` and `CONDITIONS`. They are loaded by name on
+first use, so this package never imports the modules that import it.
 """
 
 from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Protocol, cast, runtime_checkable
 
 from backend.canon.srd import DocSpec
@@ -42,12 +44,46 @@ class RuleDocument:
     sha256: str | None = None
 
 
+class FieldKind(StrEnum):
+    WHOLE = "whole"
+    TEXT = "text"
+    #: A list of short words, kept in order and deduped ignoring case.
+    WORDS = "words"
+    CHOICE = "choice"
+    #: A list of records, each with the field's `subfields`; stored as a JSON string.
+    RECORDS = "records"
+
+
+@dataclass(frozen=True)
+class SheetField:
+    """One thing a character sheet holds. `backend.system.sheet` checks values against it."""
+
+    name: str
+    label: str
+    kind: FieldKind
+    #: Where the screen lays it out.
+    group: str
+    default: object = None
+    min: int | None = None
+    max: int | None = None
+    #: Text and words: the longest one. Records: the most there may be.
+    max_len: int | None = None
+    #: Whether the GM may change it during play (HP, yes; One Unique Thing, no).
+    in_play: bool = False
+    choices: tuple[str, ...] = ()
+    subfields: tuple[SheetField, ...] = ()
+    #: Said instead of the generic message when a number is out of range.
+    refusal: str = ""
+
+
 @runtime_checkable
 class GameSystem(Protocol):
     KEY: str
     NAME: str
     RULE_DOCUMENTS: dict[str, RuleDocument]
     DM_PROMPT: str
+    SHEET_FIELDS: tuple[SheetField, ...]
+    CONDITIONS: tuple[str, ...]
 
     def edition_label(self, edition: str) -> str: ...
 
