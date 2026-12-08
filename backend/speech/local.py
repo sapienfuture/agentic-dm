@@ -1,6 +1,6 @@
 """The local engine: WhisperLiveKit on this computer (MLX on Apple Silicon).
 
-whisperlivekit is the optional `speech` extra and is imported only inside functions,
+whisperlivekit is the optional `speech` dependency group and is imported only inside functions,
 so CI on Linux and a checkout without the extra never load it. Audio goes to the model
 in memory; nothing is written to disk.
 """
