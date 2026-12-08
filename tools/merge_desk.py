@@ -387,7 +387,7 @@ class Desk:
         for b in list(self.state["made"]):
             if branches is not None and b not in branches:
                 continue
-            partial = self.state["trials"].get(b, {}).get("landing") == "partial"
+            partial = b in self.state["trials"] and self.recorded(b).landing == "partial"
             if partial and branches is None:
                 continue
             self.state["made"].remove(b)

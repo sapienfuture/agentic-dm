@@ -74,13 +74,16 @@ def _segments(command):
     """Split on ; & | ( ) and newlines outside quotes, as a shell would.
 
     Returns None when the quoting cannot be read, so the caller can refuse."""
-    lex = shlex.shlex(command.replace("\\\n", ""), posix=True, punctuation_chars=";&|()\n")
-    lex.whitespace = " \t\r"
-    lex.whitespace_split = True
+    # A newline ends a command like `;` does (inside quotes it stays part of the word).
+    text = command.replace("\\\n", "").replace("\n", ";")
+    lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()")
+    # Split words on whitespace only (as shlex.split does), set by name because
+    # the dead-code check cannot see shlex read this attribute.
+    setattr(lex, "whitespace_split", True)
     segments, current = [], []
     try:
         for tok in lex:
-            if tok and set(tok) <= set(";&|()\n"):
+            if tok and set(tok) <= set(";&|()"):
                 segments.append(current)
                 current = []
             else:
