@@ -17,8 +17,8 @@ from dotenv import load_dotenv
 from neo4j import GraphDatabase
 
 from backend.canon.aliases import plan_aliases, write_aliases
+from backend.canon.ids import CANON_PLANE
 from backend.canon.seed_loader import load_aliases
-from backend.canon.writer import CANON_PLANE
 
 ENTITIES = """
 MATCH (e:Entity {plane:$plane})

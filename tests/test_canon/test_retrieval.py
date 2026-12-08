@@ -27,13 +27,9 @@ from backend.canon.retrieval import (
     is_common_noun,
 )
 from backend.canon.spine import ChapterSpine, WriteSection
-from backend.canon.writer import (
-    STRUCTURAL_EVIDENCE,
-    WriteEdge,
-    WriteNode,
-    ensure_schema,
-    write_chapter,
-)
+from backend.canon.structure import STRUCTURAL_EVIDENCE
+from backend.canon.write_types import WriteEdge, WriteNode
+from backend.canon.writer import ensure_schema, write_chapter
 from backend.core.database import neo4j_session
 from backend.graph.schema import RelationshipType
 from backend.scripts.eval_retrieval import reciprocal_rank, score, summarize

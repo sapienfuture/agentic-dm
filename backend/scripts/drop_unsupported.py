@@ -19,7 +19,7 @@ import argparse
 import re
 from collections import Counter
 
-from backend.canon.writer import CANON_PLANE
+from backend.canon.ids import CANON_PLANE
 from backend.core.database import neo4j_session, read_only_session
 
 #: The invariant's query, unlimited and per book: a repair must see every row.

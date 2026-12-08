@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from backend.canon.writer import ACCEPTED, CANON_PLANE, CONFLICTED
+from backend.canon.ids import ACCEPTED, CANON_PLANE, CONFLICTED
 from backend.core.database import neo4j_session
 
 #: Evidence spans are wrapped, never truncated: the span is what is reviewed.

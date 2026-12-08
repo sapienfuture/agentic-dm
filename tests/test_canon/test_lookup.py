@@ -26,6 +26,7 @@ import pytest
 
 from backend.canon.aliases import WriteAlias
 from backend.canon.books import BookScheme
+from backend.canon.ids import ACCEPTED, CONFLICTED, PROPOSED
 from backend.canon.lookup import (
     CHAPTER_NOT_EXTRACTED,
     NAME_NOT_IN_GRAPH,
@@ -37,15 +38,8 @@ from backend.canon.lookup import (
 )
 from backend.canon.models import Section
 from backend.canon.spine import plan_spine
-from backend.canon.writer import (
-    ACCEPTED,
-    CONFLICTED,
-    PROPOSED,
-    WriteEdge,
-    WriteNode,
-    ensure_schema,
-    write_chapter,
-)
+from backend.canon.write_types import WriteEdge, WriteNode
+from backend.canon.writer import ensure_schema, write_chapter
 from backend.core.database import neo4j_session
 from backend.graph.schema import NAMED_BY_BOOK, RelationshipType
 

@@ -16,8 +16,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from backend.canon.assembler import slugify
+from backend.canon.ids import CANON_PLANE
 from backend.canon.spine import fold_apostrophe, strip_soft_hyphens
-from backend.canon.writer import CANON_PLANE
 from backend.graph.schema import ALIAS_LABEL, ALIAS_OF
 
 

@@ -12,7 +12,7 @@ import pytest
 from backend.canon.cooccurrence import WidestSentence
 from backend.canon.models import CandidateNode
 from backend.canon.structure import place_from_chapter_title
-from backend.canon.writer import FilterReport, WriteEdge, WriteNode
+from backend.canon.write_types import FilterReport, WriteEdge, WriteNode
 from backend.graph.schema import RelationshipType
 from backend.scripts.write_canon import (
     DEFAULT_RUNS_DIR,

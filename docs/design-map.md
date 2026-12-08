@@ -67,7 +67,6 @@ File-level import cycles, shrink-only. A loop that loses a member is rewritten h
 ```design-map:loops
 agents/__init__ agents/dm_agent agents/generator agents/homebrew_tool agents/prompts/__init__
 api/auth campaign/identity
-canon/aliases canon/books canon/cooccurrence canon/duplicates canon/spine canon/writer
 core/__init__ core/database
 transcript/__init__ transcript/parser
 ```

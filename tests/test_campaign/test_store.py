@@ -233,18 +233,18 @@ class TestReplacingAChainedChapterIsRefused:
         table.run("MATCH (c:Chapter {slug:$slug}) DETACH DELETE c", {"slug": self.CHAPTER})
 
     def test_the_refusal_names_the_campaign(self, chained):
-        from backend.canon.writer import CampaignDataAttached, _delete_chapter
+        from backend.canon.writer import CampaignDataAttached, delete_chapter
 
         with pytest.raises(CampaignDataAttached) as raised:
-            chained.execute_write(_delete_chapter, self.CHAPTER)
+            chained.execute_write(delete_chapter, self.CHAPTER)
         assert SLUG in raised.value.campaigns
         assert "reconcile_chain" in str(raised.value)
 
     def test_the_running_order_survives_the_attempt(self, chained):
-        from backend.canon.writer import CampaignDataAttached, _delete_chapter
+        from backend.canon.writer import CampaignDataAttached, delete_chapter
 
         with pytest.raises(CampaignDataAttached):
-            chained.execute_write(_delete_chapter, self.CHAPTER)
+            chained.execute_write(delete_chapter, self.CHAPTER)
         assert store.running_order(chained, SLUG) == SECTIONS
 
 

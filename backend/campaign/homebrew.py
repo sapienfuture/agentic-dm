@@ -736,7 +736,7 @@ def reject_edge(tx, *, slug: str, source: str, rel_type: str, target: str) -> di
     A status, not a deletion, so `derive_edges` does not re-propose it.
     Refuses `authored` and `accepted` edges: those are not guesses.
     """
-    from backend.canon.writer import ACCEPTED
+    from backend.canon.ids import ACCEPTED
 
     try:
         relationship = RelationshipType(rel_type)

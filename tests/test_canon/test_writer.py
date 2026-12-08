@@ -12,17 +12,12 @@ import pytest
 from neo4j.exceptions import Neo4jError
 
 from backend.canon.gazetteer import Gazetteer, GazetteerEntry
+from backend.canon.ids import CANON_PLANE, mint_id
 from backend.canon.models import CandidateEdge, CandidateNode
 from backend.canon.structure import STRUCTURAL_EVIDENCE
-from backend.canon.writer import (
-    CANON_PLANE,
-    WriteNode,
-    _resolve_endpoint,
-    ensure_schema,
-    mint_id,
-    plan_write,
-    restrict_to_accepted,
-)
+from backend.canon.write_plan import plan_write, resolve_endpoint
+from backend.canon.write_types import WriteNode, restrict_to_accepted
+from backend.canon.writer import ensure_schema
 from backend.graph.schema import EntityType, Layer, RelationshipType
 
 SLUG = "the-village-of-barovia"
@@ -647,7 +642,7 @@ class TestAmbiguousEndpoints:
             "a": WriteNode(id="a", name="Barovia", entity_types=("LOCATION",), chapter_slug=SLUG),
             "b": WriteNode(id="b", name="Barovia", entity_types=("SETTING",), chapter_slug=SLUG),
         }
-        assert _resolve_endpoint({"a", "b"}, by_id, frozenset({EntityType.FACTION})) == (
+        assert resolve_endpoint({"a", "b"}, by_id, frozenset({EntityType.FACTION})) == (
             None,
             False,
         )

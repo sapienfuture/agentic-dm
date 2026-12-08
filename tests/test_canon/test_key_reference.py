@@ -1,5 +1,5 @@
 """A candidate that points at a keyed area is not a second area."""
-from backend.canon.writer import key_reference
+from backend.canon.keyed import key_reference
 
 HEADINGS = [("V1", "Grand Entrance"), ("V13", "Gemstone Wing"), ("K61a", "Empty Cell")]
 

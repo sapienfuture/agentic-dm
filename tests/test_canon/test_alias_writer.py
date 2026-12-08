@@ -27,7 +27,7 @@ from backend.campaign import homebrew, store
 from backend.campaign.model import CAMPAIGN_PLANE, Campaign
 from backend.canon.aliases import WriteAlias, normalize, write_aliases
 from backend.canon.duplicates import Merge
-from backend.canon.writer import CANON_PLANE
+from backend.canon.ids import CANON_PLANE
 from backend.core.database import neo4j_session
 
 pytestmark = pytest.mark.neo4j

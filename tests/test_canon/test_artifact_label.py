@@ -32,7 +32,8 @@ from backend.canon.assembler import slugify
 from backend.canon.gazetteer import Gazetteer, GazetteerEntry
 from backend.canon.models import CandidateNode
 from backend.canon.seed_loader import LOCATION_SUBTYPE_SEED, load_artifacts
-from backend.canon.writer import LOCATION_SUBTYPE_LABELS, WriteNode, plan_write
+from backend.canon.write_plan import plan_write
+from backend.canon.write_types import LOCATION_SUBTYPE_LABELS, WriteNode
 from backend.graph.schema import ARTIFACT_LABEL, EntityType
 
 SLUG = "introduction"

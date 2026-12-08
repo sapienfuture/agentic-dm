@@ -10,6 +10,7 @@ import re
 
 import pytest
 
+from backend.canon.ids import CANON_PLANE, mint_id
 from backend.canon.models import Section
 from backend.canon.passage import PASSAGE_MAX, derive_passage
 from backend.canon.spine import (
@@ -26,7 +27,6 @@ from backend.canon.spine import (
     scannable_here,
     section_id,
 )
-from backend.canon.writer import CANON_PLANE, mint_id
 
 CHAPTER = "the-village-of-barovia"
 

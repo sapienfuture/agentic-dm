@@ -8,19 +8,12 @@ book-level because the two halves are minted by different chapters.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
-#: A leading article is never part of what a place IS.
-_ARTICLE = re.compile(r"^the\s+", re.IGNORECASE)
-
-
-def normalize(name: str) -> str:
-    """The key two names share when they name one thing.
-
-    Not `aliases.normalize`: folding more here would merge what the resolver keeps apart.
-    """
-    return _ARTICLE.sub("", name.strip()).casefold()
+from backend.canon.assembler import slugify
+from backend.canon.books import LEADING_ARTICLE
+from backend.canon.books import thing_key as normalize
+from backend.canon.ids import mint_id
 
 
 def is_keyed(entity_id: str) -> bool:
@@ -48,7 +41,7 @@ def _best_name(names: list[str]) -> str:
     return min(
         names,
         key=lambda n: (
-            bool(_ARTICLE.match(n)),
+            bool(LEADING_ARTICLE.match(n)),
             not n[:1].isupper(),
             len(n),
             n,
@@ -63,7 +56,6 @@ def plan_globals(entities: list[dict], scheme) -> list[Merge]:
     survivor (most mentions, then id) is renamed onto `rescope_to`, the id
     `mint_id` would mint now. Non-global names and area-keyed nodes are untouched.
     """
-    from backend.canon.writer import mint_id
 
     groups: dict[str, list[dict]] = {}
     for entity in entities:
@@ -102,7 +94,6 @@ def is_area_keyed(entity_id: str, name: str) -> bool:
     In an anthology, chapter scoping adds a colon without a key. A tail that is
     exactly the name-slug had no key (`armory`), one with a prefix did (`t7-armory`).
     """
-    from backend.canon.assembler import slugify
 
     parts = entity_id.split(":")
     return len(parts) >= 3 and parts[-1] != slugify(name)

@@ -20,7 +20,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from neo4j import GraphDatabase
 
-from backend.canon.writer import CANON_PLANE
+from backend.canon.ids import CANON_PLANE
 
 ACCEPTED = "accepted"
 REJECTED = "rejected"
