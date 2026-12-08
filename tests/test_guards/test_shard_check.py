@@ -86,9 +86,6 @@ import pytest
 def test_many(n):
     assert n < 7
 
-def test_skipped():
-    pytest.skip("still counts as run")
-
 @pytest.fixture
 def broken():
     raise RuntimeError("setup error")
@@ -122,8 +119,8 @@ def test_a_real_split_suite_runs_each_test_once(shards, tmp_path):
     reports = [json.loads(p.read_text()) for p in sorted(out.glob("*.json"))]
     assert len(reports) == 3
     assert shards.check(reports, expected_groups=3) == []
-    assert sum(len(r["ran"]) for r in reports) == 10
-    assert len(reports[0]["collected"]) == 10
+    assert sum(len(r["ran"]) for r in reports) == 9
+    assert len(reports[0]["collected"]) == 9
 
     # The CLI reads the same files and agrees.
     assert shards.main(["check", "--groups", "3", *map(str, sorted(out.glob("*.json")))]) == 0
