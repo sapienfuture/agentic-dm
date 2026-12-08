@@ -166,3 +166,51 @@ class TestTheRouteDoors:
         with pytest.raises(HTTPException) as refused:
             guard(self._http("ben"), OWNED)
         assert refused.value.status_code == 403
+
+
+def test_the_loser_of_a_claim_race_is_refused(tables, monkeypatch):
+    """Two readers claim one unowned table at once: the first commit owns it, the other gets 403.
+
+    Ana's claim is held open in its own transaction while Dan's request passes the
+    read (the table still looks unowned) and then waits on Ana's lock.
+    """
+    import threading
+
+    from fastapi import HTTPException
+
+    from backend.api.routes.homebrew import guard
+    from backend.core.database import get_neo4j_driver
+
+    outcome: dict = {}
+    dan_read_unowned = threading.Event()
+    asked = access.may_claim
+
+    def may_claim_then_signal(tx, **kw):  # a spy, not a mock: the real query still runs
+        answer = asked(tx, **kw)
+        if kw.get("reader") == "dan" and answer:
+            dan_read_unowned.set()
+        return answer
+
+    monkeypatch.setattr(access, "may_claim", may_claim_then_signal)
+
+    def dan() -> None:
+        from types import SimpleNamespace
+
+        try:
+            outcome["owner"] = guard(SimpleNamespace(scope={"reader": "dan"}), UNOWNED)
+        except HTTPException as refused:
+            outcome["status"] = refused.status_code
+
+    with get_neo4j_driver().session() as held:
+        tx = held.begin_transaction()
+        assert ownership.claim(tx, UNOWNED, "ana") == "ana"
+        racer = threading.Thread(target=dan)
+        racer.start()
+        assert dan_read_unowned.wait(timeout=30)  # Dan saw "unowned" and now waits on the lock
+        tx.commit()
+        racer.join(timeout=30)
+        assert not racer.is_alive()
+
+    assert outcome == {"status": 403}
+    assert _ask(tables, access.may_write, slug=UNOWNED, reader="dan") is False
+    assert tables.execute_read(lambda tx: ownership.owner_of(tx, UNOWNED)) == "ana"

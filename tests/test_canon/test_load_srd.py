@@ -1,0 +1,77 @@
+"""Loading an SRD writes a public rulebook that records its edition and licence.
+
+Real Neo4j (the test instance), a synthetic report, and a prefix of its own so
+nothing the development database holds is touched.
+"""
+
+import pytest
+
+from backend.canon.srd import Entry, Report
+from backend.core.database import neo4j_session
+from backend.scripts.load_srd import write
+from backend.system.dnd5e import DOCUMENTS
+
+PREFIX = "pytest-srdload"
+
+
+def _wipe(session):
+    session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n",
+                {"p": PREFIX}).consume()
+    session.run("MATCH (b:Book) WHERE b.slug STARTS WITH $p DETACH DELETE b",
+                {"p": PREFIX}).consume()
+    # An alias is global; drop only the ones this file wrote and nothing answers to.
+    session.run(
+        "MATCH (a:Alias) WHERE a.name IN ['Fireball', 'Blinded', 'Blinded [Condition]'] "
+        "AND NOT (a)-[:ALIAS_OF]->() DETACH DELETE a").consume()
+
+
+@pytest.fixture
+def session():
+    with neo4j_session() as s:
+        _wipe(s)
+        yield s
+        _wipe(s)
+
+
+def _report():
+    return Report(
+        chapters=["Spells", "Rules Glossary"],
+        entries=[
+            Entry("Fireball", "SPELL", "Spells", 107, "Boom."),
+            Entry("Blinded [Condition]", "RULE", "Rules Glossary", 177, "Can't see."),
+        ])
+
+
+@pytest.mark.parametrize("key,edition", [("srd52", "2024"), ("srd51", "2014")])
+def test_every_book_and_section_records_its_edition_public_and_licence(
+        session, key, edition):
+    doc = DOCUMENTS[key]
+    write(_report(), doc, prefix=PREFIX)
+
+    book = session.run("MATCH (b:Book {slug:$p}) RETURN b", {"p": PREFIX}).single()["b"]
+    assert book["edition"] == edition == doc.edition
+    assert book["reference"] is True
+    assert book["licence"] == doc.licence
+
+    sections = session.run(
+        "MATCH (:Book {slug:$p})-[:HAS_CHAPTER]->(:Chapter)-[:HAS_SECTION]->(s:Section) "
+        "RETURN s.edition AS edition", {"p": PREFIX}).data()
+    assert len(sections) == 2
+    assert {s["edition"] for s in sections} == {edition}
+
+
+def test_a_condition_answers_to_its_bare_name_too(session):
+    write(_report(), DOCUMENTS["srd52"], prefix=PREFIX)
+    names = {r["n"] for r in session.run(
+        "MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity) WHERE e.id STARTS WITH $p "
+        "RETURN a.name AS n", {"p": PREFIX})}
+    assert {"Blinded [Condition]", "Blinded", "Fireball"} <= names
+
+
+def test_two_documents_with_the_same_chapter_titles_load_side_by_side_and_reload_alone(session):
+    write(_report(), DOCUMENTS["srd51"], prefix=f"{PREFIX}-a")
+    write(_report(), DOCUMENTS["srd52"], prefix=f"{PREFIX}-b")
+    write(_report(), DOCUMENTS["srd52"], prefix=f"{PREFIX}-b")
+    left = session.run("MATCH (b:Book {slug:$p}) RETURN b.edition AS e",
+                       {"p": f"{PREFIX}-a"}).single()
+    assert left["e"] == "2014"
