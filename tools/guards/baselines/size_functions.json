@@ -14,6 +14,5 @@
   "backend/scripts/measure_citations.py::main",
   "backend/scripts/reclassify.py::run",
   "backend/scripts/split_entity.py::_write",
-  "backend/scripts/write_canon.py::main",
-  "scripts/seed_enemies.py::create_wizard"
+  "backend/scripts/write_canon.py::main"
 ]

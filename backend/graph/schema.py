@@ -1,9 +1,6 @@
 """Knowledge graph schema definitions for D&D campaigns."""
 
-from datetime import datetime
 from enum import Enum
-
-from pydantic import BaseModel, Field
 
 
 class EntityType(str, Enum):
@@ -200,40 +197,24 @@ AUTHORED_LOCATION_SUBTYPES: frozenset[LocationSubtype] = (
 )
 
 # The one item label: an ADDITIONAL label on the handful of ITEMs the campaign
-# turns on. `MATCH (n:Artifact)` answers "where are the artifacts", which a DM
-# asks constantly and which a flat :ITEM -- Sunsword beside oil lamp and
-# tinderbox -- cannot answer at all.
+# turns on, so `MATCH (n:Artifact)` can answer "where are the artifacts".
 #
-# NOT A RUNG, and the distinction is load-bearing. A LocationSubtype is a
-# position on a ladder, so writing one clears the others; this is orthogonal to
-# that ladder and to any item label that might come later, so nothing
-# supersedes it and it supersedes nothing -- least of all the :ITEM it narrows.
+# NOT A RUNG: a LocationSubtype is a position on a ladder; this is orthogonal to it
+# and supersedes nothing.
 #
-# HAND-AUTHORED, in `canon/seeds/location-subtypes.yaml` beside the location
-# rungs. No convention in the text marks an artifact the way a suffixed key
-# marks a room, so there is nothing to derive it from and nothing infers it
-# from a name. An item with no authored entry stays plain :ITEM: there is no
-# `:mundane`, because mundane is the ABSENCE of significance and the honest
-# encoding of an absence is no label.
+# HAND-AUTHORED in `canon/seeds/location-subtypes.yaml`. An item with no authored
+# entry stays plain :ITEM; mundane is the absence of significance, so it gets no label.
 #
-# A bare string rather than a one-member enum, and cased like `:Entity` and
-# `:Chapter` rather than like an extracted type, because it is neither a
-# taxonomy nor something the extractor proposes. A second item label is a
+# A bare string, cased like `:Entity` and `:Chapter`. A second item label is a
 # design decision, not an entry to append here.
 ARTIFACT_LABEL = "Artifact"
 
 #: NODES THAT ARE APPARATUS, NOT CLAIMS -- and therefore carry no `plane`.
 #:
 #: `plane` says WHO ASSERTS a thing: the book, or the DM. A stored conversation,
-#: a player's seat at a table, an image file, a map are none of them assertions
-#: about the world, and giving them a plane would put tooling state inside a
-#: distinction that exists to separate two kinds of CLAIM. `:SessionMemory`
-#: already made this ruling and said so; this is the ruling written down once so
-#: the next label does not have to rediscover it.
+#: a seat at a table, an image file or a map is no assertion about the world.
 #:
-#: NAMED SO PLANE-SCOPED READS EXCLUDE THEM KNOWINGLY. A query that means "every
-#: entity the book asserts" and gets an image node back has been surprised; a
-#: query that names this set has decided.
+#: NAMED SO PLANE-SCOPED READS EXCLUDE THEM KNOWINGLY.
 APPARATUS_LABELS = frozenset(
     {"SessionMemory", "Player", "Session", "Asset", "Map", "Sitting", "Vitals"}
 )
@@ -241,13 +222,8 @@ APPARATUS_LABELS = frozenset(
 #: EVERY LABEL A CAMPAIGN MINTS, and therefore every label `delete_campaign`
 #: must sweep.
 #:
-#: THE FOUR-TIMES-IN-ONE-WEEK DEFECT, pre-empted. `invariants.py` opens by
-#: recording that the same shape appeared four times -- a campaign-plane thing
-#: joining nodes the campaign does not own, outliving whatever made it -- each
-#: instance invisible to the check written for the one before. Every new kind
-#: the roadmap adds is another instance waiting. Listing them here, and having
-#: both the sweep and its test iterate this one set, makes "added a label and
-#: forgot to delete it" a failing test rather than a fifth afternoon.
+#: Both the sweep and its test iterate this one set, so "added a label and forgot
+#: to delete it" is a failing test (`invariants.py` records the defect).
 CAMPAIGN_OWNED_LABELS: tuple[str, ...] = (
     "SessionMemory",
     "Player",
@@ -261,22 +237,16 @@ CAMPAIGN_OWNED_LABELS: tuple[str, ...] = (
 #: SET WHEN NO SECTION OF THE BOOK NAMES AN ENTITY, and absent otherwise.
 #:
 #: A mention is how a canon entity cites the prose that says it. 154 entities
-#: hold none: the extractor title-cased common nouns the book only ever writes
-#: in lowercase (`Spellbook`, `Cabinet`, `Amethyst`), and it authored names for
-#: things the book describes without naming (`Side Room 2`, `Painting by famous
-#: artist`). They were nearly deleted, and the DM's ruling was that they are
-#: worth keeping -- `Monodrones GUARDS Abacus Car` is a true thing about a real
-#: train car, and the graph is poorer without it.
+#: hold none: the extractor named things the book only describes. They are kept.
 #:
 #: SO THE DEFECT WAS NEVER THAT THEY EXIST. It is that a read could not tell
 #: them from an entity the book names, which is the one promise this project
 #: makes. This property is that distinction, recorded on the node and returned
 #: by `lookup`, so keeping them costs nothing the DM has to take on trust.
 #:
-#: FALSE OR ABSENT, NEVER TRUE. An entity a mention names needs no property to
-#: say so -- the mention is the saying -- and a second place recording the same
-#: fact is a second place for it to be wrong. `mark_unnamed` clears the
-#: property from any entity that has since earned a mention.
+#: FALSE OR ABSENT, NEVER TRUE. A mention is its own saying, so a second place
+#: recording the same fact is a second place for it to be wrong. `mark_unnamed`
+#: clears it from any entity that has since earned a mention.
 NAMED_BY_BOOK = "named_by_book"
 
 # The narrative spine, and the mention triangle hanging off it.
@@ -287,18 +257,10 @@ NAMED_BY_BOOK = "named_by_book"
 #   (:Entity)<-[:ALIAS_OF]-(:Alias)<-[:USES_ALIAS]-(:Mention)
 #   (:Mention)-[:CO_OCCURS_WITH]->(:Entity)
 #
-# BARE STRINGS, not `RelationshipType` members, for the reason `ARTIFACT_LABEL`
-# is one. That enum is the vocabulary of relationships BETWEEN ENTITIES: it is
-# what `LAYER_MAP` partitions into surfaces, what `RELATIONSHIP_DOMAIN_RANGE`
-# type-checks, and what `layer_vocabulary` offers the extraction prompt. None of
-# these joins two entities, none is proposed by a model, and none can be wrong
-# in the way an extracted edge can -- a chapter has the sections it has. Putting
-# them in the enum would mean adding five `None` entries to LAYER_MAP saying
-# "not a surface" about things that were never candidates for being one.
-#
-# `MENTIONED_IN` used to be in that enum, mapped to None, for exactly this
-# reason -- and it is what these replace. It recorded where an entity was
-# EXTRACTED rather than where it appears, and carried no evidence for either.
+# BARE STRINGS, not `RelationshipType` members. That enum is the vocabulary of
+# relationships BETWEEN ENTITIES, which `LAYER_MAP` partitions into surfaces and
+# `RELATIONSHIP_DOMAIN_RANGE` type-checks. None of these joins two entities or is
+# proposed by a model, so none belongs in it.
 BOOK_LABEL = "Book"
 CHAPTER_LABEL = "Chapter"
 SECTION_LABEL = "Section"
@@ -391,20 +353,13 @@ RELATIONSHIP_GLOSS: dict[RelationshipType, str] = {
     RelationshipType.THREATENS: "A THREATENS B - A endangers B.",
 }
 
-# Shorthands for the domain/range table below. Named for what they have in
-# common rather than enumerated at each use, so widening "what can act" is one
-# edit rather than twelve.
+# Shorthands for the domain/range table below, so widening "what can act" is one edit.
 _ANIMATE: frozenset[EntityType] = frozenset({EntityType.NPC, EntityType.MONSTER})
 # A FACTION acts, but has no body: it can ally, own and threaten, but cannot be
 # wielded, contained, or carry a family tie.
 _AGENT: frozenset[EntityType] = _ANIMATE | {EntityType.FACTION}
 _PHYSICAL: frozenset[EntityType] = _ANIMATE | {EntityType.ITEM, EntityType.LOCATION}
-# What one thing can sit inside. A chest is not a place, but a coin is inside it,
-# and `LOCATION CONTAINS ITEM` was already legal -- refusing the item container
-# would say a coin may sit in a room but not in the chest standing in that room.
-# Measured on chapter 4: restricting containers to LOCATION rejected 19 real
-# treasure facts (`four wooden chests CONTAINS 500 pp`) and 18 derived structural
-# edges whose keyed area the extractor happened to type ITEM.
+# What one thing can sit inside: a coin may sit in a chest as well as in a room.
 _CONTAINER: frozenset[EntityType] = frozenset({EntityType.LOCATION, EntityType.ITEM})
 
 # What each relationship's endpoints may be: `(domain, range)`, the domain
@@ -412,11 +367,6 @@ _CONTAINER: frozenset[EntityType] = frozenset({EntityType.LOCATION, EntityType.I
 # gloss states machine-checkable -- "A OWNS B - A is the owner" already says an
 # owner is an agent and a possession is not -- at no cost in LLM calls or
 # external sources.
-#
-# Motivating measurement: a hand read of 30 chapter-4 extracted edges found 16
-# false, of which NINE are impossible by type rather than by fact, e.g.
-# `Chapel -LOCATED_IN-> Donavich` (a location inside a priest) and
-# `Guards' Post -GUARDS-> Skeleton` (a room standing watch).
 #
 # Only the types the extractor is offered are constrained -- i.e. exactly the
 # types in a layer vocabulary, the same set RELATIONSHIP_GLOSS covers. Runtime
@@ -513,136 +463,6 @@ MUTUALLY_EXCLUSIVE: frozenset[frozenset[RelationshipType]] = frozenset(
 # source, rather than adding to them. This is the Tarokka collapse: canon fans out to
 # ten candidate sites, a table's draw resolves it to one.
 RESOLVABLE_TYPES: set[RelationshipType] = {RelationshipType.RESOLVES_TO}
-
-
-class Entity(BaseModel):
-    """Base entity model for the knowledge graph."""
-
-    id: str
-    name: str
-    entity_type: EntityType
-    description: str | None = None
-    aliases: list[str] = Field(default_factory=list)
-    properties: dict = Field(default_factory=dict)
-    source: str | None = None  # Where this info came from
-    confidence: float = 1.0  # NER confidence score
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
-
-
-class PlayerEntity(Entity):
-    """Real-world player entity."""
-
-    entity_type: EntityType = EntityType.PLAYER
-    email: str | None = None
-    discord_id: str | None = None
-    joined_at: datetime | None = None
-    active_pc_id: str | None = None  # Current active character
-    notes: str | None = None
-
-
-class PCEntity(Entity):
-    """Player Character entity."""
-
-    entity_type: EntityType = EntityType.PC
-    player_id: str | None = None  # Link to Player entity
-    player_name: str | None = None  # Denormalized for convenience
-    character_class: str | None = None
-    level: int = 1
-    hp: int | None = None
-    max_hp: int | None = None
-    initiative_bonus: int = 0
-    status: str = "alive"  # alive, dead, unknown
-
-
-class NPCEntity(Entity):
-    """Non-Player Character entity."""
-
-    entity_type: EntityType = EntityType.NPC
-    disposition: str = "neutral"  # friendly, neutral, hostile
-    importance: str = "minor"  # major, minor, background
-    race: str | None = None
-    role: str | None = None
-
-    # Discord integration
-    discord_bot_token: str | None = None
-    discord_application_id: str | None = None
-    discord_guild_ids: list[str] = Field(default_factory=list)
-    discord_display_name: str | None = None
-    discord_active: bool = False
-
-    # Combat stats (stored as JSON string in graph)
-    stat_block: str | None = None
-
-    # Personality config (stored as JSON string in graph)
-    personality_config: str | None = None
-
-    # Runtime state
-    current_hp: int | None = None
-    current_conditions: list[str] = Field(default_factory=list)
-    current_location_id: str | None = None
-
-
-class LocationEntity(Entity):
-    """Location entity."""
-
-    entity_type: EntityType = EntityType.LOCATION
-    location_type: str | None = None  # city, dungeon, building, region
-    visited: bool = False
-
-
-class ItemEntity(Entity):
-    """Item entity."""
-
-    entity_type: EntityType = EntityType.ITEM
-    rarity: str | None = None  # common, uncommon, rare, etc.
-    magical: bool = False
-    owner_id: str | None = None
-
-
-class CampaignEntity(Entity):
-    """Campaign entity - container for a full campaign."""
-
-    entity_type: EntityType = EntityType.CAMPAIGN
-    # World & Setting
-    setting: str | None = None          # e.g., "Forgotten Realms", "Eberron"
-    world_description: str | None = None  # Broader world/setting description
-    theme: str | None = None            # e.g., "dark fantasy", "political intrigue"
-    # Rules & Mechanics
-    rule_system: str = "D&D 5e"            # e.g., "D&D 5e", "D&D 2024"
-    level_range: str | None = None      # e.g., "1-10", "3-15"
-    house_rules: str | None = None      # Freeform text for custom rules
-    allowed_sources: str | None = None  # Sourcebooks allowed
-    # Story Context
-    premise: str | None = None          # Campaign synopsis/premise
-    current_story_arc: str | None = None  # Where the party is in the narrative
-    dm_notes: str | None = None         # Private DM notes
-    # Existing
-    start_date: datetime | None = None
-    status: str = "active"                 # active, paused, completed
-
-
-class SessionEntity(Entity):
-    """Session entity for tracking game sessions."""
-
-    entity_type: EntityType = EntityType.SESSION
-    session_number: int
-    campaign_id: str | None = None
-    date: datetime | None = None
-    summary: str | None = None
-    transcript_id: str | None = None
-
-
-class Relationship(BaseModel):
-    """Relationship between two entities."""
-
-    source_id: str
-    target_id: str
-    relationship_type: RelationshipType
-    properties: dict = Field(default_factory=dict)
-    source: str | None = None  # Where this info came from
-    confidence: float = 1.0
-    created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
 # Schema definition for Neo4j constraints and indexes

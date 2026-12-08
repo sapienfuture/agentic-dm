@@ -52,7 +52,6 @@ class Combatant(BaseModel):
     hp: int = 10
     max_hp: int = 10
     is_player: bool = False
-    player_id: str | None = None
     player_name: str | None = None
     pc_id: str | None = None
     character_name: str | None = None
