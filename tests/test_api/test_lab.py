@@ -84,6 +84,11 @@ def client(monkeypatch):
         real_init(self, *a, **kw)
 
     monkeypatch.setattr(lab.DMAgent, "__init__", patched)
+    # Helper jobs (generate, expand) ask the front door; here it answers with the same fake.
+    monkeypatch.setattr(
+        lab, "chat_client",
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=completions)),
+    )
 
     from backend.api.main import app
 

@@ -16,6 +16,20 @@
 # still a model somebody is about to spend money on.
 
 models:
+  claude-haiku-5-5:
+    label: "Claude Haiku 5.5"
+    note: "Helper jobs (homebrew, canon context, extraction). Rate is for prompts up to 100k tokens."
+    input_per_1m: 0.10
+    output_per_1m: 0.50
+    last_verified: 2026-12-08
+
+  claude-sonnet-5-5:
+    label: "Claude Sonnet 5.5"
+    note: "The DM."
+    input_per_1m: 2.00
+    output_per_1m: 10.00
+    last_verified: 2026-12-08
+
   gpt-4o-mini:
     label: "GPT-4o mini"
     note: "Cheapest. The project's default everywhere else."

@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,6 +14,8 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # `model_dm` etc. are settings, not pydantic internals.
+        protected_namespaces=("settings_",),
     )
 
     # Paths
@@ -27,7 +30,14 @@ class Settings(BaseSettings):
     # Harvested D&D Beyond markdown; gitignored: the text is copyrighted, never commit it.
     ddb_dir: Path = data_dir / "ddb"
 
-    # OpenAI
+    # Claude, through backend/model/. `subscription` is the Agent SDK signed in with
+    # the user's own plan; `api_key` is the Messages API; `fake` is for tests and CI.
+    model_auth: Literal["subscription", "api_key", "fake"] = "subscription"
+    anthropic_api_key: str = ""
+    model_dm: str = "claude-sonnet-5-5"
+    model_helper: str = "claude-haiku-5-5"
+
+    # OpenAI: portraits, page vision, and the DM agent until it moves to Claude.
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     #: The portrait model; separate from `openai_model` (different price and failure).

@@ -160,5 +160,9 @@ async def health():
         "components": {
             "api": "ok",
             "openai": "configured" if settings.openai_api_key else "missing",
+            "model": (
+                "missing key" if settings.model_auth == "api_key"
+                and not settings.anthropic_api_key else settings.model_auth
+            ),
         },
     }
