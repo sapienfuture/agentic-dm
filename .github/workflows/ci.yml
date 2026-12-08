@@ -182,22 +182,13 @@ jobs:
           cat > /tmp/explore.py <<'PY'
           import yaml
           from backend.core.config import settings
-          from backend.scripts.eval_retrieval import _run, book_of
           from backend.canon.retrieval import CanonRetriever
           qs = yaml.safe_load(open("evals/rules-questions.yaml"))["questions"]
-          for mode in ("first", "pooled"):
-              for floor in (-1e9, -8.0, -6.0, -4.0, -2.0, 0.0):
-                  settings.reranker_names = mode
-                  settings.reranker_floor = floor
-                  rows = _run(qs, 8, "on", "on")
-                  n = sum(1 for r in rows if r["first_hit"])
-                  bad = [q["id"] for q, r in zip(qs, rows) if not r["first_hit"]]
-                  print(mode, floor, f"{n}/{len(qs)}", bad, flush=True)
           settings.reranker_names = "pooled"; settings.reranker_floor = -1e9
           r = CanonRetriever(limit=8, book="srd52", embeddings=True, rerank=True)
           for q in qs:
               res = r.retrieve(q["question"])
-              print(q["id"], q["sections"], [(p.section_id, round(p.score or 0, 2)) for p in res.passages[:4]])
+              print("Q", q["id"], q["sections"], [(p.section_id, p.path, round(p.score or 0, 2)) for p in res.passages], flush=True)
           PY
           PYTHONPATH=$PWD uv run python /tmp/explore.py
       - name: Print the saved runs (ids and outcomes only), so a baseline can be copied from the log
