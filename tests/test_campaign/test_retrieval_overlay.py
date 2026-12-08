@@ -31,16 +31,16 @@ SCENE_TEXT = "Corsairs swarm the deck at dawn, cutlasses drawn."
 
 
 def _clean(session):
-    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG})
-    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK})
-    session.run("MATCH (c:Chapter {slug:$c}) DETACH DELETE c", {"c": CHAPTER})
+    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG}).consume()
+    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK}).consume()
+    session.run("MATCH (c:Chapter {slug:$c}) DETACH DELETE c", {"c": CHAPTER}).consume()
     for prefix in (f"{BOOK}:", f"hb:{SLUG}:"):
-        session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": prefix})
-    session.run("MATCH (m:Mention {campaign:$s}) DETACH DELETE m", {"s": SLUG})
+        session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": prefix}).consume()
+    session.run("MATCH (m:Mention {campaign:$s}) DETACH DELETE m", {"s": SLUG}).consume()
     session.run(
         "MATCH (a:Alias {plane:$p}) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a",
         {"p": CAMPAIGN_PLANE},
-    )
+    ).consume()
 
 
 @pytest.fixture
@@ -49,13 +49,13 @@ def overlaid(tmp_path):
     with neo4j_session() as session:
         _clean(session)
         session.run("CREATE (:Book {slug:$b, plane:'canon', display_name:'Overlay Book'})",
-                    {"b": BOOK})
+                    {"b": BOOK}).consume()
         session.run("CREATE (:Chapter {slug:$c, plane:'canon', index:0, title:'Ch'})",
-                    {"c": CHAPTER})
+                    {"c": CHAPTER}).consume()
         session.run(
             "MATCH (b:Book {slug:$b}), (c:Chapter {slug:$c}) MERGE (b)-[:HAS_CHAPTER]->(c)",
             {"b": BOOK, "c": CHAPTER},
-        )
+        ).consume()
         for index, section_id in enumerate(SECTIONS):
             session.run(
                 """
@@ -69,7 +69,7 @@ def overlaid(tmp_path):
                     "t": ANCHOR_TEXT if section_id == ANCHOR else "Unrelated prose here.",
                     "c": CHAPTER,
                 },
-            )
+            ).consume()
         session.execute_write(
             lambda tx: store.create(tx, Campaign(slug=SLUG, name="Overlay", books=(BOOK,)))
         )
@@ -359,7 +359,7 @@ class TestLinkingACanonEntityIntoAScene:
             """,
             {"id": self.LINKED, "name": self.CANON_NAME,
              "norm": self.CANON_NAME.lower()},
-        )
+        ).consume()
         overlaid.run(
             """
             MATCH (e:Entity {id:$e}), (s:Section {id:$s})
@@ -373,9 +373,9 @@ class TestLinkingACanonEntityIntoAScene:
         # opens its own session. See the rule in `tests/conftest.py`.
         ).consume()
         yield overlaid
-        overlaid.run("MATCH (e:Entity {id:$id}) DETACH DELETE e", {"id": self.LINKED})
+        overlaid.run("MATCH (e:Entity {id:$id}) DETACH DELETE e", {"id": self.LINKED}).consume()
         overlaid.run("MATCH (a:Alias {normalized:$n}) DETACH DELETE a",
-                     {"n": self.CANON_NAME.lower()})
+                     {"n": self.CANON_NAME.lower()}).consume()
 
     def test_asking_about_the_book_s_npc_surfaces_the_scene(self, linked):
         result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
@@ -470,7 +470,7 @@ class TestYourOwnNamesAreMatchedCaseFolded:
             overlaid.run(
                 "MATCH (a:Alias {name:$n}) DETACH DELETE a",
                 {"n": "Pytest Warden Kessel"},
-            )
+            ).consume()
 
     def test_it_does_not_make_the_answer_loose(self, overlaid):
         """`loose` says the weaker rule rescued a question that would otherwise

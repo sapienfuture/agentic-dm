@@ -468,12 +468,14 @@ def named(name: str) -> str:
 
 
 def _clean(session) -> None:
-    session.run("MATCH (n:Entity) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": PREFIX})
-    session.run("MATCH (m:Mention {chapter_slug:$c}) DETACH DELETE m", {"c": CHAPTER})
-    session.run("MATCH (s:Section {chapter_slug:$c}) DETACH DELETE s", {"c": CHAPTER})
-    session.run("MATCH (c:Chapter {slug:$c}) DETACH DELETE c", {"c": CHAPTER})
-    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK})
-    session.run("MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a")
+    session.run(
+        "MATCH (n:Entity) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": PREFIX}
+    ).consume()
+    session.run("MATCH (m:Mention {chapter_slug:$c}) DETACH DELETE m", {"c": CHAPTER}).consume()
+    session.run("MATCH (s:Section {chapter_slug:$c}) DETACH DELETE s", {"c": CHAPTER}).consume()
+    session.run("MATCH (c:Chapter {slug:$c}) DETACH DELETE c", {"c": CHAPTER}).consume()
+    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK}).consume()
+    session.run("MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a").consume()
 
 
 @pytest.fixture
@@ -902,7 +904,7 @@ class TestCampaignEdgesCannotReachCanonReads:
                                campaign:'pytest-table'}]->(b)
             """,
             {"a": self.PRIEST, "b": self.ROOM},
-        )
+        ).consume()
 
     def test_edges_are_unchanged(self, written):
         ids = [self.PRIEST, self.ROOM]

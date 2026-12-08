@@ -35,19 +35,19 @@ PAYLOAD = dict(
 
 
 def _clean(session):
-    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG})
+    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG}).consume()
     for prefix in (f"{BOOK}:", f"hb:{SLUG}:"):
-        session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": prefix})
-    session.run("MATCH (m:Mention {campaign:$s}) DETACH DELETE m", {"s": SLUG})
+        session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": prefix}).consume()
+    session.run("MATCH (m:Mention {campaign:$s}) DETACH DELETE m", {"s": SLUG}).consume()
     session.run("MATCH (a:Alias {plane:$p}) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a",
-                {"p": CAMPAIGN_PLANE})
+                {"p": CAMPAIGN_PLANE}).consume()
     # `:Player` and `:Vitals` carry no `id`, so the prefix sweep above never
     # touches them -- and a PC's own `DETACH DELETE` (caught by the prefix
     # sweep, since its id is `hb:<slug>:...` too) leaves its `:Vitals` behind
     # as an orphan, the same apparatus shape `graph/operations.py`'s
     # `delete_entity` is filed for.
     session.run("MATCH (n) WHERE n.campaign = $s AND (n:Player OR n:Vitals) "
-                "DETACH DELETE n", {"s": SLUG})
+                "DETACH DELETE n", {"s": SLUG}).consume()
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def table(tmp_path):
                                   text:'The voyage north takes eight days.'})
                 """,
                 {"id": section_id, "i": index, "h": f"Section {index}"},
-            )
+            ).consume()
         session.execute_write(
             lambda tx: store.create(tx, Campaign(slug=SLUG, name="HB Test", books=()))
         )
@@ -297,12 +297,12 @@ class TestAnAliasThatAlreadyExistsDoesNotCrash:
         table.run(
             "CREATE (:Alias {name:'Pytest Sea Battle', normalized:'pytest sea battle', "
             "plane:'canon'})"
-        )
+        ).consume()
         try:
             stored = _store(table, anchor=ANCHOR)
             assert stored.entity_id.startswith("hb:")
         finally:
-            table.run("MATCH (a:Alias {name:'Pytest Sea Battle'}) DETACH DELETE a")
+            table.run("MATCH (a:Alias {name:'Pytest Sea Battle'}) DETACH DELETE a").consume()
 
     def test_and_the_existing_alias_is_not_rewritten(self, table):
         """The canon-never-mutated rule reaching one node further than
@@ -310,7 +310,7 @@ class TestAnAliasThatAlreadyExistsDoesNotCrash:
         table.run(
             "CREATE (:Alias {name:'Pytest Sea Battle', normalized:'pytest sea battle', "
             "plane:'canon'})"
-        )
+        ).consume()
         try:
             _store(table, anchor=ANCHOR)
             row = dict(
@@ -320,7 +320,7 @@ class TestAnAliasThatAlreadyExistsDoesNotCrash:
             )
             assert row["plane"] == "canon"
         finally:
-            table.run("MATCH (a:Alias {name:'Pytest Sea Battle'}) DETACH DELETE a")
+            table.run("MATCH (a:Alias {name:'Pytest Sea Battle'}) DETACH DELETE a").consume()
 
 
 class TestWritingACluster:
@@ -762,9 +762,9 @@ class TestWriteClusterRecordsTheLinks:
             {"n": self.CANON_NAME, "norm": self.CANON_NAME.lower()},
         ).consume()
         yield table
-        table.run("MATCH (e:Entity {id:'pytest-canon:warden'}) DETACH DELETE e")
+        table.run("MATCH (e:Entity {id:'pytest-canon:warden'}) DETACH DELETE e").consume()
         table.run("MATCH (a:Alias {normalized:$n}) DETACH DELETE a",
-                  {"n": self.CANON_NAME.lower()})
+                  {"n": self.CANON_NAME.lower()}).consume()
 
     def _write(self, session):
         from backend.campaign.cluster import plan_cluster
@@ -1021,7 +1021,7 @@ class TestTheProseIsRead:
             "CREATE (m:Mention {id:$m, plane:'campaign', campaign:$c}) "
             "CREATE (m)-[:IN_SECTION]->(s)",
             {"s": stored.section_id, "m": f"declared@{stored.section_id}", "c": SLUG},
-        )
+        ).consume()
         table.execute_write(
             lambda tx: homebrew.rescan(tx, slug=SLUG, section_id=stored.section_id)
         )
@@ -1041,7 +1041,7 @@ class TestChangingWhatAStubSaysItIs:
         stored = _store(table, anchor=None, title="Pytest Bosun", body="x",
                         generated_body="x")
         table.run("MATCH (e:Entity {id:$i}) SET e.role = 'a deckhand'",
-                  {"i": stored.entity_id})
+                  {"i": stored.entity_id}).consume()
         return stored.entity_id
 
     def test_the_role_changes(self, table):
@@ -1068,14 +1068,14 @@ class TestChangingWhatAStubSaysItIs:
     def test_a_canon_entity_is_refused(self, table):
         """The plane check is in the MATCH, so there is no path that reads a
         canon entity and then decides."""
-        table.run("CREATE (:Entity {id:'pytest-canon:x', plane:'canon', name:'X'})")
+        table.run("CREATE (:Entity {id:'pytest-canon:x', plane:'canon', name:'X'})").consume()
         with pytest.raises(homebrew.NotStored):
             table.execute_write(
                 lambda tx: homebrew.rename_role(
                     tx, slug=SLUG, entity_id="pytest-canon:x", role="nope"
                 )
             )
-        table.run("MATCH (e:Entity {id:'pytest-canon:x'}) DETACH DELETE e")
+        table.run("MATCH (e:Entity {id:'pytest-canon:x'}) DETACH DELETE e").consume()
 
 
 class TestDeletingOneThingDoesNotUnnameAnother:
@@ -1097,7 +1097,7 @@ class TestDeletingOneThingDoesNotUnnameAnother:
                                   name:'Pytest Shared Name'})
             CREATE (a)-[:ALIAS_OF]->(other)
             """
-        )
+        ).consume()
         table.execute_write(
             lambda tx: homebrew.delete(tx, slug=SLUG, entity_id=mine.entity_id)
         )
@@ -1106,8 +1106,10 @@ class TestDeletingOneThingDoesNotUnnameAnother:
             "RETURN collect(e.id) AS ids"
         ).single()["ids"]
         assert still == ["hb:other-table:pytest-shared-name"]
-        table.run("MATCH (e:Entity {id:'hb:other-table:pytest-shared-name'}) DETACH DELETE e")
-        table.run("MATCH (a:Alias {name:'Pytest Shared Name'}) DETACH DELETE a")
+        table.run(
+            "MATCH (e:Entity {id:'hb:other-table:pytest-shared-name'}) DETACH DELETE e"
+        ).consume()
+        table.run("MATCH (a:Alias {name:'Pytest Shared Name'}) DETACH DELETE a").consume()
 
     def test_an_alias_nothing_else_uses_is_still_removed(self, table):
         """The node goes when it is genuinely orphaned -- this is a narrowing,
@@ -1165,13 +1167,13 @@ class TestAMentionDoesNotOutliveItsSection:
         stored = _store(table, anchor=None, title="Pytest Mention Scene",
                         body="Pytest Sea Battle happens here.", generated_body="x")
         table.run("CREATE (:Entity {id:'pytest:canon-one', "
-                  "name:'Pytest Canon One', plane:'canon'})")
+                  "name:'Pytest Canon One', plane:'canon'})").consume()
         table.run(
             "MATCH (s:Section {id:$s}), (e:Entity {id:'pytest:canon-one'}) "
             "CREATE (m:Mention {id:'pytest:canon-one@' + $s, plane:'campaign', campaign:$c}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)",
             {"s": stored.section_id, "c": SLUG},
-        )
+        ).consume()
         result = table.execute_write(
             lambda tx: homebrew.delete(tx, slug=SLUG, entity_id=stored.entity_id)
         )
@@ -1181,7 +1183,7 @@ class TestAMentionDoesNotOutliveItsSection:
             "RETURN count(m) AS n"
         ).single()["n"]
         assert left == 0, "no half a triangle left pointing at the book"
-        table.run("MATCH (e:Entity) WHERE e.id STARTS WITH 'pytest:' DETACH DELETE e")
+        table.run("MATCH (e:Entity) WHERE e.id STARTS WITH 'pytest:' DETACH DELETE e").consume()
 
     def test_the_canon_entity_itself_is_untouched(self, table):
         """Canon was never mutated, which is the whole reason a delete is
@@ -1189,20 +1191,20 @@ class TestAMentionDoesNotOutliveItsSection:
         stored = _store(table, anchor=None, title="Pytest Mention Scene",
                         body="a", generated_body="a")
         table.run("CREATE (:Entity {id:'pytest:canon-two', "
-                  "name:'Pytest Canon Two', plane:'canon'})")
+                  "name:'Pytest Canon Two', plane:'canon'})").consume()
         table.run(
             "MATCH (s:Section {id:$s}), (e:Entity {id:'pytest:canon-two'}) "
             "CREATE (m:Mention {id:'pytest:canon-two@' + $s, plane:'campaign', campaign:$c}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)",
             {"s": stored.section_id, "c": SLUG},
-        )
+        ).consume()
         table.execute_write(
             lambda tx: homebrew.delete(tx, slug=SLUG, entity_id=stored.entity_id)
         )
         assert table.run(
             "MATCH (e:Entity {id:'pytest:canon-two'}) RETURN count(e) AS n"
         ).single()["n"] == 1
-        table.run("MATCH (e:Entity) WHERE e.id STARTS WITH 'pytest:' DETACH DELETE e")
+        table.run("MATCH (e:Entity) WHERE e.id STARTS WITH 'pytest:' DETACH DELETE e").consume()
 
 
 class TestAClaimDoesNotOutliveTheProseThatMadeIt:
@@ -1220,13 +1222,13 @@ class TestAClaimDoesNotOutliveTheProseThatMadeIt:
         table.run(
             "CREATE (:Entity {id:'pytest:one', name:'Pytest One', plane:'canon'}) "
             "CREATE (:Entity {id:'pytest:two', name:'Pytest Two', plane:'canon'})"
-        )
+        ).consume()
         table.run(
             "MATCH (a:Entity {id:'pytest:one'}), (b:Entity {id:'pytest:two'}) "
             "CREATE (a)-[:KNOWS {plane:'campaign', campaign:$c, status:'proposed', "
             "from_section:$s}]->(b)",
             {"c": SLUG, "s": stored.section_id},
-        )
+        ).consume()
         result = table.execute_write(
             lambda tx: homebrew.delete(tx, slug=SLUG, entity_id=stored.entity_id)
         )
@@ -1235,7 +1237,7 @@ class TestAClaimDoesNotOutliveTheProseThatMadeIt:
             "MATCH (:Entity {id:'pytest:one'})-[r:KNOWS]->() RETURN count(r) AS n"
         ).single()["n"]
         assert left == 0, "the claim went with the prose"
-        table.run("MATCH (e:Entity) WHERE e.id STARTS WITH 'pytest:' DETACH DELETE e")
+        table.run("MATCH (e:Entity) WHERE e.id STARTS WITH 'pytest:' DETACH DELETE e").consume()
 
     def test_an_edge_from_other_prose_is_left_alone(self, table):
         """Only what THIS section asserted. A claim another scene made about
@@ -1245,13 +1247,13 @@ class TestAClaimDoesNotOutliveTheProseThatMadeIt:
         table.run(
             "CREATE (:Entity {id:'pytest:one', name:'Pytest One', plane:'canon'}) "
             "CREATE (:Entity {id:'pytest:two', name:'Pytest Two', plane:'canon'})"
-        )
+        ).consume()
         table.run(
             "MATCH (a:Entity {id:'pytest:one'}), (b:Entity {id:'pytest:two'}) "
             "CREATE (a)-[:KNOWS {plane:'campaign', campaign:$c, status:'proposed', "
             "from_section:'hb:somewhere-else#0'}]->(b)",
             {"c": SLUG},
-        )
+        ).consume()
         result = table.execute_write(
             lambda tx: homebrew.delete(tx, slug=SLUG, entity_id=stored.entity_id)
         )
@@ -1260,7 +1262,7 @@ class TestAClaimDoesNotOutliveTheProseThatMadeIt:
             "MATCH (:Entity {id:'pytest:one'})-[r:KNOWS]->() RETURN count(r) AS n"
         ).single()["n"]
         assert left == 1
-        table.run("MATCH (e:Entity) WHERE e.id STARTS WITH 'pytest:' DETACH DELETE e")
+        table.run("MATCH (e:Entity) WHERE e.id STARTS WITH 'pytest:' DETACH DELETE e").consume()
 
 
 class TestSayingNoToAGuessAndHavingItStay:
@@ -1328,7 +1330,7 @@ class TestSayingNoToAGuessAndHavingItStay:
             "MATCH (a:Entity {name:'Pytest Skipper'}), (b:Entity {name:'Pytest Deckhands'}) "
             "MERGE (a)-[r:MEMBER_OF]->(b) SET r.status=$s, r.campaign=$c",
             {"s": homebrew.AUTHORED, "c": SLUG},
-        )
+        ).consume()
         result = self._reject(table)
         assert result["rejected"] == 0
         assert "authored" in result["note"]
@@ -1361,7 +1363,7 @@ class TestOneMentionNodePerEntityPerSection:
             "SET m.plane='campaign', m.campaign=$c, m.declared=true "
             "MERGE (m)-[:REFERS_TO]->(e) MERGE (m)-[:IN_SECTION]->(s)",
             {"s": section, "e": element.entity_id, "c": SLUG},
-        )
+        ).consume()
         table.execute_write(lambda tx: homebrew.rescan(tx, slug=SLUG, section_id=section))
         nodes = table.run(
             "MATCH (m:Mention)-[:IN_SECTION]->(:Section {id:$s}) "
@@ -1385,7 +1387,7 @@ class TestOneMentionNodePerEntityPerSection:
             "SET m.plane='campaign', m.campaign=$c, m.declared=true "
             "MERGE (m)-[:REFERS_TO]->(e) MERGE (m)-[:IN_SECTION]->(s)",
             {"s": section, "e": element.entity_id, "c": SLUG},
-        )
+        ).consume()
         table.execute_write(lambda tx: homebrew.rescan(tx, slug=SLUG, section_id=section))
         table.execute_write(
             lambda tx: homebrew.edit(
@@ -1502,7 +1504,7 @@ class TestRelationshipsReadBackOutOfTheProse:
             "MATCH (a:Entity {name:'Pytest Skipper'}), (b:Entity {name:'Pytest Sloop'}) "
             "MERGE (a)-[r:OWNS]->(b) SET r.status = $s, r.plane = 'campaign'",
             {"s": homebrew.AUTHORED},
-        )
+        ).consume()
         table.execute_write(
             lambda tx: homebrew.derive_edges(
                 tx, slug=SLUG, section_id=section,
@@ -1534,7 +1536,7 @@ class TestRelationshipsReadBackOutOfTheProse:
             "CREATE (m:Mention {id:$m, plane:'campaign', campaign:$c}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)",
             {"s": section, "m": f"declared@{section}", "c": SLUG},
-        )
+        ).consume()
         result = table.execute_write(
             lambda tx: homebrew.derive_edges(
                 tx, slug=SLUG, section_id=section,
@@ -1599,7 +1601,7 @@ class TestRelationshipsReadBackOutOfTheProse:
             "MATCH (a:Entity {name:'Pytest Skipper'}), (b:Entity {name:'Pytest Deckhands'}) "
             "MERGE (a)-[r:MEMBER_OF]->(b) SET r.status = $s, r.role = 'quartermaster'",
             {"s": homebrew.AUTHORED},
-        )
+        ).consume()
         table.execute_write(
             lambda tx: homebrew.derive_edges(
                 tx, slug=SLUG, section_id=section,

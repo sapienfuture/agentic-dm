@@ -36,15 +36,15 @@ SECTION = f"hb:{SLUG}:a-scene#0"
 
 
 def _clean(session):
-    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG})
+    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG}).consume()
     for prefix in (f"{BOOK}:", f"hb:{SLUG}:"):
         session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n",
-                    {"p": prefix})
-    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK})
+                    {"p": prefix}).consume()
+    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK}).consume()
     # AN ALIAS HAS NO `id`, so the prefix sweep above cannot see it, and its
     # name is unique-constrained -- one left behind fails the next run with a
     # constraint error rather than a useful message.
-    session.run("MATCH (a:Alias {name:$n}) DETACH DELETE a", {"n": NAME})
+    session.run("MATCH (a:Alias {name:$n}) DETACH DELETE a", {"n": NAME}).consume()
 
 
 @pytest.fixture
@@ -59,7 +59,7 @@ def table(tmp_path):
             "CREATE (a:Alias {name:$n, normalized:$norm}) "
             "CREATE (a)-[:ALIAS_OF]->(e)",
             {"b": BOOK, "e": ENTITY, "n": NAME, "norm": NAME.lower()},
-        )
+        ).consume()
         session.execute_write(
             lambda tx: store.create(
                 tx, Campaign(slug=SLUG, name="Prose Test", books=(BOOK,))
@@ -111,7 +111,7 @@ class TestAndItStillIsNotTheBook:
     def test_an_unmarked_entity_is_still_selected_for_marking(self, table):
         """The same hole on the way in."""
         table.run(f"MATCH (e:Entity {{id:$e}}) REMOVE e.{NAMED_BY_BOOK}",
-                  {"e": ENTITY})
+                  {"e": ENTITY}).consume()
         _rescan(table)
         marked = {r["id"] for r in table.run(
             TO_MARK, {"plane": "canon", "prefix": BOOK})}
@@ -126,7 +126,7 @@ class TestAndItStillIsNotTheBook:
             "CREATE (m:Mention {id:$e + '@' + $b, plane:'canon'}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)",
             {"e": ENTITY, "b": f"{BOOK}:ch#0", "t": f"{NAME} is written here."},
-        )
+        ).consume()
         cleared = {r["id"] for r in table.run(
             TO_CLEAR, {"plane": "canon", "prefix": BOOK})}
         assert ENTITY in cleared
@@ -167,7 +167,7 @@ class TestTheOtherPlacesThatAskTheSameQuestion:
             "CREATE (m:Mention {id:$e + '@' + $b, plane:'canon'}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)",
             {"e": ENTITY, "b": f"{BOOK}:ch#0", "t": f"{NAME} is written here."},
-        )
+        ).consume()
         counted = {r["id"]: r["mentions"] for r in table.run(
             _BOOK_ENTITIES, {"plane": "canon", "prefix": BOOK})}
         assert counted[ENTITY] == 1
