@@ -10,7 +10,8 @@ Port recovery-outreach's `open-items` skill as `dm-open-items`. Seth types it af
 
 - Findings become GitHub issues on the fork, filed only after Seth approves the table. Seth turns Issues on in repo settings himself; Claude's account cannot change settings.
 - The skill is an account skill, saved from a review card, like `dm-office-hours`. It needs project memory and the thread list, which only project sessions can read. The fork holds only this plan.
-- Assumed until Seth's cards say otherwise: issues get one milestone and no labels; the Parked list moves into "Later" issues and retires.
+- Issues get one milestone and no labels; "needs Seth" goes in the title.
+- Once Issues are on, open Parked-list items move into "Later" issues (after Seth approves that table) and the Parked list in project memory retires.
 
 ## Chosen approach
 
@@ -70,8 +71,7 @@ No new link. The build touches no code area in `docs/design-map.md`; it adds thi
 
 ## Assumptions and open questions
 
-- Issue titles carry "needs Seth" because labels stay off (pending card).
-- Moving the Parked list into issues changes the project rule "the rest go on the Parked list"; the coordinator would propose the new wording (pending card).
+- Moving the Parked list into issues changes the project rule "the rest go on the Parked list"; the coordinator proposes the new wording.
 - Issue bodies on the public fork name files and section ids only, never book text, and nothing private from project memory beyond the work item.
 - Milestones are created on GitHub when the first table is approved: M2, M3, M4, In-person co-pilot, Later.
 - How far back a sweep looks (since the last sweep, 24 hours, 7 days) is open in the living doc.
