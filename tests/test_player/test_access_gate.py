@@ -109,3 +109,60 @@ def test_plumbing_is_defined_once():
     from backend.player import reader
 
     assert reader.PLUMBING is access.PLUMBING
+
+
+def test_granted_text_reaches_revealed_and_rulebook_prose_only(tables):
+    """The text search shares the rulebook clause; an unrevealed section stays out."""
+    from backend.player.retrieval import GRANTED_TEXT
+
+    tables.run(
+        """
+        MATCH (c:Campaign {slug:$owned})
+        CREATE (c)-[:REVEALED]->(:Section {id:'pytest-gate:told', heading:'Told',
+                                          text:'zzgate zzword', plane:'campaign'})
+        CREATE (:Section {id:'pytest-gate:hidden', heading:'Hidden', text:'zzgate zzword',
+                          plane:'canon'})
+        WITH 1 AS one MATCH (r:Section {id:$rule}) SET r.text = 'zzgate zzword'
+        """,
+        {"owned": OWNED, "rule": RULE_SECTION},
+    ).consume()
+    rows = tables.run(GRANTED_TEXT, {"slug": OWNED, "terms": ["zzgate", "zzword"],
+                                     "limit": 10})
+    assert {r["section_id"] for r in rows} == {"pytest-gate:told", RULE_SECTION}
+
+
+class TestTheRouteDoors:
+    """`_for_player` and `guard`, the two doors that wrap the questions."""
+
+    def _http(self, reader: str):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(scope={"reader": reader})
+
+    @pytest.mark.parametrize("reader, preview, expected", [
+        ("", False, False),     # local game: the DM view
+        ("ana", False, False),  # the owner, unseated
+        ("ben", False, True),   # a seated player
+        ("ana", True, True),    # the DM previewing the player view
+    ])
+    def test_which_view_a_request_gets(self, tables, reader, preview, expected):
+        from backend.api.routes.table import _for_player
+
+        assert _for_player(self._http(reader), OWNED, preview) is expected
+
+    def test_guard_returns_the_owner_and_claims_an_unowned_table(self, tables):
+        from backend.api.routes.homebrew import guard
+
+        assert guard(self._http("ana"), OWNED) == "ana"
+        assert guard(self._http(""), UNOWNED) == ""
+        assert guard(self._http("cy"), UNOWNED) == "cy"
+        assert guard(self._http("cy"), UNOWNED) == "cy"
+
+    def test_guard_refuses_a_non_owner(self, tables):
+        from fastapi import HTTPException
+
+        from backend.api.routes.homebrew import guard
+
+        with pytest.raises(HTTPException) as refused:
+            guard(self._http("ben"), OWNED)
+        assert refused.value.status_code == 403

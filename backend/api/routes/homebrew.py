@@ -259,18 +259,22 @@ def guard(http: Request, campaign: str) -> str:
     from backend.campaign import ownership
 
     reader = auth.reader_of(http)
+    def ask(tx) -> tuple[bool, bool, str]:
+        return (access.may_write(tx, slug=campaign, reader=reader),
+                access.may_claim(tx, slug=campaign, reader=reader),
+                ownership.owner_of(tx, campaign))
+
     with neo4j_session() as session:
-        if not session.execute_read(
-                lambda tx: access.may_write(tx, slug=campaign, reader=reader)):
+        allowed, claimable, owner = session.execute_read(ask)
+        if not allowed:
             raise HTTPException(
                 status_code=403,
                 detail=f"{campaign!r} belongs to another reader",
             )
-        if session.execute_read(
-                lambda tx: access.may_claim(tx, slug=campaign, reader=reader)):
-            return session.execute_write(
+        if claimable:
+            owner = session.execute_write(
                 lambda tx: ownership.claim(tx, campaign, reader))
-        return session.execute_read(lambda tx: ownership.owner_of(tx, campaign))
+    return owner
 
 
 def may_touch(http: Request, campaign: str) -> None:

@@ -219,7 +219,7 @@ def read_settings(http: Request, campaign: str) -> dict:
         except ValueError as bad:
             raise HTTPException(status_code=404, detail=str(bad)) from bad
         if access.is_dm_chair(session, slug=campaign,
-                           reader=_reader(http)):
+                              reader=_reader(http)):
             return found
     return {"slug": found["slug"], "name": found["name"],
             "books": found["books"]}
@@ -663,7 +663,7 @@ ORDER BY m.name
 def list_maps(http: Request, campaign: str) -> dict:
     with read_only_session() as session:
         if access.is_dm_chair(session, slug=campaign,
-                           reader=_reader(http)):
+                              reader=_reader(http)):
             return {"maps": maps.maps_of(session, slug=campaign)}
         return {"maps": [dict(r) for r in session.run(
             MAPS_PLAYER, {"slug": campaign})]}
