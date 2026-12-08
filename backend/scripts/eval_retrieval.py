@@ -259,18 +259,7 @@ def main() -> int:
             return 1
         print(f"every gold id exists ({len(questions)} questions)")
 
-    # One retriever per book, chosen by the question's gold id, not a flag.
-    retrievers: dict[str, CanonRetriever] = {}
-    rows = []
-    for question in questions:
-        book = book_of(question)
-        if book not in retrievers:
-            retrievers[book] = CanonRetriever(
-                limit=args.limit, book=book,
-                embeddings=None if args.embeddings is None else args.embeddings == "on",
-            )
-        rows.append(score(question, retrievers[book].retrieve(question["question"])))
-
+    rows = _run(questions, args.limit, args.embeddings)
     books = sorted({book_of(q) for q in questions})
     print(f"canon retrieval @ limit={args.limit}, {len(questions)} questions")
     print()
@@ -296,6 +285,19 @@ def main() -> int:
     if args.check:
         return check_baseline(args.check, rows)
     return 0
+
+
+def _run(questions: list[dict], limit: int, embeddings: str | None) -> list[dict]:
+    """One retriever per book, chosen by the question's gold id, not a flag."""
+    switch = None if embeddings is None else embeddings == "on"
+    retrievers: dict[str, CanonRetriever] = {}
+    rows = []
+    for question in questions:
+        book = book_of(question)
+        if book not in retrievers:
+            retrievers[book] = CanonRetriever(limit=limit, book=book, embeddings=switch)
+        rows.append(score(question, retrievers[book].retrieve(question["question"])))
+    return rows
 
 
 def _missing_gold(questions: list[dict]) -> list[tuple[str, str]]:
