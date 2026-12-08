@@ -78,6 +78,7 @@ class TestTheSystemACampaignNames:
                 if c.slug == SLUG] == ["dnd5e"]
 
     def test_a_table_can_name_13th_age_when_made(self, graph):
+        graph.run("MATCH (c:Campaign {slug:$c}) DETACH DELETE c", {"c": SLUG}).consume()
         graph.execute_write(lambda tx: store.create(
             tx, Campaign(slug=SLUG, name="Setup", system="13th-age-2e")))
         found = graph.execute_read(lambda tx: setup.settings(tx, slug=SLUG))
@@ -87,6 +88,7 @@ class TestTheSystemACampaignNames:
 
     def test_making_a_table_again_does_not_change_its_system(self, graph):
         """`create` is a MERGE and is re-run by scripts; it must not flip a system."""
+        graph.run("MATCH (c:Campaign {slug:$c}) DETACH DELETE c", {"c": SLUG}).consume()
         graph.execute_write(lambda tx: store.create(
             tx, Campaign(slug=SLUG, name="Setup", system="13th-age-2e")))
         graph.execute_write(lambda tx: store.create(
