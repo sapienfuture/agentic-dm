@@ -8,7 +8,6 @@ stored only as SHA-256, and `mint_token` alone sees the plaintext.
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import logging
 import secrets
@@ -16,6 +15,7 @@ import time
 
 from fastapi import Header, HTTPException
 
+from backend.api.accounts import fingerprint
 from backend.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -26,11 +26,6 @@ logger = logging.getLogger(__name__)
 #: credential. Accounts are created only by `POST /invite/{code}/accept`, which
 #: needs a DM-issued code.
 OPEN_PATHS = frozenset({"/health", "/", "/docs", "/openapi.json", "/redoc", "/auth/login"})
-
-
-def fingerprint(token: str) -> str:
-    """The stored form of a token. SHA-256, hex, lower case."""
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def mint_token() -> str:

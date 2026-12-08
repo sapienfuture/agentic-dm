@@ -1,6 +1,6 @@
 {
   "backend/__init__.py": 1.0,
-  "backend/agents/__init__.py": 0.222,
+  "backend/agents/__init__.py": 0.0,
   "backend/agents/canon_context.py": 0.246,
   "backend/agents/conversation.py": 0.145,
   "backend/agents/dm_agent.py": 0.18,
@@ -12,8 +12,8 @@
   "backend/agents/subgraph.py": 0.289,
   "backend/agents/tools.py": 0.199,
   "backend/api/__init__.py": 1.0,
-  "backend/api/accounts.py": 0.3,
-  "backend/api/auth.py": 0.382,
+  "backend/api/accounts.py": 0.288,
+  "backend/api/auth.py": 0.383,
   "backend/api/main.py": 0.213,
   "backend/api/routes/__init__.py": 1.0,
   "backend/api/routes/access.py": 0.254,

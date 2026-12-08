@@ -65,8 +65,6 @@ campaign canon    # canon retrieval and lookup read campaign/model and chain (th
 File-level import cycles, shrink-only. A loop that loses a member is rewritten here; a new loop or a new member fails. A package `__init__` that re-exports its own modules counts, because Python runs it on every import from that package. Type-only imports (under `if TYPE_CHECKING:`) count too, as design coupling, so a loop listed here may not fail at runtime. The check compares membership: a new import between files already in one listed loop passes.
 
 ```design-map:loops
-agents/__init__ agents/dm_agent agents/generator agents/homebrew_tool agents/prompts/__init__
-api/auth campaign/identity
 core/__init__ core/database
 transcript/__init__ transcript/parser
 ```
