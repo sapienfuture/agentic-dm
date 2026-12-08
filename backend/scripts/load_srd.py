@@ -124,7 +124,9 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
                 slug = f"{slug}-{seen[slug]}"
                 duplicates += 1
             entity_id = f"{prefix}:{slug}"
-            section_id = f"{prefix}:{chapter_slug}#{index}"
+            # Named, not numbered: eval gold is section ids, and a position
+            # shifts whenever the reader finds one more entry.
+            section_id = f"{prefix}:{chapter_slug}/{slug}"
             session.execute_write(lambda tx, e=entry, eid=entity_id,
                                   sid=section_id, cid=chapter_id,
                                   i=index: tx.run(
