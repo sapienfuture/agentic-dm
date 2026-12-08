@@ -43,6 +43,10 @@ class TestEverySystemDeclaresASheet:
                 assert bool(sub.choices) == (sub.kind is FieldKind.CHOICE), sub.name
 
     @pytest.mark.parametrize("key", list(system_keys()))
+    def test_no_field_shadows_a_name_the_write_route_reserves(self, key):
+        assert _names(get_system(key)).isdisjoint({"campaign", "pc", "why"})
+
+    @pytest.mark.parametrize("key", list(system_keys()))
     def test_the_defaults_pass_the_systems_own_check(self, key):
         system = get_system(key)
         defaults = sheet.defaults(system.SHEET_FIELDS)

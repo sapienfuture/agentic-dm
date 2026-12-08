@@ -1096,7 +1096,7 @@ class VitalsRequest(BaseModel):
 
     campaign: str
     pc: str
-    why: str | None = None
+    why: str | None = Field(default=None, max_length=200)
 
 
 def _may_write_vitals(http: Request, campaign: str, pc: str) -> str:
@@ -1131,7 +1131,8 @@ def write_character_state(http: Request, request: VitalsRequest) -> dict:
     Every write stamps `by`/`at`, shown when the last writer wasn't the reader.
     """
     reader = _may_write_vitals(http, request.campaign, request.pc)
-    fields = dict(request.model_extra or {})
+    # A null means "leave it alone", as it did when the body was a fixed model.
+    fields = {k: v for k, v in (request.model_extra or {}).items() if v is not None}
     with read_only_session() as session:
         known = {f.name for f in characters.sheet_fields(session, slug=request.campaign)}
     unknown = sorted(set(fields) - known)

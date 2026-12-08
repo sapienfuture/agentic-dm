@@ -133,8 +133,9 @@ def create(tx, *, slug: str, player: str, name: str, hp_max: int,
             f"{name!r} is already a character in this campaign -- "
             "try a different name.")
     fields = sheet_fields(tx, slug=slug)
-    vitals = sheet.encode(fields, {**sheet.defaults(fields),
-                                   "hp_current": hp_max, "hp_max": hp_max})
+    start = sheet.defaults(fields)
+    start.update({k: hp_max for k in ("hp_current", "hp_max") if k in start})
+    vitals = sheet.encode(fields, start)
     row = tx.run(CREATE, {"slug": slug, "player": player, "id": pc_id,
                           "name": name, "vitals": vitals,
                           "by": by, "at": at}).single()
@@ -186,22 +187,21 @@ def change_log(tx, *, slug: str, pc: str) -> list[dict]:
             for r in rows]
 
 
-def _decoded(tx, slug: str, row) -> dict:
-    out = dict(row)
-    out["vitals"] = sheet.decode(sheet_fields(tx, slug=slug), row["vitals"])
-    return out
+def _decoded(fields: tuple[SheetField, ...], row) -> dict:
+    return {**dict(row), "vitals": sheet.decode(fields, row["vitals"])}
 
 
 def roster(tx, *, slug: str) -> list[dict]:
     """Every character at the table, under the seat that plays it."""
     rows = list(tx.run(ROSTER, {"slug": slug}))
-    return [_decoded(tx, slug, r) for r in rows]
+    fields = sheet_fields(tx, slug=slug)
+    return [_decoded(fields, r) for r in rows]
 
 
 def one(tx, *, slug: str, pc: str) -> dict | None:
     """One character with vitals and the attribution stamp."""
     row = tx.run(ONE, {"slug": slug, "pc": pc}).single()
-    return _decoded(tx, slug, row) if row else None
+    return _decoded(sheet_fields(tx, slug=slug), row) if row else None
 
 
 def player_of(tx, *, slug: str, pc: str) -> str:

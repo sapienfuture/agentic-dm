@@ -114,3 +114,15 @@ def test_a_player_sees_seat_names_in_the_log_and_the_dm_sees_readers(table):
     as_player = table.get(url, **_as("k")).json()["changes"][0]
     assert as_dm["by"] == "the-dm"
     assert as_player["by_me"] is False and as_dm["by_me"] is True
+
+
+@pytest.mark.neo4j
+def test_a_null_field_means_left_alone_as_it_did_before(table):
+    assert _write(table, "k", {"recoveries": 6, "notes": None, "powers": None}).status_code == 200
+    got = table.get(f"/api/table/character?campaign={SLUG}&pc={PC}", **_as("k")).json()
+    assert got["vitals"]["recoveries"] == 6 and got["vitals"]["notes"] == ""
+
+
+@pytest.mark.neo4j
+def test_a_reason_is_bounded(table):
+    assert _write(table, "k", {"recoveries": 6, "why": "x" * 201}).status_code == 422
