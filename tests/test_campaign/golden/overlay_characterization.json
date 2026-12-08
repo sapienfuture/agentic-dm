@@ -1,0 +1,961 @@
+{
+  "campaign-name-case-folded": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "hb:pytest-overlay:corsair-boarding",
+        "labels": [
+          "EVENT"
+        ],
+        "name": "Corsair Boarding",
+        "node_status": "authored",
+        "path": "graph",
+        "rung": null,
+        "surface": "Corsair Boarding"
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [
+      {
+        "cluster": null,
+        "described_in": [
+          "Corsair Boarding"
+        ],
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "invented": null,
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null
+      }
+    ],
+    "campaign_roster": [
+      {
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null,
+        "written": true
+      }
+    ],
+    "carried": false,
+    "dropped": 0,
+    "focus_prose": null,
+    "loose": false,
+    "miss_reason": "anchored, but no section mentions the anchors",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 1,
+        "origin": "campaign",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Corsair Boarding",
+        "section_id": "hb:pytest-overlay:corsair-boarding#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Corsairs swarm the deck at dawn, cutlasses drawn.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "tell me about corsair boarding",
+    "terms": [
+      "tell",
+      "corsair",
+      "boarding"
+    ]
+  },
+  "canon-entity-named-lower": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "pytest-overlay-book:vrakanth",
+        "labels": [
+          "LOCATION"
+        ],
+        "name": "Vrakanth",
+        "node_status": "accepted",
+        "path": "graph",
+        "rung": null,
+        "surface": "Vrakanth"
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [],
+    "campaign_roster": [
+      {
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null,
+        "written": true
+      }
+    ],
+    "carried": false,
+    "dropped": 0,
+    "focus_prose": null,
+    "loose": true,
+    "miss_reason": "",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [
+          "pytest-overlay-book:vrakanth"
+        ],
+        "home_chapter": true,
+        "occurrences": 1,
+        "origin": "canon",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:pytest-overlay-chapter#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "canon",
+        "path": "text",
+        "rode_with": "",
+        "score": 0.4672902226448059,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:ch#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 1,
+        "origin": "campaign",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Corsair Boarding",
+        "section_id": "hb:pytest-overlay:corsair-boarding#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Corsairs swarm the deck at dawn, cutlasses drawn.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "where is vrakanth",
+    "terms": [
+      "vrakanth"
+    ]
+  },
+  "focus-on-canon-section": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "pytest-overlay-book:vrakanth",
+        "labels": [
+          "LOCATION"
+        ],
+        "name": "Vrakanth",
+        "node_status": "accepted",
+        "path": "graph",
+        "rung": null,
+        "surface": "Vrakanth"
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [],
+    "campaign_roster": [
+      {
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null,
+        "written": true
+      }
+    ],
+    "carried": false,
+    "dropped": 0,
+    "focus_prose": {
+      "heading": "Section 1",
+      "plane": "canon",
+      "section_id": "pytest-overlay-book:ch#1",
+      "text": "The barge crosses the freezing Vrakanth strait for eight days."
+    },
+    "loose": false,
+    "miss_reason": "",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [
+          "pytest-overlay-book:vrakanth"
+        ],
+        "home_chapter": true,
+        "occurrences": 1,
+        "origin": "canon",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:pytest-overlay-chapter#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "canon",
+        "path": "text",
+        "rode_with": "",
+        "score": 0.4672902226448059,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:ch#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 1,
+        "origin": "campaign",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Corsair Boarding",
+        "section_id": "hb:pytest-overlay:corsair-boarding#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Corsairs swarm the deck at dawn, cutlasses drawn.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "what happens during the Vrakanth crossing",
+    "terms": [
+      "happens",
+      "during",
+      "vrakanth",
+      "crossing"
+    ]
+  },
+  "focus-on-scene-names-nothing": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "hb:pytest-overlay:corsair-boarding",
+        "labels": [
+          "EVENT"
+        ],
+        "name": "Corsair Boarding",
+        "node_status": "authored",
+        "path": "focus",
+        "rung": null,
+        "surface": ""
+      },
+      {
+        "entity_id": "pytest-overlay-book:vrakanth",
+        "labels": [
+          "LOCATION"
+        ],
+        "name": "Vrakanth",
+        "node_status": "accepted",
+        "path": "focus",
+        "rung": null,
+        "surface": ""
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [
+      {
+        "cluster": null,
+        "described_in": [
+          "Corsair Boarding"
+        ],
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "invented": null,
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null
+      }
+    ],
+    "campaign_roster": [
+      {
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null,
+        "written": true
+      }
+    ],
+    "carried": false,
+    "dropped": 1,
+    "focus_prose": {
+      "heading": "Corsair Boarding",
+      "plane": "campaign",
+      "section_id": "hb:pytest-overlay:corsair-boarding#0",
+      "text": "Corsairs swarm the deck at dawn, cutlasses drawn."
+    },
+    "loose": false,
+    "miss_reason": "",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 1,
+        "origin": "campaign",
+        "path": "focus",
+        "rode_with": "",
+        "score": null,
+        "section": "Corsair Boarding",
+        "section_id": "hb:pytest-overlay:corsair-boarding#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Corsairs swarm the deck at dawn, cutlasses drawn.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [
+          "pytest-overlay-book:vrakanth"
+        ],
+        "home_chapter": true,
+        "occurrences": 1,
+        "origin": "canon",
+        "path": "focus",
+        "rode_with": "",
+        "score": null,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:pytest-overlay-chapter#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "give me a cast of enemies",
+    "terms": [
+      "give",
+      "cast",
+      "enemies"
+    ]
+  },
+  "focus-prose": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "hb:pytest-overlay:corsair-boarding",
+        "labels": [
+          "EVENT"
+        ],
+        "name": "Corsair Boarding",
+        "node_status": "authored",
+        "path": "focus",
+        "rung": null,
+        "surface": ""
+      },
+      {
+        "entity_id": "pytest-overlay-book:vrakanth",
+        "labels": [
+          "LOCATION"
+        ],
+        "name": "Vrakanth",
+        "node_status": "accepted",
+        "path": "focus",
+        "rung": null,
+        "surface": ""
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [
+      {
+        "cluster": null,
+        "described_in": [
+          "Corsair Boarding"
+        ],
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "invented": null,
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null
+      }
+    ],
+    "campaign_roster": [
+      {
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null,
+        "written": true
+      }
+    ],
+    "carried": false,
+    "dropped": 1,
+    "focus_prose": {
+      "heading": "Corsair Boarding",
+      "plane": "campaign",
+      "section_id": "hb:pytest-overlay:corsair-boarding#0",
+      "text": "Corsairs swarm the deck at dawn, cutlasses drawn."
+    },
+    "loose": false,
+    "miss_reason": "",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 1,
+        "origin": "campaign",
+        "path": "focus",
+        "rode_with": "",
+        "score": null,
+        "section": "Corsair Boarding",
+        "section_id": "hb:pytest-overlay:corsair-boarding#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Corsairs swarm the deck at dawn, cutlasses drawn.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [
+          "pytest-overlay-book:vrakanth"
+        ],
+        "home_chapter": true,
+        "occurrences": 1,
+        "origin": "canon",
+        "path": "focus",
+        "rode_with": "",
+        "score": null,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:pytest-overlay-chapter#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "what happens next",
+    "terms": [
+      "happens",
+      "next"
+    ]
+  },
+  "named-campaign-entity": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "hb:pytest-overlay:corsair-boarding",
+        "labels": [
+          "EVENT"
+        ],
+        "name": "Corsair Boarding",
+        "node_status": "authored",
+        "path": "graph",
+        "rung": null,
+        "surface": "Corsair Boarding"
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [
+      {
+        "cluster": null,
+        "described_in": [
+          "Corsair Boarding"
+        ],
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "invented": null,
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null
+      }
+    ],
+    "campaign_roster": [
+      {
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null,
+        "written": true
+      }
+    ],
+    "carried": false,
+    "dropped": 0,
+    "focus_prose": null,
+    "loose": false,
+    "miss_reason": "anchored, but no section mentions the anchors",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 1,
+        "origin": "campaign",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Corsair Boarding",
+        "section_id": "hb:pytest-overlay:corsair-boarding#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Corsairs swarm the deck at dawn, cutlasses drawn.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "tell me about Corsair Boarding",
+    "terms": [
+      "tell",
+      "corsair",
+      "boarding"
+    ]
+  },
+  "no-campaign": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "pytest-overlay-book:vrakanth",
+        "labels": [
+          "LOCATION"
+        ],
+        "name": "Vrakanth",
+        "node_status": "accepted",
+        "path": "graph",
+        "rung": null,
+        "surface": "Vrakanth"
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [],
+    "campaign_roster": [],
+    "carried": false,
+    "dropped": 0,
+    "focus_prose": null,
+    "loose": false,
+    "miss_reason": "",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [
+          "pytest-overlay-book:vrakanth"
+        ],
+        "home_chapter": true,
+        "occurrences": 1,
+        "origin": "canon",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:pytest-overlay-chapter#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "canon",
+        "path": "text",
+        "rode_with": "",
+        "score": 0.4672902226448059,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:ch#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "what happens during the Vrakanth crossing",
+    "terms": [
+      "happens",
+      "during",
+      "vrakanth",
+      "crossing"
+    ]
+  },
+  "no-campaign-focus": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "pytest-overlay-book:vrakanth",
+        "labels": [
+          "LOCATION"
+        ],
+        "name": "Vrakanth",
+        "node_status": "accepted",
+        "path": "focus",
+        "rung": null,
+        "surface": ""
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [],
+    "campaign_roster": [],
+    "carried": false,
+    "dropped": 1,
+    "focus_prose": null,
+    "loose": false,
+    "miss_reason": "",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [
+          "pytest-overlay-book:vrakanth"
+        ],
+        "home_chapter": true,
+        "occurrences": 1,
+        "origin": "canon",
+        "path": "focus",
+        "rode_with": "",
+        "score": null,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:pytest-overlay-chapter#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "give me a cast of enemies",
+    "terms": [
+      "give",
+      "cast",
+      "enemies"
+    ]
+  },
+  "no-campaign-named": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [],
+    "book_title": "Overlay Book",
+    "campaign_entities": [],
+    "campaign_roster": [],
+    "carried": false,
+    "dropped": 0,
+    "focus_prose": null,
+    "loose": false,
+    "miss_reason": "the question names nothing, and no section matches ['tell', 'corsair', 'boarding']",
+    "passages": [],
+    "path": "",
+    "proposed": [],
+    "question": "tell me about Corsair Boarding",
+    "terms": [
+      "tell",
+      "corsair",
+      "boarding"
+    ]
+  },
+  "ride-along": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [
+      {
+        "entity_id": "pytest-overlay-book:vrakanth",
+        "labels": [
+          "LOCATION"
+        ],
+        "name": "Vrakanth",
+        "node_status": "accepted",
+        "path": "graph",
+        "rung": null,
+        "surface": "Vrakanth"
+      }
+    ],
+    "book_title": "Overlay Book",
+    "campaign_entities": [],
+    "campaign_roster": [
+      {
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null,
+        "written": true
+      }
+    ],
+    "carried": false,
+    "dropped": 0,
+    "focus_prose": null,
+    "loose": false,
+    "miss_reason": "",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [
+          "pytest-overlay-book:vrakanth"
+        ],
+        "home_chapter": true,
+        "occurrences": 1,
+        "origin": "canon",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:pytest-overlay-chapter#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "canon",
+        "path": "text",
+        "rode_with": "",
+        "score": 0.4672902226448059,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:ch#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 1,
+        "origin": "campaign",
+        "path": "graph",
+        "rode_with": "",
+        "score": null,
+        "section": "Corsair Boarding",
+        "section_id": "hb:pytest-overlay:corsair-boarding#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Corsairs swarm the deck at dawn, cutlasses drawn.",
+        "truncated": false
+      }
+    ],
+    "path": "graph",
+    "proposed": [],
+    "question": "what happens during the Vrakanth crossing",
+    "terms": [
+      "happens",
+      "during",
+      "vrakanth",
+      "crossing"
+    ]
+  },
+  "skipped-section": {
+    "accepted": [],
+    "ambiguous": [],
+    "anchors": [],
+    "book_title": "Overlay Book",
+    "campaign_entities": [],
+    "campaign_roster": [
+      {
+        "id": "hb:pytest-overlay:corsair-boarding",
+        "kind": "scene",
+        "name": "Corsair Boarding",
+        "role": null,
+        "written": true
+      }
+    ],
+    "carried": false,
+    "dropped": 0,
+    "focus_prose": null,
+    "loose": false,
+    "miss_reason": "",
+    "passages": [
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "canon",
+        "path": "text",
+        "rode_with": "",
+        "score": 0.13076457381248474,
+        "section": "Section 0",
+        "section_id": "pytest-overlay-book:ch#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Unrelated prose here.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "canon",
+        "path": "text",
+        "rode_with": "",
+        "score": 0.13076457381248474,
+        "section": "Section 3",
+        "section_id": "pytest-overlay-book:ch#3",
+        "section_index": 3,
+        "term_hits": 0,
+        "text": "Unrelated prose here.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "skipped",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "canon",
+        "path": "text",
+        "rode_with": "",
+        "score": 0.13076457381248474,
+        "section": "Section 2",
+        "section_id": "pytest-overlay-book:ch#2",
+        "section_index": 2,
+        "term_hits": 0,
+        "text": "Unrelated prose here.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay-chapter",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "canon",
+        "path": "text",
+        "rode_with": "",
+        "score": 0.13076457381248474,
+        "section": "Section 1",
+        "section_id": "pytest-overlay-book:ch#1",
+        "section_index": 1,
+        "term_hits": 0,
+        "text": "The barge crosses the freezing Vrakanth strait for eight days.",
+        "truncated": false
+      },
+      {
+        "aliases": [],
+        "chain_status": "in-chain",
+        "chapter": "pytest-overlay",
+        "chapter_index": 0,
+        "entity_ids": [],
+        "home_chapter": false,
+        "occurrences": 0,
+        "origin": "campaign",
+        "path": "graph",
+        "rode_with": "pytest-overlay-book:ch#2",
+        "score": null,
+        "section": "Corsair Boarding",
+        "section_id": "hb:pytest-overlay:corsair-boarding#0",
+        "section_index": 0,
+        "term_hits": 0,
+        "text": "Corsairs swarm the deck at dawn, cutlasses drawn.",
+        "truncated": false
+      }
+    ],
+    "path": "text",
+    "proposed": [],
+    "question": "what is in section two",
+    "terms": [
+      "section",
+      "two"
+    ]
+  }
+}
