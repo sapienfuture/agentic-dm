@@ -125,7 +125,6 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
                 slug = f"{slug}-{seen[slug]}"
                 duplicates += 1
             entity_id = f"{prefix}:{slug}"
-            # Named, not numbered: gold ids must not shift with the reader.
             section_slug = slugify(entry.name)
             seen_here[(chapter_slug, section_slug)] += 1
             if seen_here[(chapter_slug, section_slug)] > 1:
