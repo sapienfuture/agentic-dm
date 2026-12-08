@@ -102,8 +102,3 @@ def keyed_index(
         keys_by_place=keys_by_place,
         subarea_keys=frozenset(subarea_keys),
     )
-
-
-def keyed_place_slugs(nodes: list[CandidateNode]) -> set[str]:
-    """The slugs of every keyed area this chapter's sections name."""
-    return keyed_index(nodes).place_slugs
