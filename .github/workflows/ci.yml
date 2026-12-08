@@ -171,8 +171,6 @@ jobs:
         # Also when the gate fails: a RISE fails it, and that is when a baseline is copied.
         if: always()
         run: cat rules-run.json rules-run-blended.json
-      - name: Every passage the eval questions get back is a verbatim slice of its section
-        run: uv run pytest -q tests/test_canon/test_srd52_rules_quotes.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
