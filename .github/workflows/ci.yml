@@ -86,6 +86,11 @@ jobs:
         run: uv run python -m backend.scripts.apply_schema
         env:
           NEO4J_URI: bolt://localhost:7688
+      - name: Fetch the SRD 5.2.1 PDF (checksum-pinned, never committed)
+        # The `srd52` tests read the real PDF; the dry run prints what the reader found.
+        run: |
+          uv run python -m backend.scripts.fetch_srd
+          uv run python -m backend.scripts.load_srd --doc srd52
       - run: uv run pytest -q --cov=backend --cov-report=xml
         env:
           NEO4J_URI: bolt://localhost:7688

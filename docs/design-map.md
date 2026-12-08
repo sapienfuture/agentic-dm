@@ -19,7 +19,7 @@ Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 impo
 | N5 who sees what | Who may see or change what (DM, player, owner) | access | `tests/test_player`, `tests/test_api/test_campaign_ownership.py` (partial) |
 | N6 play screen | Chat, sheet, dice, map | web, through api | web vitest, `web/scripts/design-map.test.mjs` |
 | N7 typed transcript | Read a typed transcript | transcript | `tests/test_transcript` |
-| N8 game system | Game-system rules in one place; D&D 5e only for now | system (named, empty) | none yet |
+| N8 game system | Game-system rules in one place; D&D 5e only for now | system (`dnd5e`: rule documents, editions, default edition) | `tests/test_system` |
 | Model calls | One place the AI model is called | none yet (milestone 2) | none yet |
 | Frozen | Lab, homebrew generation, player app, maps, portraits, accounts, Discord | where they are | kept, not extended |
 
@@ -49,6 +49,7 @@ agents -> campaign, canon, core
 campaign -> access, canon, core
 canon -> campaign, core
 access -> campaign, canon, core
+system -> canon
 ```
 
 ## Two-way pairs
