@@ -1,14 +1,15 @@
 """Dungeons & Dragons 5e: its rule documents, their editions, and the default edition.
 
-The only game system today. A campaign will name its system; until a second one
-exists this module is where every 5e-specific fact lives.
+A campaign names its system; this module is where every 5e-specific fact lives.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from backend.canon.srd import SRD51, DocSpec, Spec
+from backend.system import RuleDocument
+
+KEY = "dnd5e"
+NAME = "Dungeons & Dragons 5th Edition"
 
 #: Stored on books and sections as the year of the rules, a plain string.
 EDITION_2014 = "2014"
@@ -21,24 +22,6 @@ EDITION_LABELS = {EDITION_2014: "2014 rules", EDITION_2024: "2024 rules"}
 
 def edition_label(edition: str) -> str:
     return EDITION_LABELS[edition]
-
-
-@dataclass(frozen=True)
-class RuleDocument:
-    """One openly licensed rules PDF and how to read it."""
-
-    key: str
-    title: str
-    #: Every id the loader writes starts `prefix:`; a reload clears only that.
-    prefix: str
-    edition: str
-    licence: str
-    attribution: str
-    spec: DocSpec
-    filename: str
-    #: Where to download it, and the checksum it must have; None where not pinned.
-    url: str | None = None
-    sha256: str | None = None
 
 
 #: Measured off the real PDF (364 pages): headings are `GillSans-SemiBold` at
@@ -65,7 +48,7 @@ SRD52 = DocSpec(
     },
 )
 
-DOCUMENTS: dict[str, RuleDocument] = {
+RULE_DOCUMENTS: dict[str, RuleDocument] = {
     "srd51": RuleDocument(
         key="srd51",
         title="System Reference Document 5.1",

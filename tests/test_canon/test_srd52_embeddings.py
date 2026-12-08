@@ -13,11 +13,11 @@ from backend.core.database import neo4j_session
 from backend.graph.schema import GRAPH_SCHEMA
 from backend.scripts.fetch_srd import fetch
 from backend.scripts.load_srd import load
-from backend.system.dnd5e import DOCUMENTS
+from backend.system.dnd5e import RULE_DOCUMENTS
 
 pytestmark = [pytest.mark.srd52, pytest.mark.neo4j]
 
-DOC = DOCUMENTS["srd52"]
+DOC = RULE_DOCUMENTS["srd52"]
 DATA = Path(__file__).resolve().parents[2] / "data"
 
 

@@ -86,3 +86,15 @@ class TestAuthoredIsItsOwnStatus:
         false in one of two directions -- that the book said it, or that it is
         probably wrong."""
         assert AUTHORED not in {ACCEPTED, PROPOSED}
+
+
+class TestCampaignSystem:
+    def test_it_defaults_to_5e(self):
+        assert Campaign(slug="a", name="A").system == "dnd5e"
+
+    def test_it_can_name_13th_age(self):
+        assert Campaign(slug="a", name="A", system="13th-age-2e").system == "13th-age-2e"
+
+    def test_an_unknown_system_is_refused_when_the_campaign_is_built(self):
+        with pytest.raises(ValueError, match="nope"):
+            Campaign(slug="a", name="A", system="nope")
