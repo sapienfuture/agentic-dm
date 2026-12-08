@@ -141,3 +141,23 @@ def describe(field: SheetField) -> dict:
         "choices": list(field.choices), "vocabulary": field.vocabulary,
         "subfields": [describe(sub) for sub in field.subfields],
     }
+
+
+def drops_to(before: object, after: object, floor: int) -> bool:
+    """A whole number lowered to `floor` or below (healing up from below is not a drop)."""
+    return (isinstance(before, int) and isinstance(after, int)
+            and after < before and after <= floor)
+
+
+def reaches(before: object, after: object, limit: int) -> bool:
+    """A whole number raised to `limit` or past it."""
+    return (isinstance(before, int) and isinstance(after, int)
+            and after > before and after >= limit)
+
+
+def gains(before: object, after: object, words: Iterable[str]) -> str:
+    """The first of `words` (ignoring case) that `after` holds and `before` did not."""
+    had = {str(w).strip().lower() for w in before or ()}
+    wanted = {w.strip().lower() for w in words}
+    return next((str(w).strip() for w in after or ()
+                 if str(w).strip().lower() in wanted - had), "")
