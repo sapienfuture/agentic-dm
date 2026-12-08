@@ -64,5 +64,6 @@ markers = [
     "neo4j: test requires a running Neo4j (docker compose up -d); deselect with -m 'not neo4j'",
     "ci_only: guard test that is slow or needs git history; runs in CI, not in the Stop hook's fast tier",
     "srd52: test reads the real SRD 5.2.1 PDF, fetched into data/ (CI fetches it first; locally the first run downloads it).",
+    "private_books: test loads the owner's private 13th Age PDFs from data/books/ into the test graph itself; skipped when the files are absent, which is always so in CI. Unlike `corpus` it needs no canon already loaded.",
     "corpus: test reads the ingested book and asserts what it says; skipped when the database holds no canon. These only read, so a populated database is safe to point them at.",
 ]

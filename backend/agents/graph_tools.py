@@ -62,7 +62,7 @@ def resolve(name: str, plane: str = CANON_PLANE,
                     "plane": plane,
                     # Scoped to the session's book, so no cross-book entity
                     # reaches the subgraph.
-                    "book": book_prefix(book),
+                    "books": None if book is None else [book_prefix(book)],
                     "campaign_prefix": None,
                 },
             )

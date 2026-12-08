@@ -4,6 +4,7 @@
     uv run python -m backend.scripts.eval_retrieval --limit 3 --verbose
     uv run python -m backend.scripts.eval_retrieval --save evals/baselines/x.json
     uv run python -m backend.scripts.eval_retrieval --compare before.json after.json
+    uv run python -m backend.scripts.eval_retrieval --system 13th-age-2e
 
 Free and deterministic (no model runs), so `--compare` lists the questions
 that changed rather than an interval. Gold is section ids. `no-anchor` (needs
@@ -196,6 +197,20 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
     return "\n".join(out)
 
 
+def system_books(key: str) -> tuple[str, ...]:
+    """The books of one game system, searched together as that system's rules."""
+    from backend.system import get_system
+
+    return tuple(doc.prefix for doc in get_system(key).RULE_DOCUMENTS.values())
+
+
+def system_questions(key: str) -> Path:
+    """Where a system keeps its eval, by its own module (the 5e default has none)."""
+    from backend.system import get_system
+
+    return getattr(get_system(key), "EVAL_QUESTIONS", DEFAULT_QUESTIONS)
+
+
 def book_of(question: dict) -> str:
     """Which book holds this question's answer, read off its gold section id prefix."""
     sections = question["sections"]
@@ -206,9 +221,31 @@ def book_of(question: dict) -> str:
     return str(first).split(":", 1)[0]
 
 
+def _print_by_book(rows: list[dict], questions: list[dict], books: list[str]) -> None:
+    """Per-book figures too: a mixed headline is comparable to neither book."""
+    if len(books) <= 1:
+        return
+    print()
+    print("  by book")
+    for book in books:
+        subset = [r for r, q in zip(rows, questions) if book_of(q) == book]
+        found = summarize(subset)
+        print(
+            f"    {book:8} {len(subset):3} questions   "
+            f"recall {found['recall_overall']:.0%} all, "
+            f"{found['recall_anchored']:.0%} anchored   "
+            f"anchored {found['anchored']}/{len(subset)}   "
+            f"MRR {found['mrr']:.2f}"
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--questions", type=Path, default=DEFAULT_QUESTIONS)
+    parser.add_argument("--questions", type=Path, default=None,
+                        help="default: the system's own set, else the adventure set")
+    parser.add_argument(
+        "--system", help="score every book of this game system as one rulebook, "
+                         "e.g. 13th-age-2e; the answer may be in any of them")
     parser.add_argument(
         "--limit", type=int, default=DEFAULT_LIMIT,
         help="passages per question; defaults to what the retriever ships with",
@@ -246,7 +283,9 @@ def main() -> int:
     if args.compare:
         return _compare(*args.compare)
 
-    questions = yaml.safe_load(args.questions.read_text())["questions"]
+    questions_path = args.questions or (
+        system_questions(args.system) if args.system else DEFAULT_QUESTIONS)
+    questions = yaml.safe_load(questions_path.read_text())["questions"]
     if args.book:
         questions = [q for q in questions if book_of(q) == args.book]
         if not questions:
@@ -262,26 +301,14 @@ def main() -> int:
             return 1
         print(f"every gold id exists ({len(questions)} questions)")
 
-    rows = _run(questions, args.limit, args.embeddings)
+    rows = _run(questions, args.limit, args.embeddings,
+                system=system_books(args.system) if args.system else None)
     books = sorted({book_of(q) for q in questions})
     print(f"canon retrieval @ limit={args.limit}, {len(questions)} questions")
     print()
     print(render(rows, summarize(rows), verbose=args.verbose))
 
-    # Per-book figures too: a mixed headline is comparable to neither book.
-    if len(books) > 1:
-        print()
-        print("  by book")
-        for book in books:
-            subset = [r for r, q in zip(rows, questions) if book_of(q) == book]
-            found = summarize(subset)
-            print(
-                f"    {book:8} {len(subset):3} questions   "
-                f"recall {found['recall_overall']:.0%} all, "
-                f"{found['recall_anchored']:.0%} anchored   "
-                f"anchored {found['anchored']}/{len(subset)}   "
-                f"MRR {found['mrr']:.2f}"
-            )
+    _print_by_book(rows, questions, books)
     if args.save:
         _save(args.save, args.label, args.limit, questions, rows, books)
         print(f"\n  saved to {args.save}")
@@ -290,15 +317,20 @@ def main() -> int:
     return 0
 
 
-def _run(questions: list[dict], limit: int, embeddings: str | None) -> list[dict]:
-    """One retriever per book, chosen by the question's gold id, not a flag."""
+def _run(questions: list[dict], limit: int, embeddings: str | None,
+         system: tuple[str, ...] | None = None) -> list[dict]:
+    """One retriever per book, chosen by the question's gold id, not a flag.
+
+    With `system`, every question goes to ONE retriever over all of that system's books.
+    """
     switch = None if embeddings is None else embeddings == "on"
     retrievers: dict[str, CanonRetriever] = {}
     rows = []
     for question in questions:
-        book = book_of(question)
+        book = "+".join(system) if system else book_of(question)
         if book not in retrievers:
-            retrievers[book] = CanonRetriever(limit=limit, book=book, embeddings=switch)
+            retrievers[book] = CanonRetriever(
+                limit=limit, book=system or book, embeddings=switch)
         rows.append(score(question, retrievers[book].retrieve(question["question"])))
     return rows
 
