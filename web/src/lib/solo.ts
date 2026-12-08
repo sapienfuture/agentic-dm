@@ -158,3 +158,46 @@ export function mergeEvents(old: SoloEvent[], incoming: SoloEvent[]): SoloEvent[
   for (const e of incoming) byId.set(e.id, e)
   return [...byId.values()].sort((a, b) => a.seq - b.seq)
 }
+
+/** One stretch of a GM reply: story, or a rule quoted from a book. */
+export type Voice =
+  | { kind: 'story'; text: string }
+  | { kind: 'book'; quote: string; cite: string }
+
+//: A quotation directly followed by a bracketed citation, as the GM is told to
+//: write a quoted rule and as `backend/agents/checks.py` reads one.
+const CITED_QUOTE = /["“]([^"“”]{1,800})["”]\s*[,.;:]?\s*\[([^\]]+)\]/g
+//: A section id: `book:section`, with a letter after the colon.
+const SECTION_ID = /^[A-Za-z0-9][\w-]*:(?=\S*[A-Za-z])\S+$/
+
+/**
+ * Split a GM reply into the DM's voice (DESIGN.md §6): story stays plain, and a
+ * quoted rule becomes a book block, but only when the server's checks passed it.
+ * Those checks flag a quote that is not a verbatim slice of the section it cites
+ * (`quote`) and a citation no lookup returned this turn (`citation`), each naming
+ * the id; a flagged quote stays in the story, and its ⚠ line says why. A ruling
+ * with no book behind it can't be told from story in the reply yet, so it is not
+ * marked; the turn would need to say which words are rulings.
+ */
+export function voiceOf(reply: string, checks: CheckFlag[]): Voice[] {
+  const flagged = checks
+    .filter((c) => c.check === 'quote' || c.check === 'citation')
+    .map((c) => c.detail)
+  const out: Voice[] = []
+  let at = 0
+  const story = (text: string) => {
+    const t = text.trim()
+    if (t) out.push({ kind: 'story', text: t })
+  }
+  for (const m of reply.matchAll(CITED_QUOTE)) {
+    const ids = m[2].split(/[;,]/).map((s) => s.trim())
+    const trusted = ids.length > 0 && ids.every((id) => SECTION_ID.test(id))
+      && !ids.some((id) => flagged.some((d) => d.includes(id)))
+    if (!trusted) continue
+    story(reply.slice(at, m.index))
+    out.push({ kind: 'book', quote: m[1].trim(), cite: ids.join('; ') })
+    at = (m.index ?? 0) + m[0].length
+  }
+  story(reply.slice(at))
+  return out
+}

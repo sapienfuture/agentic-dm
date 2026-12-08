@@ -2,8 +2,32 @@
 
 import { useState } from 'react'
 
-import { latestByChange, rootOf, type SoloEvent } from '@/lib/solo'
+import { SourceMark } from '@/components/product/SourceMark'
+import { CHROME, SOURCE_EDGE } from '@/lib/palette'
+import { latestByChange, rootOf, voiceOf, type SoloEvent, type Voice } from '@/lib/solo'
 import { ChangeLine, RollLine } from './EventViews'
+
+/** Small chrome buttons on a change (Accept, Reject). */
+const ACTION = `${CHROME.row} rounded-md px-2 text-meta`
+
+/** The GM's reply in the DM's voice (§6): story plain, a verified quote as the book. */
+function Reply({ parts }: { parts: Voice[] }) {
+  return (
+    <>
+      {parts.map((p, i) => p.kind === 'story' ? (
+        <p key={i} className="whitespace-pre-wrap text-body">{p.text}</p>
+      ) : (
+        <div key={i} data-source="book" className={`${SOURCE_EDGE.book} flex flex-col gap-1 pl-4`}>
+          <p className="flex items-baseline gap-2">
+            <SourceMark source="book" />
+            <span className="text-meta text-ink-faint">{p.cite}</span>
+          </p>
+          <p className="font-serif text-canon">{p.quote}</p>
+        </div>
+      ))}
+    </>
+  )
+}
 
 /** The conversation: your words, the GM's whole reply, and what happened in between. */
 export function SoloChat({
@@ -38,7 +62,9 @@ export function SoloChat({
             return (
               <div key={e.id} className="flex flex-col gap-1">
                 <p className="text-ui text-ink-dim">{e.player}</p>
-                <p className="whitespace-pre-wrap text-ui">{e.reply ?? '…'}</p>
+                {e.reply === null
+                  ? <p className="text-body text-ink-faint">…</p>
+                  : <Reply parts={voiceOf(e.reply, e.checks)} />}
                 {e.checks.map((f, i) => (
                   <p key={i} className="text-meta">⚠ {f.detail}</p>
                 ))}
@@ -54,9 +80,9 @@ export function SoloChat({
               {now.status === 'proposed' && (
                 <>
                   <button type="button" onClick={() => onAccept(e.id)}
-                    className="rounded border border-line px-2 text-meta">Accept</button>
+                    className={ACTION}>Accept</button>
                   <button type="button" onClick={() => onReject(e.id)}
-                    className="rounded border border-line px-2 text-meta">Reject</button>
+                    className={ACTION}>Reject</button>
                 </>
               )}
             </div>
@@ -67,9 +93,10 @@ export function SoloChat({
       <div className="flex gap-2 border-t border-line p-2">
         <textarea aria-label="Your move" rows={2} value={text}
           onChange={(e) => setText(e.target.value)}
-          className="min-w-0 flex-1 rounded border border-line bg-ground px-2 py-1 text-ui" />
+          className="min-w-0 flex-1 rounded-md border border-line bg-ground px-2 py-1 text-body" />
+        {/* The screen's one primary action (§3): gold, once. */}
         <button type="button" disabled={busy || !text.trim()} onClick={send}
-          className="rounded border border-line px-3 text-ui">Send</button>
+          className={`${CHROME.primary} min-h-11 rounded-md px-4 text-ui`}>Send</button>
       </div>
     </div>
   )
