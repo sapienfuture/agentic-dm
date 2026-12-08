@@ -53,7 +53,7 @@ def table():
     """A disposable campaign. CI runs against a fresh database, so a test that
     assumes p13-home exists is a test that never runs."""
     with neo4j_session() as s:
-        s.run("MERGE (c:Campaign {slug:$slug}) SET c.name = 'Rooms Test'", {"slug": SLUG})
+        s.run("MERGE (c:Campaign {slug:$slug}) SET c.name = 'Rooms Test'", {"slug": SLUG}).consume()
     yield SLUG
     with neo4j_session() as s:
         # `t` ONLY CATCHES WHAT WAS REVEALED -- an entity created to prove it is
@@ -88,7 +88,7 @@ def table():
             "DETACH DELETE c, t, p, sess, orphan, art",
             {"slug": SLUG, "ids": MINTED_ENTITY_IDS,
              "assets": MINTED_ASSET_IDS},
-        )
+        ).consume()
 
 
 @pytest.mark.neo4j
@@ -100,7 +100,7 @@ def test_the_cast_is_only_what_was_revealed(table):
             "CREATE (unmet:Entity {id:'e-unmet', name:'The Mysterious Patron', kind:'npc'}) "
             "CREATE (c)-[:REVEALED {at_session:'s3'}]->(met)",
             {"slug": SLUG},
-        )
+        ).consume()
         found = reader.cast_for(s, slug=SLUG, reader="somebody")
     names = [row["name"] for row in found]
     assert "Captain Saltmarrow" in names
@@ -117,7 +117,7 @@ def test_the_cast_uses_the_name_the_table_learned(table):
             "CREATE (e:Entity {id:'e-alias', name:'Strahd von Zarovich', kind:'npc'}) "
             "CREATE (c)-[:REVEALED {as_name:'the coachman', at_session:'s1'}]->(e)",
             {"slug": SLUG},
-        )
+        ).consume()
         found = reader.cast_for(s, slug=SLUG, reader="somebody")
     row = next(r for r in found if r["id"] == "e-alias")
     assert row["name"] == "the coachman"
@@ -155,7 +155,7 @@ def test_the_cast_reports_plane_not_as_name(table):
             "CREATE (c)-[:REVEALED {as_name:'the wanderer', at_session:'s1'}]->(canon) "
             "CREATE (c)-[:REVEALED {as_name:'the wanderer', at_session:'s1'}]->(yours)",
             {"slug": SLUG},
-        )
+        ).consume()
         found = reader.cast_for(s, slug=SLUG, reader="somebody")
     by_id = {row["id"]: row for row in found}
     assert by_id["e-canon-plane"]["plane"] == "canon"
@@ -182,7 +182,7 @@ def test_an_aliased_canon_shaped_id_still_shows_the_alias_as_the_name(table):
             "                  name:'Strahd von Zarovich', kind:'npc'}) "
             "CREATE (c)-[:REVEALED {as_name:'the coachman'}]->(e)",
             {"slug": SLUG},
-        )
+        ).consume()
         found = reader.cast_for(s, slug=SLUG, reader="somebody")
     row = next(r for r in found
                if r["id"] == "pytest-cos:strahd-von-zarovich")
@@ -216,7 +216,7 @@ def test_the_cast_carries_the_primary_portrait(table):
             "CREATE (plain:Entity {id:'e-met', name:'Captain Saltmarrow', kind:'npc'}) "
             "CREATE (c)-[:REVEALED]->(plain)",
             {"slug": SLUG},
-        )
+        ).consume()
         found = reader.cast_for(s, slug=SLUG, reader="somebody")
     rows = {r["id"]: r for r in found}
     assert rows["e-face"]["portrait"] == "asset:pytest-rooms-face"
@@ -232,7 +232,7 @@ def test_the_cast_never_carries_the_invented_mark(table):
             "CREATE (e:Entity {id:'e-inv', name:'a benefactor', kind:'npc', invented:'name'}) "
             "CREATE (c)-[:REVEALED]->(e)",
             {"slug": SLUG},
-        )
+        ).consume()
         found = reader.cast_for(s, slug=SLUG, reader="somebody")
     assert all("invented" not in r for r in found), (
         "reader.py:130 refuses this for entities; the cast must not reintroduce it"
@@ -247,7 +247,7 @@ def test_the_route_returns_the_cast(table):
             "CREATE (e:Entity {id:'e-route', name:'Enna', kind:'npc'}) "
             "CREATE (c)-[:REVEALED]->(e)",
             {"slug": SLUG},
-        )
+        ).consume()
     got = TestClient(app).get(f"/api/table/cast?campaign={SLUG}")
     assert got.status_code == 200
     assert [r["name"] for r in got.json()["cast"]] == ["Enna"]
@@ -267,13 +267,13 @@ def test_a_seated_players_token_reaches_the_cast_under_a_closed_gate(table, monk
     from backend.api import auth
 
     with neo4j_session() as s:
-        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG})
+        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG}).consume()
         s.run(
             "MATCH (c:Campaign {slug:$slug}) "
             "CREATE (e:Entity {id:'e-route', name:'Enna', kind:'npc'}) "
             "CREATE (c)-[:REVEALED]->(e)",
             {"slug": SLUG},
-        )
+        ).consume()
         s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="kira", role=roles.PLAYER))
 
     # `auth.gated()` reads `readers()`, so patching it is what CLOSES the gate.
@@ -299,15 +299,15 @@ def test_a_seated_player_may_move_a_party_held_item(table, monkeypatch):
         # An OWNED campaign, and the owner is not "kira" -- `guard` alone
         # would refuse her outright, same as any other non-owner, so what
         # gets her through has to be the party-holds door and nothing else.
-        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG})
+        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG}).consume()
         # `give` matches its item and holder by `id` against an existing
         # `:Entity` -- it does not mint either -- so both have to exist
         # before the item can be handed anywhere: the item to be picked up,
         # and "kira" as the PC the route will hand it to.
         s.run("MERGE (:Entity:ITEM {id:'wheel-lock key', plane:'canon', "
-              "name:'wheel-lock key'})")
+              "name:'wheel-lock key'})").consume()
         s.run("MERGE (:Entity:PC {id:'kira', plane:'campaign', "
-              "campaign:$slug, name:'Kira'})", {"slug": SLUG})
+              "campaign:$slug, name:'Kira'})", {"slug": SLUG}).consume()
         s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="kira", role=roles.PLAYER))
         s.execute_write(lambda tx: inventory.ensure_party(tx, slug=SLUG))
         s.execute_write(lambda tx: inventory.give(
@@ -330,13 +330,13 @@ def test_a_player_may_not_move_an_item_the_party_does_not_hold(table, monkeypatc
     from backend.campaign import inventory
 
     with neo4j_session() as s:
-        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG})
+        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG}).consume()
         # The item and its holder both have to exist for `give` to plant the
         # holding this test is about a player NOT being allowed to move.
         s.run("MERGE (:Entity:ITEM {id:\"the DM's notebook\", plane:'canon', "
-              "name:\"the DM's notebook\"})")
+              "name:\"the DM's notebook\"})").consume()
         s.run("MERGE (:Entity:NPC {id:'saltmarrow', plane:'canon', "
-              "name:'Captain Saltmarrow'})")
+              "name:'Captain Saltmarrow'})").consume()
         s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="kira", role=roles.PLAYER))
         s.execute_write(lambda tx: inventory.give(
             tx, slug=SLUG, item="the DM's notebook", holder="saltmarrow"))
@@ -357,9 +357,9 @@ def test_an_unseated_reader_may_not_move_anything(table, monkeypatch):
     from backend.campaign import inventory
 
     with neo4j_session() as s:
-        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG})
+        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG}).consume()
         s.run("MERGE (:Entity:ITEM {id:'wheel-lock key', plane:'canon', "
-              "name:'wheel-lock key'})")
+              "name:'wheel-lock key'})").consume()
         s.execute_write(lambda tx: inventory.ensure_party(tx, slug=SLUG))
         s.execute_write(lambda tx: inventory.give(
             tx, slug=SLUG, item="wheel-lock key", holder=inventory.party_id(SLUG)))
@@ -383,11 +383,11 @@ def test_a_player_may_not_move_an_item_the_party_no_longer_holds(table, monkeypa
     from backend.campaign import inventory
 
     with neo4j_session() as s:
-        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG})
+        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG}).consume()
         s.run("MERGE (:Entity:ITEM {id:'wheel-lock key', plane:'canon', "
-              "name:'wheel-lock key'})")
+              "name:'wheel-lock key'})").consume()
         s.run("MERGE (:Entity:NPC {id:'saltmarrow', plane:'canon', "
-              "name:'Captain Saltmarrow'})")
+              "name:'Captain Saltmarrow'})").consume()
         s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="kira", role=roles.PLAYER))
         s.execute_write(lambda tx: inventory.ensure_party(tx, slug=SLUG))
         s.execute_write(lambda tx: inventory.give(
@@ -413,13 +413,13 @@ def _a_table_with_two_players(s):
     The owner is NOT `kira`, so `guard` alone refuses her outright: whatever
     lets her through has to be the second door, and nothing else.
     """
-    s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG})
+    s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG}).consume()
     s.run("MERGE (:Entity:ITEM {id:'wheel-lock key', plane:'canon', "
-          "name:'wheel-lock key'})")
+          "name:'wheel-lock key'})").consume()
     s.run("MERGE (:Entity:PC {id:'kira', plane:'campaign', "
-          "campaign:$slug, name:'Kira'})", {"slug": SLUG})
+          "campaign:$slug, name:'Kira'})", {"slug": SLUG}).consume()
     s.run("MERGE (:Entity:PC {id:'brannock', plane:'campaign', "
-          "campaign:$slug, name:'Brannock'})", {"slug": SLUG})
+          "campaign:$slug, name:'Brannock'})", {"slug": SLUG}).consume()
     s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="kira", role=roles.PLAYER))
 
 
@@ -487,7 +487,7 @@ def test_a_player_may_not_give_a_party_item_to_a_canon_entity(table, monkeypatch
     with neo4j_session() as s:
         _a_table_with_two_players(s)
         s.run("MERGE (:Entity:NPC {id:'saltmarrow', plane:'canon', "
-              "name:'Captain Saltmarrow'})")
+              "name:'Captain Saltmarrow'})").consume()
         s.execute_write(lambda tx: inventory.ensure_party(tx, slug=SLUG))
         s.execute_write(lambda tx: inventory.give(
             tx, slug=SLUG, item="wheel-lock key", holder=inventory.party_id(SLUG)))
@@ -517,7 +517,7 @@ def test_a_players_give_response_does_not_leak_the_true_name(table, monkeypatch)
     with neo4j_session() as s:
         _a_table_with_two_players(s)
         s.run("MERGE (:Entity:ITEM {id:'e-alias-amulet', plane:'canon', "
-              "name:'the Amulet of Ravenkind'})")
+              "name:'the Amulet of Ravenkind'})").consume()
         s.execute_write(lambda tx: reader.reveal(
             tx, slug=SLUG, target="e-alias-amulet", as_name="a strange amulet"))
         s.execute_write(lambda tx: inventory.ensure_party(tx, slug=SLUG))
@@ -539,11 +539,11 @@ def test_a_dms_give_response_keeps_the_true_name(table, monkeypatch):
     from backend.api import auth
 
     with neo4j_session() as s:
-        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG})
+        s.run("MATCH (c:Campaign {slug:$slug}) SET c.owner = 'the-dm'", {"slug": SLUG}).consume()
         s.run("MERGE (:Entity:ITEM {id:'e-alias-amulet', plane:'canon', "
-              "name:'the Amulet of Ravenkind'})")
+              "name:'the Amulet of Ravenkind'})").consume()
         s.run("MERGE (:Entity:NPC {id:'saltmarrow', plane:'canon', "
-              "name:'Captain Saltmarrow'})")
+              "name:'Captain Saltmarrow'})").consume()
         s.execute_write(lambda tx: reader.reveal(
             tx, slug=SLUG, target="e-alias-amulet", as_name="a strange amulet"))
 

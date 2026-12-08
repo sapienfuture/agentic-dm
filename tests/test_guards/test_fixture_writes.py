@@ -3,7 +3,7 @@
 import subprocess
 from pathlib import Path
 
-from guard_fixture_writes import scan, suite_files, unsaved_handovers
+from guard_fixture_writes import scan, scan_unread, suite_files, unread_writes, unsaved_handovers
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -70,3 +70,56 @@ def test_the_check_runs_as_a_script_and_exits_zero_on_a_clean_tree():
     assert subprocess.run(
         ["python3", "tools/guards/guard_fixture_writes.py"], cwd=ROOT
     ).returncode == 0
+
+
+BARE = '''
+def test_it(session):
+    session.run("CREATE (:Thing)")
+    assert True
+'''
+
+
+def test_a_bare_run_in_a_test_body_is_found_with_its_line():
+    assert unread_writes(BARE) == [3]
+
+
+def test_a_bare_run_in_a_helper_loop_or_with_block_is_found():
+    source = (
+        "def helper(s):\n"
+        "    for n in range(2):\n"
+        '        s.run("CREATE (:T)")\n'
+        "    with open_it() as t:\n"
+        '        t.run("CREATE (:T)")\n'
+    )
+    assert unread_writes(source) == [3, 5]
+
+
+def test_a_bare_run_in_a_fixture_is_found():
+    assert unread_writes(UNSAVED) == [6]
+
+
+def test_consuming_assigning_single_or_iterating_passes():
+    source = (
+        "def f(s):\n"
+        '    s.run("CREATE (:T)").consume()\n'
+        '    r = s.run("MATCH (n) RETURN n")\n'
+        '    s.run("MATCH (n) RETURN n").single()\n'
+        '    for row in s.run("MATCH (n) RETURN n"):\n'
+        "        pass\n"
+    )
+    assert unread_writes(source) == []
+
+
+def test_non_cypher_runs_are_not_flagged():
+    source = (
+        "def f(s):\n"
+        "    asyncio.run(main())\n"
+        '    subprocess.run(["git", "status"])\n'
+        "    x.run(make())\n"
+        "    x.run((1, 2))\n"
+    )
+    assert unread_writes(source) == []
+
+
+def test_no_test_file_has_an_unread_write():
+    assert scan_unread(suite_files()) == []

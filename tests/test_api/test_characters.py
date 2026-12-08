@@ -30,7 +30,7 @@ def table(monkeypatch):
     with neo4j_session() as s:
         s.run("MERGE (c:Campaign {slug:$slug}) "
               "SET c.name = 'PC Routes Test', c.owner = 'the-dm'",
-              {"slug": SLUG})
+              {"slug": SLUG}).consume()
         s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="kira",
                                               role=roles.PLAYER))
         s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="brannock",
@@ -46,7 +46,7 @@ def table(monkeypatch):
             "OPTIONAL MATCH (orphan:Entity) WHERE orphan.id IN $ids "
             "DETACH DELETE c, p, v, orphan",
             {"slug": SLUG, "ids": MINTED_ENTITY_IDS},
-        )
+        ).consume()
 
 
 def _as(token):
@@ -205,7 +205,7 @@ def open_table():
     granted through a token."""
     with neo4j_session() as s:
         s.run("MERGE (c:Campaign {slug:$slug}) SET c.name = 'PC Routes Open Test'",
-              {"slug": OPEN_SLUG})
+              {"slug": OPEN_SLUG}).consume()
         s.execute_write(lambda tx: roles.seat(tx, slug=OPEN_SLUG, reader="solo",
                                               role=roles.PLAYER))
     yield OPEN_SLUG
@@ -217,7 +217,7 @@ def open_table():
             "OPTIONAL MATCH (orphan:Entity) WHERE orphan.id STARTS WITH $prefix "
             "DETACH DELETE c, p, v, orphan",
             {"slug": OPEN_SLUG, "prefix": f"hb:{OPEN_SLUG}:"},
-        )
+        ).consume()
 
 
 @pytest.mark.neo4j
@@ -240,7 +240,7 @@ def test_the_open_deployment_sees_its_own_character_as_mine(open_table):
     with neo4j_session() as s:
         s.run("MERGE (p:Player {reader:'', campaign:$slug}) "
               "MERGE (p)-[r:PLAYS_IN]->(:Campaign {slug:$slug}) "
-              "SET r.role = 'player'", {"slug": open_table})
+              "SET r.role = 'player'", {"slug": open_table}).consume()
         s.execute_write(lambda tx: characters.create(
             tx, slug=open_table, player="", name="Anon", hp_max=8,
             by="", at="2026-01-01"))

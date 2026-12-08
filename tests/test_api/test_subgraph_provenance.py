@@ -17,7 +17,7 @@ PREFIX = "pytest-sgp"
 @pytest.fixture
 def graph():
     def clean(s):
-        s.run(f"MATCH (n) WHERE n.id STARTS WITH '{PREFIX}' DETACH DELETE n")
+        s.run(f"MATCH (n) WHERE n.id STARTS WITH '{PREFIX}' DETACH DELETE n").consume()
 
     with neo4j_session() as session:
         clean(session)
