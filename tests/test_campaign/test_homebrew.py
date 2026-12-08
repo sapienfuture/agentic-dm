@@ -522,7 +522,7 @@ class TestTheClusterEndpointsReDeriveEverything:
             "CREATE (:Entity {id:'hb:pytest-hb:a-deckhand', plane:'campaign', "
             "campaign:$c, name:'A Deckhand'})",
             {"c": SLUG},
-        )
+        ).consume()  # commit before `_plan_for` reads through its own session
         plan = _plan_for(ClusterRequest(**self._payload()))
         assert plan.dropped == {}
         assert len(plan.reused) == 1, "read from the graph, and reused not dropped"

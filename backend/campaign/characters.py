@@ -1,27 +1,27 @@
 """Who a seat plays, and the numbers a Thursday moves.
 
 A `:Player` (seat) `PLAYS` an `:Entity:PC` in the campaign plane. Identity is
-planed; vitals are table bookkeeping on a separate `:Vitals` apparatus node (no
-`plane`, carries `campaign` for `delete_campaign`). Exactly one active character
-per (player, campaign), enforced in the write. `by`/`at` stamp the last write.
+planed; the sheet, as the campaign's system declares it, is bookkeeping on a
+`:Vitals` apparatus node (no `plane`, carries `campaign` for `delete_campaign`).
+One active character per (player, campaign). `by`/`at` stamp the last write; each
+changed field appends a `:SheetChange`.
 """
 
 from __future__ import annotations
 
+import json
+
 from backend.campaign.homebrew import slugify
 from backend.campaign.model import mint_id
-
-#: The whole surface a state write may touch. Other keys are refused, not ignored.
-WRITABLE = frozenset({
-    "hp_current", "hp_max", "temp", "hit_dice_left",
-    "saves_ok", "saves_fail", "conditions", "notes",
-})
-
-#: A condition renders as an inline chip; long text breaks the row on a phone.
-CONDITION_MAX_LEN = 24
+from backend.system import DEFAULT_SYSTEM, SheetField, get_system, sheet
 
 #: A name becomes a URL segment and a graph id, so it is bounded, generously.
 NAME_MAX_LEN = 80
+
+SYSTEM_OF = """
+OPTIONAL MATCH (c:Campaign {slug:$slug})
+RETURN coalesce(head(collect(c.system)), $default) AS system
+"""
 
 #: Scoped by `campaign` explicitly, matching `create`'s message, rather than
 #: trusting the id scheme to encode it.
@@ -38,9 +38,8 @@ OPTIONAL MATCH (p)-[o:PLAYS]->(:Entity:PC) WHERE o.active
 WITH p, count(o) AS actives
 CREATE (pc:Entity:PC {id:$id, name:$name, campaign:$slug, plane:'campaign',
                       status:'authored', kind:'pc'})
-CREATE (v:Vitals {campaign:$slug, hp_current:$hp_max, hp_max:$hp_max, temp:0,
-                  hit_dice_left:0, saves_ok:0, saves_fail:0, conditions:[],
-                  notes:'', by:$by, at:$at})
+CREATE (v:Vitals)
+SET v = $vitals, v.campaign = $slug, v.by = $by, v.at = $at
 CREATE (pc)-[:VITALS]->(v)
 CREATE (p)-[:PLAYS {active: actives = 0}]->(pc)
 RETURN pc.id AS id, pc.name AS name, actives = 0 AS active
@@ -58,20 +57,39 @@ WITH DISTINCT target
 RETURN target.id AS id, target.name AS name
 """
 
-WRITE_STATE = """
+#: Stamping first takes the write lock, so the values read back are the ones replaced.
+STAMP = """
 MATCH (:Entity:PC {id:$pc, campaign:$slug})-[:VITALS]->(v:Vitals)
-SET v += $fields, v.by = $by, v.at = $at
-RETURN v{.hp_current, .hp_max, .temp, .hit_dice_left, .saves_ok,
-         .saves_fail, .conditions, .notes} AS vitals
+SET v.by = $by, v.at = $at
+RETURN properties(v) AS stored
+"""
+
+WRITE_STATE = """
+MATCH (pc:Entity:PC {id:$pc, campaign:$slug})-[:VITALS]->(v:Vitals)
+SET v += $fields
+WITH pc, v, coalesce(v.log_seq, 0) AS base
+SET v.log_seq = base + size($changes)
+WITH pc, v, base
+UNWIND range(0, size($changes) - 1) AS i
+WITH pc, v, base, i, $changes[i] AS ch
+CREATE (pc)-[:SHEET_CHANGE]->(:SheetChange {
+    campaign:$slug, pc:$pc, field:ch.field, from:ch.from, to:ch.to,
+    by:$by, at:$at, why:$why, seq:base + i})
+RETURN count(*) AS n
+"""
+
+CHANGE_LOG = """
+MATCH (:Entity:PC {id:$pc, campaign:$slug})-[:SHEET_CHANGE]->(s:SheetChange)
+RETURN s.field AS field, s.from AS from, s.to AS to, s.by AS by, s.at AS at,
+       s.why AS why, s.pc AS pc, s.campaign AS campaign
+ORDER BY s.seq DESC
 """
 
 ROSTER = """
 MATCH (p:Player {campaign:$slug})-[r:PLAYS]->(pc:Entity:PC {campaign:$slug})
 MATCH (pc)-[:VITALS]->(v:Vitals)
 RETURN p.reader AS player, coalesce(r.active, false) AS active,
-       pc.id AS id, pc.name AS name,
-       v{.hp_current, .hp_max, .temp, .hit_dice_left, .saves_ok,
-         .saves_fail, .conditions, .notes} AS vitals
+       pc.id AS id, pc.name AS name, properties(v) AS vitals
 ORDER BY p.reader, pc.name
 """
 
@@ -79,9 +97,7 @@ ONE = """
 MATCH (p:Player {campaign:$slug})-[r:PLAYS]->(pc:Entity:PC {id:$pc, campaign:$slug})
 MATCH (pc)-[:VITALS]->(v:Vitals)
 RETURN p.reader AS player, coalesce(r.active, false) AS active,
-       pc.id AS id, pc.name AS name,
-       v{.hp_current, .hp_max, .temp, .hit_dice_left, .saves_ok,
-         .saves_fail, .conditions, .notes} AS vitals,
+       pc.id AS id, pc.name AS name, properties(v) AS vitals,
        v.by AS by, v.at AS at
 """
 
@@ -89,6 +105,15 @@ PLAYER_OF = """
 MATCH (p:Player {campaign:$slug})-[:PLAYS]->(:Entity:PC {id:$pc, campaign:$slug})
 RETURN p.reader AS player
 """
+
+
+def system_of(tx, *, slug: str) -> str:
+    """The campaign's game-system key; a table made before systems existed is 5e."""
+    return str(tx.run(SYSTEM_OF, {"slug": slug, "default": DEFAULT_SYSTEM}).single()["system"])
+
+
+def sheet_fields(tx, *, slug: str) -> tuple[SheetField, ...]:
+    return get_system(system_of(tx, slug=slug)).SHEET_FIELDS
 
 
 def create(tx, *, slug: str, player: str, name: str, hp_max: int,
@@ -107,8 +132,12 @@ def create(tx, *, slug: str, player: str, name: str, hp_max: int,
         raise ValueError(
             f"{name!r} is already a character in this campaign -- "
             "try a different name.")
+    fields = sheet_fields(tx, slug=slug)
+    start = sheet.defaults(fields)
+    start.update({k: hp_max for k in ("hp_current", "hp_max") if k in start})
+    vitals = sheet.encode(fields, start)
     row = tx.run(CREATE, {"slug": slug, "player": player, "id": pc_id,
-                          "name": name, "hp_max": hp_max,
+                          "name": name, "vitals": vitals,
                           "by": by, "at": at}).single()
     if row is None:
         raise ValueError(f"no seat for {player!r} at table {slug!r}")
@@ -127,70 +156,52 @@ def set_active(tx, *, slug: str, reader: str, pc: str) -> dict:
     return dict(row)
 
 
-def _clean(fields: dict) -> dict:
-    """Refuse anything a vitals write may not say, loudly."""
-    unknown = set(fields) - WRITABLE
-    if unknown:
-        raise ValueError(f"not vitals fields: {sorted(unknown)}")
-    if not fields:
-        raise ValueError("nothing to write")
-    for key in ("hp_current", "hp_max", "temp", "hit_dice_left",
-                "saves_ok", "saves_fail"):
-        if key in fields and not isinstance(fields[key], int):
-            raise ValueError(f"{key} must be a whole number")
-    for key in ("saves_ok", "saves_fail"):
-        if key in fields and not 0 <= fields[key] <= 3:
-            raise ValueError(f"{key} is death saves: 0 to 3")
-    #: Same floor as `create`.
-    if "hp_max" in fields and fields["hp_max"] < 1:
-        raise ValueError("a character needs at least 1 hit point to exist")
-    if "conditions" in fields:
-        if not (isinstance(fields["conditions"], list)
-                and all(isinstance(c, str) for c in fields["conditions"])):
-            raise ValueError("conditions is a list of words")
-        too_long = [c for c in fields["conditions"] if len(c) > CONDITION_MAX_LEN]
-        if too_long:
-            raise ValueError(
-                f"a condition is at most {CONDITION_MAX_LEN} characters: "
-                f"{too_long[0]!r}")
-        # Dedupe server-side, case-insensitively; first occurrence wins, order
-        # kept, so re-sending an existing list is a no-op.
-        seen: set[str] = set()
-        deduped = []
-        for c in fields["conditions"]:
-            key = c.strip().lower()
-            if key and key not in seen:
-                seen.add(key)
-                deduped.append(c)
-        fields["conditions"] = deduped
-    if "notes" in fields and not isinstance(fields["notes"], str):
-        raise ValueError("notes is text")
-    return fields
+def _changes(before: dict, after: dict) -> list[dict]:
+    return [{"field": name, "from": json.dumps(before[name], sort_keys=True),
+             "to": json.dumps(value, sort_keys=True)}
+            for name, value in after.items() if before[name] != value]
 
 
 def write_state(tx, *, slug: str, pc: str, fields: dict, by: str,
-                at: str) -> dict:
-    """Write vitals, stamping who and when (a DM may move others' numbers)."""
-    row = tx.run(WRITE_STATE, {"slug": slug, "pc": pc,
-                               "fields": _clean(dict(fields)),
-                               "by": by, "at": at}).single()
+                at: str, why: str | None = None) -> dict:
+    """Write the sheet, checked first so a refusal writes nothing; log each change."""
+    declared = sheet_fields(tx, slug=slug)
+    clean = sheet.clean(declared, dict(fields))
+    row = tx.run(STAMP, {"slug": slug, "pc": pc, "by": by, "at": at}).single()
     if row is None:
         # The route already 404s a missing PC; here the PC exists but its
         # `:Vitals` is missing (a 400, so the message says so).
         raise ValueError(
             f"{pc!r} at table {slug!r} exists but has no vitals to write")
-    return dict(row)
+    before = sheet.decode(declared, row["stored"])
+    tx.run(WRITE_STATE, {"slug": slug, "pc": pc, "by": by, "at": at, "why": why,
+                         "fields": sheet.encode(declared, clean),
+                         "changes": _changes(before, clean)}).consume()
+    return {"vitals": {**before, **clean}}
+
+
+def change_log(tx, *, slug: str, pc: str) -> list[dict]:
+    """A character's sheet changes, newest first."""
+    rows = tx.run(CHANGE_LOG, {"slug": slug, "pc": pc})
+    return [{**dict(r), "from": json.loads(r["from"]), "to": json.loads(r["to"])}
+            for r in rows]
+
+
+def _decoded(fields: tuple[SheetField, ...], row) -> dict:
+    return {**dict(row), "vitals": sheet.decode(fields, row["vitals"])}
 
 
 def roster(tx, *, slug: str) -> list[dict]:
     """Every character at the table, under the seat that plays it."""
-    return [dict(r) for r in tx.run(ROSTER, {"slug": slug})]
+    rows = list(tx.run(ROSTER, {"slug": slug}))
+    fields = sheet_fields(tx, slug=slug)
+    return [_decoded(fields, r) for r in rows]
 
 
 def one(tx, *, slug: str, pc: str) -> dict | None:
     """One character with vitals and the attribution stamp."""
     row = tx.run(ONE, {"slug": slug, "pc": pc}).single()
-    return dict(row) if row else None
+    return _decoded(sheet_fields(tx, slug=slug), row) if row else None
 
 
 def player_of(tx, *, slug: str, pc: str) -> str:
