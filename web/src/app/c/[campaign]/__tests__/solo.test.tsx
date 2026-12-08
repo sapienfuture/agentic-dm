@@ -25,8 +25,8 @@ vi.mock('@/lib/solo', async (orig) => {
     soloAPI: {
       ...real.soloAPI,
       start: async () => ({
-        session: 's1',
-        events: [{ kind: 'battle_start', seq: 1, at: '', escalation: 1 }],
+        session: { id: 's1', campaign: 'camp', pc: 'Tess', name: '', started_at: '' },
+        events: [], battle: { round: 2, escalation: 1 }, pending: [],
       }),
     },
   }
@@ -39,7 +39,7 @@ describe('the solo page', () => {
     render(<SoloPage />)
     await waitFor(() => expect(screen.getByLabelText('Hit points')).toBeTruthy())
     expect((screen.getByLabelText('Hit points') as HTMLInputElement).value).toBe('14')
-    expect(screen.getByText('Escalation die: 1')).toBeTruthy()
+    expect(screen.getByText(/Escalation die: 1/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Roll' })).toBeTruthy()
   })
 })

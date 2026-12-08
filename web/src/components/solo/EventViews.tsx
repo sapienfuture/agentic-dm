@@ -15,18 +15,32 @@ export function RollLine({ roll }: { roll: RollEvent }) {
       {roll.modifier !== 0 && <span className="text-meta">
         {roll.modifier > 0 ? '+' : ''}{roll.modifier}</span>}
       <span className="font-medium">{roll.total}</span>
+      {roll.critical && <span className="text-meta">critical</span>}
       {roll.reason && <span className="text-meta text-ink-faint">{roll.reason}</span>}
     </div>
   )
 }
 
-/** One sheet change, with its state spelled out: never colour alone. */
-export function ChangeLine({ change }: { change: SheetChangeEvent }) {
+/** One sheet change: what moved, and its state spelled out, never colour alone. */
+export function ChangeLine({
+  change,
+  labels,
+  status = change.status,
+}: {
+  change: SheetChangeEvent
+  labels: Record<string, string>
+  /** Overrides the event's own status, to show a change's present state. */
+  status?: string
+}) {
+  const moves = Object.entries(change.fields)
+    .map(([name, d]) => `${labels[name] ?? name}: ${show(d.from)} → ${show(d.to)}`)
+    .join('; ')
   return (
     <div className="text-ui">
-      {change.label}: {show(change.from)} → {show(change.to)}
+      {moves}
       <span className="ml-2 text-meta text-ink-faint">
-        {change.status}{change.reason ? ` · ${change.reason}` : ''}
+        {status}{change.needs_ok ? ` · needs your OK: ${change.needs_ok}` : ''}
+        {change.reason ? ` · ${change.reason}` : ''}
       </span>
     </div>
   )

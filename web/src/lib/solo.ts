@@ -41,21 +41,25 @@ interface Die {
   kept: boolean
 }
 
+/** A finding from the GM's post-turn checks (an uncited rule, a roll with no tool call). */
 interface CheckFlag {
-  kind: string
-  message: string
+  check: string
+  detail: string
 }
 
 interface EventBase {
+  id: string
   seq: number
   at: string
 }
 
-interface TurnEvent extends EventBase {
+export interface TurnEvent extends EventBase {
   kind: 'turn'
   player: string
-  gm: string
-  flags: CheckFlag[]
+  /** Null while the GM is still answering. */
+  reply: string | null
+  checks: CheckFlag[]
+  replied_at: string | null
 }
 
 export interface RollEvent extends EventBase {
@@ -65,43 +69,65 @@ export interface RollEvent extends EventBase {
   dice: Die[]
   modifier: number
   total: number
+  critical: boolean
   reason: string
 }
 
-type ChangeStatus = 'proposed' | 'applied' | 'rejected' | 'undone'
-
+/**
+ * A change is a chain: the first event (`change` null) says what was meant, and
+ * later events (`change` = the first one's id) say it was applied, rejected or undone.
+ */
 export interface SheetChangeEvent extends EventBase {
   kind: 'sheet_change'
-  id: string
-  status: ChangeStatus
-  field: string
-  label: string
-  from: unknown
-  to: unknown
+  status: 'proposed' | 'applied' | 'rejected' | 'undone'
+  change: string | null
+  pc: string
+  fields: Record<string, { from: unknown; to: unknown }>
   reason: string
+  source: string
+  by: string
+  needs_ok: string
+  sheet_log: unknown
 }
 
-interface BattleEvent extends EventBase {
+export interface BattleEvent extends EventBase {
   kind: 'battle_start' | 'round' | 'battle_end'
-  /** The escalation die, where the system has one. */
-  escalation?: number | null
+  round?: number
+  escalation?: number
+  held?: boolean
+  at_cap?: boolean
+  rounds?: number
 }
 
 export type SoloEvent = TurnEvent | RollEvent | SheetChangeEvent | BattleEvent
 
-export interface SoloSession {
-  session: string
-  events: SoloEvent[]
+/** The battle now, or null out of one. */
+export interface Battle {
+  round: number
+  escalation: number
 }
 
-/** The escalation die now: the last battle event says, and an ended battle has none. */
-export function escalationNow(events: SoloEvent[]): number | null {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]
-    if (e.kind === 'battle_end') return null
-    if (e.kind === 'battle_start' || e.kind === 'round') return e.escalation ?? null
-  }
-  return null
+export interface SoloState {
+  session: { id: string; campaign: string; pc: string; name: string; started_at: string }
+  events: SoloEvent[]
+  battle: Battle | null
+  pending: SheetChangeEvent[]
+}
+
+interface TurnResult {
+  events: SoloEvent[]
+  battle: Battle | null
+  pending: SheetChangeEvent[]
+}
+
+/** The change an event belongs to: its own id if it is the first, else the first's. */
+export const rootOf = (e: SheetChangeEvent) => e.change ?? e.id
+
+/** Each change's latest event, by the change's first id. */
+export function latestByChange(events: SoloEvent[]): Map<string, SheetChangeEvent> {
+  const latest = new Map<string, SheetChangeEvent>()
+  for (const e of events) if (e.kind === 'sheet_change') latest.set(rootOf(e), e)
+  return latest
 }
 
 export const systemOf = (campaign: string) =>
@@ -111,26 +137,24 @@ export const systemOf = (campaign: string) =>
 export const writeSheet = (campaign: string, pc: string, fields: SheetValues) =>
   postTo<unknown>('/table/character/state', { campaign, pc, ...fields, why: 'manual' })
 
-const change = (path: string) => (campaign: string, session: string, id: string) =>
-  postTo<{ events: SoloEvent[] }>(path, { campaign, session, change: id })
+const decide = (path: string) => async (campaign: string, session: string, id: string) =>
+  (await postTo<{ event: SheetChangeEvent }>(path, { campaign, session, change: id })).event
 
 export const soloAPI = {
   start: (campaign: string, pc: string) =>
-    postTo<SoloSession>('/solo/start', { campaign, pc }),
-  turn: (campaign: string, session: string, text: string) =>
-    postTo<{ events: SoloEvent[] }>('/solo/turn', { campaign, session, text }),
+    postTo<SoloState>('/solo/session', { campaign, pc }),
+  turn: (campaign: string, session: string, message: string) =>
+    postTo<TurnResult>('/solo/turn', { campaign, session, message }),
   roll: async (campaign: string, session: string, expression: string): Promise<RollEvent> =>
     (await postTo<{ event: RollEvent }>('/solo/roll', { campaign, session, expression })).event,
-  accept: change('/solo/accept'),
-  reject: change('/solo/reject'),
-  undo: change('/solo/undo'),
+  accept: decide('/solo/accept'),
+  reject: decide('/solo/reject'),
+  undo: decide('/solo/undo'),
 }
 
-const keyOf = (e: SoloEvent) => (e.kind === 'sheet_change' ? `change:${e.id}` : `seq:${e.seq}`)
-
-/** Fold new events into the log: a change seen again (accepted, undone) replaces its old row. */
+/** Fold new events into the log: an event seen again replaces its row; order follows seq. */
 export function mergeEvents(old: SoloEvent[], incoming: SoloEvent[]): SoloEvent[] {
-  const byKey = new Map(old.map((e) => [keyOf(e), e]))
-  for (const e of incoming) byKey.set(keyOf(e), e)
-  return [...byKey.values()].sort((a, b) => a.seq - b.seq)
+  const byId = new Map(old.map((e) => [e.id, e]))
+  for (const e of incoming) byId.set(e.id, e)
+  return [...byId.values()].sort((a, b) => a.seq - b.seq)
 }

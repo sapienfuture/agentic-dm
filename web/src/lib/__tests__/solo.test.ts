@@ -28,34 +28,43 @@ describe('solo api client', () => {
     expect(calls[0].body).toEqual({ campaign: 'camp', session: 's1', expression: '2d6+3' })
   })
 
-  it('undo names the change', async () => {
+  it('a turn sends the words as `message`', async () => {
     const calls = fakeFetch({ events: [] })
-    await soloAPI.undo('camp', 's1', 'c7')
+    await soloAPI.turn('camp', 's1', 'I open the door')
+    expect(calls[0].url).toMatch(/\/solo\/turn$/)
+    expect(calls[0].body).toEqual({ campaign: 'camp', session: 's1', message: 'I open the door' })
+  })
+
+  it('opens or resumes through /solo/session', async () => {
+    const calls = fakeFetch({ session: { id: 's1' }, events: [], battle: null, pending: [] })
+    await soloAPI.start('camp', 'Tess')
+    expect(calls[0].url).toMatch(/\/solo\/session$/)
+    expect(calls[0].body).toEqual({ campaign: 'camp', pc: 'Tess' })
+  })
+
+  it('undo names the change and returns the event', async () => {
+    const calls = fakeFetch({ event: { id: 'e9' }, vitals: {} })
+    const event = await soloAPI.undo('camp', 's1', 'c7')
+    expect(event).toEqual({ id: 'e9' })
     expect(calls[0].url).toMatch(/\/solo\/undo$/)
     expect(calls[0].body).toEqual({ campaign: 'camp', session: 's1', change: 'c7' })
   })
 })
 
-import { escalationNow, mergeEvents, type SoloEvent } from '@/lib/solo'
+import { mergeEvents, type SoloEvent } from '@/lib/solo'
 
-const change = (seq: number, status: 'proposed' | 'applied'): SoloEvent => ({
-  kind: 'sheet_change', seq, at: '', id: 'c1', status, field: 'f', label: 'F', from: 1, to: 0, reason: '',
+const change = (id: string, seq: number, status: 'proposed' | 'applied'): SoloEvent => ({
+  kind: 'sheet_change', id, seq, at: '', status, change: null, pc: 'p', fields: {},
+  reason: '', source: 'gm', by: 'gm', needs_ok: '', sheet_log: null,
 })
 
 describe('merging events', () => {
-  it('a change seen again replaces its old row and order follows seq', () => {
-    const turn: SoloEvent = { kind: 'turn', seq: 1, at: '', player: 'p', gm: 'g', flags: [] }
-    const merged = mergeEvents([turn, change(2, 'proposed')], [change(2, 'applied')])
-    expect(merged).toHaveLength(2)
+  it('an event seen again replaces its row and order follows seq', () => {
+    const turn: SoloEvent = {
+      kind: 'turn', id: 't', seq: 1, at: '', player: 'p', reply: null, checks: [], replied_at: null,
+    }
+    const merged = mergeEvents([change('c', 3, 'proposed'), turn], [change('c', 3, 'applied')])
+    expect(merged.map((e) => e.seq)).toEqual([1, 3])
     expect(merged[1]).toMatchObject({ status: 'applied' })
-  })
-
-  it('the escalation die is the last battle event, and none after the battle ends', () => {
-    const start: SoloEvent = { kind: 'battle_start', seq: 1, at: '', escalation: 0 }
-    const round: SoloEvent = { kind: 'round', seq: 2, at: '', escalation: 2 }
-    const end: SoloEvent = { kind: 'battle_end', seq: 3, at: '' }
-    expect(escalationNow([start, round])).toBe(2)
-    expect(escalationNow([start, round, end])).toBeNull()
-    expect(escalationNow([])).toBeNull()
   })
 })

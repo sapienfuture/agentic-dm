@@ -1,30 +1,36 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { SoloEvent } from '@/lib/solo'
 import { DiceTray } from '../DiceTray'
+import { EscalationBar } from '../EscalationBar'
 import { LogDrawer } from '../LogDrawer'
 import { SoloChat } from '../SoloChat'
 
+const LABELS = { f: 'Hit points' }
 const roll: SoloEvent = {
-  kind: 'roll', seq: 2, at: 't', who: 'gm', expression: '1d20+4', modifier: 4, total: 17,
-  reason: 'Tess attacks', dice: [{ sides: 20, value: 13, kept: true }],
+  kind: 'roll', id: 'r1', seq: 2, at: 't', who: 'gm', expression: '1d20+4', modifier: 4, total: 17,
+  critical: false, reason: 'Tess attacks', dice: [{ sides: 20, value: 13, kept: true }],
 }
 const applied: SoloEvent = {
-  kind: 'sheet_change', seq: 3, at: 't', id: 'c1', status: 'applied', field: 'f', label: 'Hit points',
-  from: 14, to: 9, reason: 'goblin hit',
+  kind: 'sheet_change', id: 'c1', seq: 3, at: 't', status: 'applied', change: null, pc: 'Tess',
+  fields: { f: { from: 14, to: 9 } }, reason: 'goblin hit', source: 'gm', by: 'gm', needs_ok: '', sheet_log: null,
 }
-const proposed: SoloEvent = { ...applied, seq: 4, id: 'c2', status: 'proposed', to: 0, reason: 'falls' }
+const proposed: SoloEvent = {
+  ...applied, id: 'c2', seq: 4, status: 'proposed', fields: { f: { from: 9, to: 0 } }, reason: 'falls',
+  needs_ok: 'reaches 0 HP',
+}
 const turn: SoloEvent = {
-  kind: 'turn', seq: 1, at: 't', player: 'I swing', gm: 'The blade bites.',
-  flags: [{ kind: 'uncited_rule', message: 'A rule was stated with no source' },
-          { kind: 'roll_without_tool', message: 'A roll was narrated, not rolled' }],
+  kind: 'turn', id: 't1', seq: 1, at: 't', player: 'I swing', reply: 'The blade bites.', replied_at: 't',
+  checks: [{ check: 'uncited_rule', detail: 'A rule was stated with no source' },
+           { check: 'roll_without_tool', detail: 'A roll was narrated, not rolled' }],
 }
+const props = { labels: LABELS, onSend: vi.fn(), onAccept: vi.fn(), onReject: vi.fn(), busy: false }
 
 describe('chat shows a whole turn', () => {
   it('renders words, rolls, sheet changes and check flags', () => {
-    render(<SoloChat events={[turn, roll, applied]} onSend={vi.fn()} onAccept={vi.fn()} onReject={vi.fn()} busy={false} />)
+    render(<SoloChat events={[turn, roll, applied]} {...props} />)
     expect(screen.getByText('I swing')).toBeTruthy()
     expect(screen.getByText('The blade bites.')).toBeTruthy()
     expect(screen.getByText(/A rule was stated with no source/)).toBeTruthy()
@@ -36,7 +42,7 @@ describe('chat shows a whole turn', () => {
 
   it('shows a death-or-zero change as a proposal with accept and reject', () => {
     const onAccept = vi.fn(); const onReject = vi.fn()
-    render(<SoloChat events={[proposed]} onSend={vi.fn()} onAccept={onAccept} onReject={onReject} busy={false} />)
+    render(<SoloChat events={[proposed]} {...props} onAccept={onAccept} onReject={onReject} />)
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
     expect(onAccept).toHaveBeenCalledWith('c2')
@@ -45,7 +51,7 @@ describe('chat shows a whole turn', () => {
 
   it('sends the typed words and clears the box', () => {
     const onSend = vi.fn()
-    render(<SoloChat events={[]} onSend={onSend} onAccept={vi.fn()} onReject={vi.fn()} busy={false} />)
+    render(<SoloChat events={[]} {...props} onSend={onSend} />)
     const box = screen.getByLabelText('Your move') as HTMLTextAreaElement
     fireEvent.change(box, { target: { value: 'I open the door' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
@@ -80,10 +86,42 @@ describe('the dice tray', () => {
   })
 })
 
+describe('a change over its life', () => {
+  const accepted: SoloEvent = { ...proposed, id: 'c3', seq: 5, status: 'applied', change: 'c2' }
+  const undone: SoloEvent = { ...applied, id: 'c4', seq: 6, status: 'undone', change: 'c1' }
+
+  it('an accepted proposal no longer asks, and can be undone by its first id', () => {
+    const onUndo = vi.fn()
+    render(<SoloChat events={[proposed, accepted]} {...props} />)
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
+    cleanup()
+    render(<LogDrawer events={[proposed, accepted]} labels={LABELS} onUndo={onUndo} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(onUndo).toHaveBeenCalledWith('c2')
+  })
+
+  it('an undone change offers no second undo', () => {
+    render(<LogDrawer events={[applied, undone]} labels={LABELS} onUndo={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+})
+
+describe('the escalation bar', () => {
+  it('shows the round and the die, and says when it is at its cap', () => {
+    render(<EscalationBar battle={{ round: 3, escalation: 3 }} />)
+    expect(screen.getByText(/Round 3/)).toBeTruthy()
+    expect(screen.getByText(/Escalation die: 3/)).toBeTruthy()
+  })
+  it('draws nothing out of battle', () => {
+    const { container } = render(<EscalationBar battle={null} />)
+    expect(container.textContent).toBe('')
+  })
+})
+
 describe('the log drawer', () => {
   it('lists turns, rolls and changes in order, and undoes an applied change', () => {
     const onUndo = vi.fn()
-    render(<LogDrawer events={[turn, roll, applied, proposed]} onUndo={onUndo} />)
+    render(<LogDrawer events={[turn, roll, applied, proposed]} labels={LABELS} onUndo={onUndo} />)
     const items = screen.getAllByRole('listitem').map((li) => li.textContent ?? '')
     expect(items).toHaveLength(4)
     expect(items[0]).toMatch(/I swing/)

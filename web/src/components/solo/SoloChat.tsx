@@ -2,24 +2,28 @@
 
 import { useState } from 'react'
 
-import type { SoloEvent } from '@/lib/solo'
+import { latestByChange, rootOf, type SoloEvent } from '@/lib/solo'
 import { ChangeLine, RollLine } from './EventViews'
 
 /** The conversation: your words, the GM's whole reply, and what happened in between. */
 export function SoloChat({
   events,
+  labels,
   busy,
   onSend,
   onAccept,
   onReject,
 }: {
   events: SoloEvent[]
+  /** Field name to the label the declaration gives it. */
+  labels: Record<string, string>
   busy: boolean
   onSend: (text: string) => void
   onAccept: (id: string) => void
   onReject: (id: string) => void
 }) {
   const [text, setText] = useState('')
+  const latest = latestByChange(events)
   const send = () => {
     const words = text.trim()
     if (!words || busy) return
@@ -32,21 +36,22 @@ export function SoloChat({
         {events.map((e) => {
           if (e.kind === 'turn') {
             return (
-              <div key={`t${e.seq}`} className="flex flex-col gap-1">
+              <div key={e.id} className="flex flex-col gap-1">
                 <p className="text-ui text-ink-dim">{e.player}</p>
-                <p className="whitespace-pre-wrap text-ui">{e.gm}</p>
-                {e.flags.map((f, i) => (
-                  <p key={i} className="text-meta">⚠ {f.message}</p>
+                <p className="whitespace-pre-wrap text-ui">{e.reply ?? '…'}</p>
+                {e.checks.map((f, i) => (
+                  <p key={i} className="text-meta">⚠ {f.detail}</p>
                 ))}
               </div>
             )
           }
-          if (e.kind === 'roll') return <RollLine key={`r${e.seq}`} roll={e} />
-          if (e.kind !== 'sheet_change') return null
+          if (e.kind === 'roll') return <RollLine key={e.id} roll={e} />
+          if (e.kind !== 'sheet_change' || e.change) return null
+          const now = latest.get(rootOf(e)) ?? e
           return (
-            <div key={`c${e.id}`} className="flex items-center gap-2">
-              <ChangeLine change={e} />
-              {e.status === 'proposed' && (
+            <div key={e.id} className="flex items-center gap-2">
+              <ChangeLine change={e} labels={labels} status={now.status} />
+              {now.status === 'proposed' && (
                 <>
                   <button type="button" onClick={() => onAccept(e.id)}
                     className="rounded border border-line px-2 text-meta">Accept</button>

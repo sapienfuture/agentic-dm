@@ -4,14 +4,15 @@ import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 
 import { DiceTray } from '@/components/solo/DiceTray'
+import { EscalationBar } from '@/components/solo/EscalationBar'
 import { LogDrawer } from '@/components/solo/LogDrawer'
 import { SheetPanel } from '@/components/solo/SheetPanel'
 import { SoloChat } from '@/components/solo/SoloChat'
 import { Shell } from '@/components/product/Shell'
 import { describeFailure, tableAPI } from '@/lib/api'
 import {
-  escalationNow, mergeEvents, soloAPI, systemOf, writeSheet,
-  type SheetValues, type SoloEvent, type SystemDeclaration,
+  mergeEvents, soloAPI, systemOf, writeSheet,
+  type Battle, type SheetValues, type SoloEvent, type SystemDeclaration,
 } from '@/lib/solo'
 
 /**
@@ -29,6 +30,7 @@ export default function SoloPage() {
   const [values, setValues] = useState<SheetValues>({})
   const [session, setSession] = useState('')
   const [events, setEvents] = useState<SoloEvent[]>([])
+  const [battle, setBattle] = useState<Battle | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
   const [logOpen, setLogOpen] = useState(false)
@@ -47,7 +49,7 @@ export default function SoloPage() {
       if (!hero) throw new Error('There is no character at this table yet. Make one on the Character page.')
       const [, started] = await Promise.all([loadSheet(hero.id), soloAPI.start(campaign, hero.id)])
       if (!alive) return
-      setSystem(decl); setPc(hero.id); setSession(started.session); setEvents(started.events)
+      setSystem(decl); setPc(hero.id); setSession(started.session.id); setEvents(started.events); setBattle(started.battle)
     }
     open().catch((e) => alive && setFailed(describeFailure(e)))
     return () => { alive = false }
@@ -83,7 +85,7 @@ export default function SoloPage() {
     return event
   }
 
-  const die = escalationNow(events)
+  const labels = Object.fromEntries((system?.fields ?? []).map((f) => [f.name, f.label]))
 
   return (
     <Shell campaign={campaign} section="solo">
@@ -92,9 +94,14 @@ export default function SoloPage() {
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1fr_22rem]">
           <section aria-label="Chat" className="min-h-0 border-r border-line">
             <SoloChat events={events} busy={busy}
-              onSend={(text) => act(async () => (await soloAPI.turn(campaign, session, text)).events)}
-              onAccept={(id) => act(async () => (await soloAPI.accept(campaign, session, id)).events)}
-              onReject={(id) => act(async () => (await soloAPI.reject(campaign, session, id)).events)} />
+              labels={labels}
+              onSend={(text) => act(async () => {
+                const result = await soloAPI.turn(campaign, session, text)
+                setBattle(result.battle)
+                return result.events
+              })}
+              onAccept={(id) => act(async () => [await soloAPI.accept(campaign, session, id)])}
+              onReject={(id) => act(async () => [await soloAPI.reject(campaign, session, id)])} />
           </section>
           <section aria-label="Sheet" className="min-h-0 overflow-y-auto">
             {system && <SheetPanel system={system} values={values} onEdit={edit} />}
@@ -102,14 +109,14 @@ export default function SoloPage() {
         </div>
         <div className="flex shrink-0 flex-wrap items-center border-t border-line">
           {session && <DiceTray onRoll={roll} />}
-          {die !== null && <p className="px-3 text-ui">Escalation die: {die}</p>}
+          <EscalationBar battle={battle} />
           <button type="button" className="ml-auto mr-3 text-ui text-ink-dim"
             onClick={() => setLogOpen((o) => !o)}>{logOpen ? 'Hide log' : 'Show log'}</button>
         </div>
         {logOpen && (
           <div className="max-h-56 shrink-0 overflow-y-auto border-t border-line">
-            <LogDrawer events={events}
-              onUndo={(id) => act(async () => (await soloAPI.undo(campaign, session, id)).events)} />
+            <LogDrawer events={events} labels={labels}
+              onUndo={(id) => act(async () => [await soloAPI.undo(campaign, session, id)])} />
           </div>
         )}
       </div>
