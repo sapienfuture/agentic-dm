@@ -43,6 +43,15 @@ class TestEverySystemDeclaresASheet:
                 assert bool(sub.choices) == (sub.kind is FieldKind.CHOICE), sub.name
 
     @pytest.mark.parametrize("key", list(system_keys()))
+    def test_exactly_one_word_list_draws_on_the_conditions(self, key):
+        fields = get_system(key).SHEET_FIELDS
+        marked = [f for f in fields if f.vocabulary == "conditions"]
+        assert [f.name for f in marked] == ["conditions"]
+        assert marked[0].kind is FieldKind.WORDS
+        assert sheet.describe(marked[0])["vocabulary"] == "conditions"
+        assert all(sheet.describe(f)["vocabulary"] == "" for f in fields if f not in marked)
+
+    @pytest.mark.parametrize("key", list(system_keys()))
     def test_no_field_shadows_a_name_the_write_route_reserves(self, key):
         assert _names(get_system(key)).isdisjoint({"campaign", "pc", "why"})
 
