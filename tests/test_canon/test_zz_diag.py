@@ -32,7 +32,8 @@ def test_diag():
             vec = [p.section for p in r._by_meaning(s, q, 15)]
             words = [p.section for p in r._text_passages(s, content_terms(q), 15)]
             out.append(f"\nQ={q}\n path={full.path} anchors={[a.name for a in full.anchors]}"
-                       f"\n vec_rank={vec.index(target)+1 if target in vec else None} vec5={vec[:5]}"
+                       f"\n vec_rank={vec.index(target)+1 if target in vec else None}"
+                       f" vec5={vec[:5]}"
                        f"\n word_rank={words.index(target)+1 if target in words else None}"
                        f"\n fused5={[p.section for p in full.passages[:5]]}")
     assert False, "".join(out)
