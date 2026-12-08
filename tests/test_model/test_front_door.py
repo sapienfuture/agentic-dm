@@ -241,3 +241,19 @@ class TestSubscriptionBackend:
             tools=(), max_tokens=10, temperature=None, max_turns=2)
         with pytest.raises(model.ModelError):
             run(subscription.run(request, query_fn=stream))
+
+
+class TestNonClaudeModelNames:
+    """Old web state may still send an OpenAI model name; play must not break on it."""
+
+    def test_the_chat_adapter_swaps_a_non_claude_name_for_the_helper_model(self):
+        run(chat.chat_client().chat.completions.create(
+            model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}]))
+        assert fake.requests[-1].model == settings.model_helper
+
+    def test_complete_swaps_it_too_and_keeps_a_claude_name(self):
+        run(front.complete("dm", messages=[{"role": "user", "content": "hi"}], model="gpt-4o"))
+        assert fake.requests[-1].model == settings.model_dm
+        run(front.complete("helper", messages=[{"role": "user", "content": "hi"}],
+                           model="claude-sonnet-5-5"))
+        assert fake.requests[-1].model == "claude-sonnet-5-5"

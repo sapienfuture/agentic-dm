@@ -22,6 +22,7 @@ from backend.canon import books
 from backend.core import pricing
 from backend.core.config import settings
 from backend.model.chat import chat_client
+from backend.model.front import is_claude
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +142,7 @@ def config() -> dict:
     """
     return {
         "models": pricing.models(),
-        "default_model": settings.openai_model,
+        "default_model": settings.model_dm,
         "kinds": list(generator.KINDS),
         "defaults": Depth().model_dump(),
         "books": _books_loaded(),
@@ -192,7 +193,9 @@ async def chat(http: Request, request: ChatRequest) -> dict:
     table was shown (see `homebrew.dm_only`).
     """
     dm_only(http, request.campaign or "", _ASSISTANT_IS_THE_DMS)
-    model = request.model or settings.openai_model
+    # The DM still speaks OpenAI until PR 2, so a Claude name from the page maps back.
+    asked = request.model
+    model = settings.openai_model if not asked or is_claude(asked) else asked
     depth = request.depth.to_domain()
     agent = _agent_for(request.session_id, model, depth, request.book, request.campaign)
     # Set per turn, not per session, so focus follows the DM as they click around.

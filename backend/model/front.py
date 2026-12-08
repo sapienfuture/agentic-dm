@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from typing import Any
 
@@ -9,9 +10,26 @@ from backend.core.config import settings
 from backend.model import api_key, fake, subscription
 from backend.model.text import MAX_TURNS, Job, ModelError, Request, TextResult, Tool
 
+logger = logging.getLogger(__name__)
+_warned: set[str] = set()
 
-def pick_model(job: Job) -> str:
-    return settings.model_dm if job == "dm" else settings.model_helper
+
+def is_claude(name: str | None) -> bool:
+    return bool(name) and name.startswith("claude-")
+
+
+def pick_model(job: Job, asked: str | None = None) -> str:
+    """The job's model; an asked-for name that is not Claude's is replaced, logged once.
+
+    Old web state can still send an OpenAI name, and it must not break play.
+    """
+    default = settings.model_dm if job == "dm" else settings.model_helper
+    if not asked or is_claude(asked):
+        return asked or default
+    if asked not in _warned:
+        _warned.add(asked)
+        logger.warning("model %r is not a Claude model; using %s", asked, default)
+    return default
 
 
 async def complete(
@@ -31,7 +49,7 @@ async def complete(
     repeatability use the fake backend.
     """
     request = Request(
-        model=model or pick_model(job),
+        model=pick_model(job, model),
         system=system,
         messages=list(messages),
         tools=tuple(tools),
