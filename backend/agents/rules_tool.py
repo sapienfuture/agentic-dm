@@ -1,0 +1,119 @@
+"""`lookup_rule`: the DM's one way to a rule, read from the campaign's own system books.
+
+A campaign names its game system (`backend.system`); the lookup searches only that
+system's rule documents, each by its id prefix, so a 13th Age table never gets a 5e
+answer. Each passage comes back with its section id, book, edition and the book's
+own words (a verbatim slice, `canon/passage.py`). Nothing found is said plainly:
+the DM then tells the player the rule isn't in their books.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Callable, Sequence
+from itertools import zip_longest
+from typing import Protocol
+
+from backend.canon.retrieval import CanonRetriever, Retrieval
+from backend.model.text import Tool, ToolCall
+from backend.system import DEFAULT_SYSTEM, get_system
+
+logger = logging.getLogger(__name__)
+
+NAME = "lookup_rule"
+
+#: Passages kept from each book, before interleaving.
+PER_BOOK = 3
+
+NOT_FOUND = (
+    "No passage in this campaign's rule books covers that. Tell the player that rule "
+    "isn't in your books and let them make the ruling. Do not state a rule from memory."
+)
+
+
+class RuleBook(Protocol):
+    def retrieve(self, question: str) -> Retrieval: ...
+
+
+def _book(prefix: str) -> RuleBook:
+    return CanonRetriever(book=prefix, limit=PER_BOOK)
+
+
+def lookup_rule(
+    system: str | None,
+    *,
+    retriever_for: Callable[[str], RuleBook] = _book,
+    per_book: int = PER_BOOK,
+) -> Tool:
+    """The tool for one campaign's system; `system=None` means the default (5e)."""
+    rules = get_system(system or DEFAULT_SYSTEM)
+    documents = list(rules.RULE_DOCUMENTS.values())
+
+    def handler(arguments: dict) -> str:
+        question = str(arguments.get("question") or "").strip()
+        if not question:
+            return json.dumps({"error": "ask a question"})
+        per_doc, unreadable = [], []
+        for doc in documents:
+            try:
+                found = retriever_for(doc.prefix).retrieve(question)
+            except Exception:  # noqa: BLE001 - one unreadable book must not hide the rest
+                logger.warning("rules lookup failed in %s", doc.prefix, exc_info=True)
+                unreadable.append(doc.prefix)
+                continue
+            per_doc.append([
+                {
+                    "section_id": p.section_id,
+                    "book": doc.title,
+                    "edition": rules.edition_label(doc.edition),
+                    "heading": p.section,
+                    "text": p.text,
+                    **({"truncated": True} if p.truncated else {}),
+                }
+                for p in found.passages[:per_book]
+            ])
+        # Rank-interleaved: each book's best first, so no book's order is overruled.
+        passages = [p for rank in zip_longest(*per_doc) for p in rank if p]
+        out: dict = {"found": bool(passages), "passages": passages}
+        if not passages:
+            out["message"] = NOT_FOUND
+        if unreadable:
+            out["unreadable"] = unreadable
+        return json.dumps(out)
+
+    return Tool(
+        name=NAME,
+        description=(
+            f"Look up a rule in this campaign's {rules.NAME} books. Use for EVERY rules "
+            "question or ruling, before answering. Returns passages with a section id, "
+            "book, edition and the book's exact words; cite the id in square brackets. "
+            "If it finds nothing, the rule isn't in the player's books."
+        ),
+        schema={
+            "type": "object",
+            "properties": {
+                "question": {
+                    "type": "string",
+                    "description": "The rule asked about, in plain words.",
+                }
+            },
+            "required": ["question"],
+        },
+        handler=handler,
+    )
+
+
+def sections_returned(calls: Sequence[ToolCall]) -> dict[str, str]:
+    """`{section id: text}` every `lookup_rule` call of a turn returned."""
+    found: dict[str, str] = {}
+    for call in calls:
+        if call.name != NAME:
+            continue
+        try:
+            payload = json.loads(call.result)
+        except (TypeError, ValueError):
+            continue
+        for passage in payload.get("passages", ()):
+            found[passage["section_id"]] = passage.get("text", "")
+    return found

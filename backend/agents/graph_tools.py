@@ -133,55 +133,46 @@ def passages(entity_id: str, limit: int = DEFAULT_LIMIT,
     return _bounded(rows, limit)
 
 
-#: What the model is offered, in the OpenAI tool API shape. Descriptions say when
-#: to reach for each tool, written for the caller.
+#: What the model is offered, provider-neutral: the fields of `backend.model.text.Tool`
+#: except the handler. Descriptions say when to reach for each tool.
 SCHEMA = [
     {
-        "type": "function",
-        "function": {
-            "name": "resolve",
-            "description": (
-                "Find the canon entities a name refers to. Use when the "
-                "conversation mentions something by name that is not already "
-                "listed under IN THIS CONVERSATION. May return several "
-                "entities for one name; that ambiguity is real."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"name": {"type": "string"}},
-                "required": ["name"],
-            },
+        "name": "resolve",
+        "description": (
+            "Find the canon entities a name refers to. Use when the "
+            "conversation mentions something by name that is not already "
+            "listed under IN THIS CONVERSATION. May return several "
+            "entities for one name; that ambiguity is real."
+        ),
+        "schema": {
+            "type": "object",
+            "properties": {"name": {"type": "string"}},
+            "required": ["name"],
         },
     },
     {
-        "type": "function",
-        "function": {
-            "name": "expand",
-            "description": (
-                "List an entity's relationships. Use for questions about who "
-                "serves, owns, opposes or is related to whom. Edges marked "
-                "proposed are extractor guesses and about a third are wrong."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"entity_id": {"type": "string"}},
-                "required": ["entity_id"],
-            },
+        "name": "expand",
+        "description": (
+            "List an entity's relationships. Use for questions about who "
+            "serves, owns, opposes or is related to whom. Edges marked "
+            "proposed are extractor guesses and about a third are wrong."
+        ),
+        "schema": {
+            "type": "object",
+            "properties": {"entity_id": {"type": "string"}},
+            "required": ["entity_id"],
         },
     },
     {
-        "type": "function",
-        "function": {
-            "name": "passages",
-            "description": (
-                "List where in the book an entity is named, loudest first. Use "
-                "to find which section to read; it returns locations, not text."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"entity_id": {"type": "string"}},
-                "required": ["entity_id"],
-            },
+        "name": "passages",
+        "description": (
+            "List where in the book an entity is named, loudest first. Use "
+            "to find which section to read; it returns locations, not text."
+        ),
+        "schema": {
+            "type": "object",
+            "properties": {"entity_id": {"type": "string"}},
+            "required": ["entity_id"],
         },
     },
 ]

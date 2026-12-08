@@ -18,73 +18,70 @@ from backend.agents.generator import KINDS
 MAX_CONTEXT = 6
 
 SCHEMA = {
-    "type": "function",
-    "function": {
-        "name": "generate_homebrew",
-        "description": (
-            "Draft NEW material for the DM to review -- a quest, NPC, monster, "
-            "or a scene inserted into the adventure's running order. Use when "
-            "the DM asks you to make something up, not to answer questions "
-            "about the book. Returns nothing you can quote: the draft goes to "
-            "the DM as a card they approve or discard, so do not write the "
-            "content yourself, and tell them a draft is ready for review."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "kind": {
-                    "type": "string",
-                    "enum": list(KINDS),
-                    "description": (
-                        "WHAT IT IS DECIDES WHETHER THE DM GETS A CAST OR A "
-                        "PARAGRAPH. `scene` and `quest` CONTAIN things: every "
-                        "person, place and object they name is pulled out "
-                        "afterwards and stored as its own entry the DM can "
-                        "review one by one. `npc` and `monster` ARE one thing "
-                        "and produce a single write-up.\n"
-                        "So: `scene` for an episode at a point in the "
-                        "adventure — an encounter during a journey, an ambush, "
-                        "a confrontation — and for ANY request naming several "
-                        "things at once: a cast, a crew, a group of enemies, "
-                        "'a table of', 'who is aboard'. `encounter` when what "
-                        "they want is a FIGHT they can run — enemies with "
-                        "counts, tactics and terrain — rather than a narrative "
-                        "beat. `quest` for a job "
-                        "somebody is given. `npc` or `monster` only when the "
-                        "DM wants exactly one creature or person described."
-                    ),
-                },
-                "subject": {
-                    "type": "string",
-                    "description": "What to make, in the DM's own terms.",
-                },
-                "context_entity_ids": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": (
-                        f"At most {MAX_CONTEXT} ids from IN THIS CONVERSATION "
-                        "that this material should involve. Ids only, exactly "
-                        "as listed there."
-                    ),
-                },
-                "insert_after_section_id": {
-                    "type": "string",
-                    "description": (
-                        "For a `scene`: the id of the cited section it happens "
-                        "during or after, from the passages above. Omit if the "
-                        "DM has not said where it goes."
-                    ),
-                },
-                "note": {
-                    "type": "string",
-                    "description": (
-                        "Anything the DM has established at the table that is "
-                        "not in the book and this should respect."
-                    ),
-                },
+    "name": "generate_homebrew",
+    "description": (
+        "Draft NEW material for the DM to review -- a quest, NPC, monster, "
+        "or a scene inserted into the adventure's running order. Use when "
+        "the DM asks you to make something up, not to answer questions "
+        "about the book. Returns nothing you can quote: the draft goes to "
+        "the DM as a card they approve or discard, so do not write the "
+        "content yourself, and tell them a draft is ready for review."
+    ),
+    "schema": {
+        "type": "object",
+        "properties": {
+            "kind": {
+                "type": "string",
+                "enum": list(KINDS),
+                "description": (
+                    "WHAT IT IS DECIDES WHETHER THE DM GETS A CAST OR A "
+                    "PARAGRAPH. `scene` and `quest` CONTAIN things: every "
+                    "person, place and object they name is pulled out "
+                    "afterwards and stored as its own entry the DM can "
+                    "review one by one. `npc` and `monster` ARE one thing "
+                    "and produce a single write-up.\n"
+                    "So: `scene` for an episode at a point in the "
+                    "adventure — an encounter during a journey, an ambush, "
+                    "a confrontation — and for ANY request naming several "
+                    "things at once: a cast, a crew, a group of enemies, "
+                    "'a table of', 'who is aboard'. `encounter` when what "
+                    "they want is a FIGHT they can run — enemies with "
+                    "counts, tactics and terrain — rather than a narrative "
+                    "beat. `quest` for a job "
+                    "somebody is given. `npc` or `monster` only when the "
+                    "DM wants exactly one creature or person described."
+                ),
             },
-            "required": ["kind", "subject"],
+            "subject": {
+                "type": "string",
+                "description": "What to make, in the DM's own terms.",
+            },
+            "context_entity_ids": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    f"At most {MAX_CONTEXT} ids from IN THIS CONVERSATION "
+                    "that this material should involve. Ids only, exactly "
+                    "as listed there."
+                ),
+            },
+            "insert_after_section_id": {
+                "type": "string",
+                "description": (
+                    "For a `scene`: the id of the cited section it happens "
+                    "during or after, from the passages above. Omit if the "
+                    "DM has not said where it goes."
+                ),
+            },
+            "note": {
+                "type": "string",
+                "description": (
+                    "Anything the DM has established at the table that is "
+                    "not in the book and this should respect."
+                ),
+            },
         },
+        "required": ["kind", "subject"],
     },
 }
 
@@ -177,30 +174,27 @@ def validate(
 #: Reads the DM's own material back ("show me what I made"), so chat does not draft
 #: anew what already exists. Resolved by name with the campaign's case-folded aliases.
 READ_SCHEMA = {
-    "type": "function",
-    "function": {
-        "name": "read_my_material",
-        "description": (
-            "Read what this table has already made -- the DM's own scenes, "
-            "NPCs, quests and places, not the published book. Use whenever "
-            "they ask about something listed under EVERYTHING THIS TABLE HAS "
-            "MADE and its words are not already in the passages above. Use it "
-            "BEFORE offering to write anything: they usually mean the thing "
-            "they already have."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": (
-                        "The name as it appears in that list. Omit to get "
-                        "everything this table has made."
-                    ),
-                }
-            },
-            "required": [],
+    "name": "read_my_material",
+    "description": (
+        "Read what this table has already made -- the DM's own scenes, "
+        "NPCs, quests and places, not the published book. Use whenever "
+        "they ask about something listed under EVERYTHING THIS TABLE HAS "
+        "MADE and its words are not already in the passages above. Use it "
+        "BEFORE offering to write anything: they usually mean the thing "
+        "they already have."
+    ),
+    "schema": {
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": (
+                    "The name as it appears in that list. Omit to get "
+                    "everything this table has made."
+                ),
+            }
         },
+        "required": [],
     },
 }
 
@@ -208,49 +202,46 @@ READ_SCHEMA = {
 #: Rewrites existing material (or gives a stub its first prose), so building out a
 #: scene changes it rather than adding a second copy.
 REVISE_SCHEMA = {
-    "type": "function",
-    "function": {
-        "name": "revise_my_material",
-        "description": (
-            "Write or rewrite something the DM already has. If it has prose, "
-            "this keeps what they did not ask you to change; if it is only a "
-            "name and a role, this gives it its first write-up. Use when they "
-            "say flesh this out, build this out, add to it, "
-            "make it longer, change X about it, or otherwise talk about "
-            "altering a thing that exists -- especially the one named at the "
-            "top of the context as what they are reading. Do NOT use "
-            "generate_homebrew for that: it would make a second copy beside "
-            "the first. Returns nothing you can quote; the rewrite goes to the "
-            "DM as a card they approve."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": (
-                        "PASS THE NAME THE DM TYPED, and nothing else. If "
-                        "they wrote a name — 'flesh out A Bent Turnkey' — pass "
-                        "exactly that. If they pointed instead of naming — "
-                        "'this', 'it', 'him', 'her', 'this character', 'this "
-                        "scene' — omit this field entirely and the thing they "
-                        "are reading is used. Never supply a name they did not "
-                        "write: choosing one from the list is how a request to "
-                        "flesh out the character on screen became a draft of a "
-                        "different one."
-                    ),
-                },
-                "note": {
-                    "type": "string",
-                    "description": (
-                        "The change they asked for, in their own words: "
-                        "'build out the enemies', 'make her older', 'cut the "
-                        "storm'."
-                    ),
-                },
+    "name": "revise_my_material",
+    "description": (
+        "Write or rewrite something the DM already has. If it has prose, "
+        "this keeps what they did not ask you to change; if it is only a "
+        "name and a role, this gives it its first write-up. Use when they "
+        "say flesh this out, build this out, add to it, "
+        "make it longer, change X about it, or otherwise talk about "
+        "altering a thing that exists -- especially the one named at the "
+        "top of the context as what they are reading. Do NOT use "
+        "generate_homebrew for that: it would make a second copy beside "
+        "the first. Returns nothing you can quote; the rewrite goes to the "
+        "DM as a card they approve."
+    ),
+    "schema": {
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": (
+                    "PASS THE NAME THE DM TYPED, and nothing else. If "
+                    "they wrote a name — 'flesh out A Bent Turnkey' — pass "
+                    "exactly that. If they pointed instead of naming — "
+                    "'this', 'it', 'him', 'her', 'this character', 'this "
+                    "scene' — omit this field entirely and the thing they "
+                    "are reading is used. Never supply a name they did not "
+                    "write: choosing one from the list is how a request to "
+                    "flesh out the character on screen became a draft of a "
+                    "different one."
+                ),
             },
-            "required": ["note"],
+            "note": {
+                "type": "string",
+                "description": (
+                    "The change they asked for, in their own words: "
+                    "'build out the enemies', 'make her older', 'cut the "
+                    "storm'."
+                ),
+            },
         },
+        "required": ["note"],
     },
 }
 
@@ -324,45 +315,42 @@ def resolve_revision(session, *, campaign: str, name: str, focus: str) -> dict |
 #: Moves the DM's material: one tool for containment (`PART_OF`) and sequence
 #: (the chain), since a person says both in one breath.
 ARRANGE_SCHEMA = {
-    "type": "function",
-    "function": {
-        "name": "arrange_running_order",
-        "description": (
-            "Move something in the running order: put it inside another thing, "
-            "or after another thing, or both. Use when the DM says a scene is "
-            "in the wrong place, belongs inside something, should come before "
-            "or after something, or should be pulled out to the top level. "
-            "Only their own material can be moved; the book's own sections "
-            "stay where the book put them."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "what": {
-                    "type": "string",
-                    "description": (
-                        "The thing to move, by name. Omit to move what they "
-                        "are reading."
-                    ),
-                },
-                "inside": {
-                    "type": "string",
-                    "description": (
-                        "What it should sit INSIDE, by name. Pass an empty "
-                        "string to pull it out to the top level. Omit to leave "
-                        "its parent alone."
-                    ),
-                },
-                "after": {
-                    "type": "string",
-                    "description": (
-                        "What it should come immediately AFTER, by name. Omit "
-                        "to leave its position alone."
-                    ),
-                },
+    "name": "arrange_running_order",
+    "description": (
+        "Move something in the running order: put it inside another thing, "
+        "or after another thing, or both. Use when the DM says a scene is "
+        "in the wrong place, belongs inside something, should come before "
+        "or after something, or should be pulled out to the top level. "
+        "Only their own material can be moved; the book's own sections "
+        "stay where the book put them."
+    ),
+    "schema": {
+        "type": "object",
+        "properties": {
+            "what": {
+                "type": "string",
+                "description": (
+                    "The thing to move, by name. Omit to move what they "
+                    "are reading."
+                ),
             },
-            "required": [],
+            "inside": {
+                "type": "string",
+                "description": (
+                    "What it should sit INSIDE, by name. Pass an empty "
+                    "string to pull it out to the top level. Omit to leave "
+                    "its parent alone."
+                ),
+            },
+            "after": {
+                "type": "string",
+                "description": (
+                    "What it should come immediately AFTER, by name. Omit "
+                    "to leave its position alone."
+                ),
+            },
         },
+        "required": [],
     },
 }
 

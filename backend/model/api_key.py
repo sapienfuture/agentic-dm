@@ -13,7 +13,6 @@ from backend.model.text import (
     Tool,
     ToolCall,
     TooManyTurns,
-    UnknownTool,
     call_handler,
 )
 
@@ -93,11 +92,25 @@ async def run(request: Request, client: Any = None) -> TextResult:
         })
         results = []
         for block in used:
+            # As the Agent SDK does: an unknown tool or a failing handler goes back
+            # as an error result the model can read and correct, never a crash.
             if block.name not in offered:
-                raise UnknownTool(block.name)
-            out = await call_handler(offered[block.name], dict(block.input))
+                results.append(_error(block.id, f"no such tool {block.name!r}"))
+                continue
+            try:
+                out = await call_handler(offered[block.name], dict(block.input))
+            except Exception as exc:  # noqa: BLE001 - handed back for a retry
+                results.append(_error(block.id, f"{type(exc).__name__}: {exc}"))
+                continue
             calls.append(ToolCall(block.name, dict(block.input), out))
             results.append({"type": "tool_result", "tool_use_id": block.id, "content": out})
         messages.append({"role": "user", "content": results})
 
-    raise TooManyTurns(f"no final answer after {request.max_turns} turns")
+    raise TooManyTurns(
+        f"no final answer after {request.max_turns} turns", usage, tuple(calls)
+    )
+
+
+def _error(tool_use_id: str, message: str) -> dict:
+    return {"type": "tool_result", "tool_use_id": tool_use_id, "content": message,
+            "is_error": True}

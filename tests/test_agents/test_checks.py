@@ -1,0 +1,137 @@
+"""The post-turn checks: a cited rule was looked up, a quote is the book's words,
+and a roll in the reply is one the roller made.
+
+Each check reports; none hides or fixes the reply. Pure functions, no model.
+"""
+
+from backend.agents import checks
+
+FIREBALL = (
+    "A bright streak flashes from you to a point you choose within range and then "
+    "blossoms with a low roar into a fiery explosion. Each creature in a 20-foot-radius "
+    "Sphere centered on that point makes a Dexterity saving throw."
+)
+LOOKED_UP = {"srd52:spells/fireball": FIREBALL}
+
+
+def kinds(findings):
+    return [f.check for f in findings]
+
+
+class TestCitations:
+    def test_a_cited_section_the_lookup_returned_passes(self):
+        reply = "It is a Dexterity save [srd52:spells/fireball]."
+        assert checks.check_citations(reply, LOOKED_UP) == []
+
+    def test_a_verbatim_quote_of_that_section_passes(self):
+        reply = (
+            'The spell says "Each creature in a 20-foot-radius Sphere centered on that '
+            'point makes a Dexterity saving throw." [srd52:spells/fireball]'
+        )
+        assert checks.check_citations(reply, LOOKED_UP) == []
+
+    def test_a_section_the_lookup_did_not_return_fails(self):
+        reply = "Grappling is covered here [srd52:rules-glossary/grappled]."
+        found = checks.check_citations(reply, LOOKED_UP)
+        assert kinds(found) == ["citation"]
+        assert "srd52:rules-glossary/grappled" in found[0].detail
+
+    def test_an_invented_book_prefix_fails_too(self):
+        """A citation the model made up from memory is exactly what this catches."""
+        found = checks.check_citations("See [phb:chapter-9/grappling].", LOOKED_UP)
+        assert kinds(found) == ["citation"]
+
+    def test_a_quote_that_is_not_the_books_words_fails(self):
+        reply = (
+            '"Every creature within 20 feet must make a Dexterity save." '
+            "[srd52:spells/fireball]"
+        )
+        found = checks.check_citations(reply, LOOKED_UP)
+        assert kinds(found) == ["quote"]
+
+    def test_a_quote_cut_with_an_ellipsis_passes_when_each_piece_is_verbatim(self):
+        reply = (
+            '"A bright streak flashes from you ... makes a Dexterity saving throw." '
+            "[srd52:spells/fireball]"
+        )
+        assert checks.check_citations(reply, LOOKED_UP) == []
+
+    def test_emphasis_markers_in_the_book_text_do_not_fail_a_true_quote(self):
+        """The reader strips `_` and `*` when it renders a passage (passage.py)."""
+        reply = '"makes a Dexterity saving throw" [srd52:spells/fireball]'
+        marked = {"srd52:spells/fireball": FIREBALL.replace("Dexterity", "_Dexterity_")}
+        assert checks.check_citations(reply, marked) == []
+
+    def test_npc_speech_with_no_citation_is_narration_not_a_quote(self):
+        reply = 'The innkeeper grins. "Welcome, traveller. Mind the stairs."'
+        assert checks.check_citations(reply, LOOKED_UP) == []
+
+    def test_an_adventure_passage_number_is_not_a_rules_citation(self):
+        assert checks.check_citations("Ismark drinks alone [1].", LOOKED_UP) == []
+
+    def test_a_canon_section_shown_this_turn_may_be_cited(self):
+        reply = "He sits by the fire [cos:the-village-of-barovia#5]."
+        assert checks.check_citations(
+            reply, LOOKED_UP, also_shown={"cos:the-village-of-barovia#5"}
+        ) == []
+
+    def test_two_ids_in_one_bracket_are_each_checked(self):
+        reply = "Both apply [srd52:spells/fireball; srd52:rules-glossary/prone]."
+        found = checks.check_citations(reply, LOOKED_UP)
+        assert kinds(found) == ["citation"]
+        assert "prone" in found[0].detail
+
+
+ROLL_17 = {"expression": "1d20+5", "total": 17, "kept": [12], "modifier": 5}
+
+
+class TestRolls:
+    def test_a_roll_the_tool_made_passes(self):
+        reply = "The goblin swings [1d20+5 = 17] and hits."
+        assert checks.check_rolls(reply, [ROLL_17]) == []
+
+    def test_spacing_in_the_expression_does_not_matter(self):
+        assert checks.check_rolls("1d20 + 5 = 17, a hit.", [ROLL_17]) == []
+
+    def test_a_roll_with_no_tool_call_fails(self):
+        found = checks.check_rolls("The goblin swings [1d20+5 = 17].", [])
+        assert kinds(found) == ["roll"]
+
+    def test_a_wrong_total_fails(self):
+        found = checks.check_rolls("[1d20+5 = 19]", [ROLL_17])
+        assert kinds(found) == ["roll"]
+
+    def test_a_rolled_number_in_prose_must_be_a_real_roll(self):
+        assert checks.check_rolls("The goblin rolled a 17.", [ROLL_17]) == []
+        assert kinds(checks.check_rolls("The goblin rolled a 4.", [ROLL_17])) == ["roll"]
+
+    def test_a_natural_die_face_counts_as_the_roll(self):
+        assert checks.check_rolls("You roll a natural 12!", [ROLL_17]) == []
+
+    def test_the_players_own_roll_may_be_repeated(self):
+        reply = "You rolled a 15, so the door gives way."
+        assert checks.check_rolls(reply, [], player_said="I rolled 15 on Athletics") == []
+
+    def test_a_target_number_is_not_a_roll(self):
+        assert checks.check_rolls("You need a roll of 15 or higher.", []) == []
+
+    def test_asking_for_dice_is_not_a_roll(self):
+        assert checks.check_rolls("Roll 2d6 for damage.", []) == []
+
+
+class TestRunOverToolCalls:
+    def test_it_reads_lookups_and_rolls_from_the_turns_tool_calls(self):
+        import json
+
+        from backend.model.text import ToolCall
+
+        calls = (
+            ToolCall("lookup_rule", {"question": "fireball"}, json.dumps({
+                "found": True,
+                "passages": [{"section_id": "srd52:spells/fireball", "text": FIREBALL}],
+            })),
+            ToolCall("roll", {"expression": "1d20+5"}, json.dumps(ROLL_17)),
+        )
+        reply = 'Dex save [srd52:spells/fireball]; it rolls [1d20+5 = 17].'
+        assert checks.run(reply, calls) == []
+        assert kinds(checks.run("[1d20 = 3] [srd52:x/y]", calls)) == ["citation", "roll"]

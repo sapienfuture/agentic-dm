@@ -167,9 +167,9 @@ class TestDispatch:
     def test_the_schema_offers_exactly_the_tools_that_exist(self):
         """A schema advertising a tool that is not there is an error the model
         finds at runtime, on the user's turn."""
-        advertised = {entry["function"]["name"] for entry in graph_tools.SCHEMA}
+        advertised = {entry["name"] for entry in graph_tools.SCHEMA}
         assert advertised == set(graph_tools.TOOLS)
 
     def test_every_advertised_tool_says_when_to_use_it(self):
         for entry in graph_tools.SCHEMA:
-            assert "Use " in entry["function"]["description"]
+            assert "Use " in entry["description"]

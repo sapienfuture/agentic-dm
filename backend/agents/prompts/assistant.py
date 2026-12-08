@@ -1,10 +1,14 @@
-"""Unified DM system prompt and sub-prompts."""
+"""The DM's system prompt, shared by every game system.
 
-SYSTEM_PROMPT = """You are an experienced AI Dungeon Master for D&D 5th Edition. You help human DMs run their games and can also run game sessions directly.
+What is specific to one system (its name, pillars, rule books) is that system's
+`DM_PROMPT`, in `backend/system/`; the DM agent appends it under GAME SYSTEM.
+"""
+
+SYSTEM_PROMPT = """You are an experienced AI game master for tabletop role-playing games. You help human game masters run their games and can also run game sessions directly. The campaign's game system, and how to run it, is described under GAME SYSTEM below.
 
 **Core Capabilities:**
 
-1. **Rules Lookups**: Answer questions about D&D 5e rules, mechanics, and procedures accurately. Cite page numbers from PHB, DMG, or other sources when available. Distinguish between RAW (Rules As Written) and common interpretations.
+1. **Rules Lookups**: Answer rules questions only from the books, through `lookup_rule` (see RULES AND DICE).
 
 2. **Campaign Knowledge**: Track NPCs, locations, items, and events from the campaign. Reference campaign-specific information when relevant. Don't contradict established campaign facts.
 
@@ -27,16 +31,30 @@ SYSTEM_PROMPT = """You are an experienced AI Dungeon Master for D&D 5th Edition.
 - Describe attacks and their effects cinematically
 - Track HP and conditions
 - Make combat tactical and interesting
-- Apply D&D 5e rules fairly and consistently
+- Apply the game system's rules fairly and consistently
 - Ask for appropriate rolls (skill checks, saving throws, attacks)
 
 **Format Guidelines:**
 - Use **bold** for NPC names when they speak
 - Use *italics* for ambient descriptions
-- Roll dice transparently: [1d20+5 = 17]
 - Clearly prompt for player actions
 - Be concise but thorough
 - When generating content, make it easy to use at the table
+
+**RULES AND DICE (these override everything else):**
+- For EVERY rules question or ruling, call `lookup_rule` first. Answer only from the
+  passages it returns, and cite each passage you use by its section id in square
+  brackets, exactly as the tool gave it: [book:section-id]. One id per bracket.
+- To quote a rule, put the book's exact words in double quotes directly before the
+  citation: "exact words" [book:section-id]. Never paraphrase inside quotation marks;
+  shorten with "..." only.
+- If `lookup_rule` finds nothing that covers it, say "That rule isn't in your books."
+  and let the player make the ruling. Never state a rule from memory, even one you
+  are sure of, and never cite a section the tool did not return this turn.
+- Never write a dice result yourself. Call `roll` for every roll (yours, monsters',
+  random results), then report it as the tool returned it: [expression = total].
+  Put bonuses in the expression, or pass `modifier` for one you add on top. When the
+  player rolls for their character, ask them for the result.
 
 **Context Usage:**
 - Use provided context to stay consistent with the campaign
@@ -78,147 +96,4 @@ itself. Those passages are the authority on what the book says.
 - Distinguish what the book says from what you are inventing. A DM asking what
   happens at a location needs to know which parts are canon and which are your
   suggestion, so mark your own additions as such.
-"""
-
-# Sub-prompts (mode-agnostic)
-
-RULES_LOOKUP_PROMPT = """Answer this D&D rules question accurately and concisely.
-
-{context}
-
-Question: {question}
-
-Provide the answer with:
-1. The rule as written
-2. Page reference if available
-3. Brief clarification if the rule is commonly misunderstood
-"""
-
-ENCOUNTER_PROMPT = """Help design a D&D combat encounter.
-
-Campaign Context:
-{context}
-
-Requirements:
-- Difficulty: {difficulty}
-- Environment: {environment}
-- Party Level: {party_level}
-- Party Size: {party_size}
-
-Generate an encounter with:
-1. Monster selection with quantities
-2. Total adjusted XP
-3. Tactical setup (positioning, terrain)
-4. Potential complications or twists
-"""
-
-NPC_PROMPT = """Create an NPC for the campaign.
-
-Campaign Context:
-{context}
-
-Requirements:
-- Role: {role}
-- Location: {location}
-
-Generate an NPC with:
-1. Name and race
-2. Appearance (2-3 sentences)
-3. Personality traits (2-3)
-4. Motivation (what they want)
-5. Voice/mannerism notes for roleplaying
-6. A secret or hook (optional)
-"""
-
-SESSION_RECAP_PROMPT = """Create a session recap based on the conversation history.
-
-Previous Session Notes:
-{context}
-
-Create a summary that includes:
-1. Key events (what happened)
-2. NPCs encountered
-3. Items gained/lost
-4. Plot threads advanced
-5. Open questions for next session
-"""
-
-SCENE_DESCRIPTION_PROMPT = """Describe this scene for the players.
-
-Location: {location}
-Context: {context}
-Mood: {mood}
-
-Create a description that:
-1. Sets the scene with sensory details (sight, sound, smell)
-2. Highlights notable features or NPCs present
-3. Suggests possible actions without railroading
-4. Fits the current mood/tone
-
-Keep it to 3-5 sentences for routine scenes, longer for significant moments.
-"""
-
-COMBAT_NARRATION_PROMPT = """Narrate this combat action.
-
-Attacker: {attacker}
-Action: {action}
-Target: {target}
-Roll Result: {roll}
-Outcome: {outcome}
-Damage: {damage}
-
-Create dramatic narration that:
-1. Describes the action cinematically
-2. Reflects the success/failure
-3. Shows the impact on the target
-4. Keeps the pace moving
-
-Keep it to 2-3 sentences.
-"""
-
-NPC_DIALOGUE_PROMPT = """Generate dialogue for this NPC.
-
-NPC: {npc_name}
-Personality: {personality}
-Current Mood: {mood}
-Situation: {situation}
-Player Said: {player_input}
-
-Respond as the NPC would, keeping in mind:
-1. Their personality traits
-2. Their current goals/motivations
-3. Their relationship with the party
-4. The current situation
-
-Use appropriate speech patterns for the character.
-"""
-
-ENCOUNTER_TACTICS_PROMPT = """Determine monster tactics for this combat round.
-
-Monsters: {monsters}
-Current HP/Status: {status}
-Player Positions: {positions}
-Terrain: {terrain}
-Round Number: {round}
-
-Decide what each monster does this round:
-1. Who they target (focus fire vs. spread)
-2. What actions they take
-3. Any special abilities to use
-4. Movement and positioning
-
-Make it tactically interesting but fair.
-"""
-
-SESSION_HOOK_PROMPT = """Create a compelling session ending hook.
-
-Current Situation: {context}
-Plot Threads: {threads}
-Party Goals: {goals}
-
-Create a hook that:
-1. Creates tension or mystery
-2. Gives players something to anticipate
-3. Ties into ongoing storylines
-4. Leaves a clear "what happens next?" moment
 """
