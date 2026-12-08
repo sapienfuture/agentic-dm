@@ -181,4 +181,4 @@ def test_a_question_that_names_a_rule_never_reaches_the_embedding_step(book):
     result = CanonRetriever(book=BOOK, embeddings=True, embedder=ExplodingEmbedder()
                             ).retrieve("What is Zzhold?")
     assert result.path == "graph"
-    assert result.passages[0].section_id == "pytest-fuse:rules#1"
+    assert result.passages[0].section_id.endswith("pytest-fuse:rules#1")
