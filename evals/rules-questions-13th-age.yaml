@@ -1,0 +1,324 @@
+# Rules retrieval evaluation set: 13th Age 2e (Heroes' Handbook and
+# Gamemaster's Guide, May 2025 drafts).
+#
+# HOW THIS WAS BUILT. Every question was written while reading Seth's two
+# books, BEFORE any 13th Age reader existed, so the questions cannot have been
+# tuned to one. This file is committed on its own, ahead of any scored run.
+# After the first scored run the questions and gold are FROZEN: no edits to
+# either. The one exception: a gold id that names no section once the reader
+# lands is fixed before scoring, and the commit says so. The books are drafts;
+# when the final PDFs arrive the reader is re-measured and ids may shift.
+#
+# RUNS LOCALLY ONLY. The books are copyrighted and never enter git, so CI
+# cannot score this set. It runs on Seth's machine and in builder sessions.
+#
+# GOLD IS IDS, NEVER PROSE. `sections` lists the section(s) a GM would read to
+# answer; a first passage from any of them counts. Ids follow the scheme agreed
+# with the milestone 2 plan (same shape as load_srd.py):
+#   <book>:<chapter-slug>/<entry-slug>
+#   book: 13a2hh (Heroes' Handbook) or 13a2gmg (Gamemaster's Guide)
+#   chapter-slug: slugify(the chapter title as printed, without "Chapter N")
+#   entry-slug: slugify(the nearest heading the rule sits under, as printed,
+#     e.g. "Quick to Fight (Kin Power)"); a repeat of the same heading within a
+#     chapter gets -2, -3. Where a monster's group heading and its stat block
+#     share a name, both ids are listed.
+# A question's gold stays within one book. `note` paraphrases in my own words
+# (nothing scores against it); `anchor_hint` names what a reader would expect
+# to resolve and is diagnostic only. `needs` is my prediction of the answering
+# path (graph = a name, text = words), made before any run and never
+# backfilled.
+#
+# MIX (40): 13 combat rules, 6 character building and icons, 8 class features
+# and spells, 2 kin powers, 7 GM rules and monsters, and 4 the books cannot
+# answer (`needs: none`, empty `sections`, `book` names the book run against):
+# correct only when nothing comes back. Half the answerable questions are in a
+# player's own words without the rule's name. Several are places where 2e
+# differs from 1e (icon dice, Momentum, arcs, casting at your level), so an
+# answer from memory of 1e would be wrong.
+
+questions:
+  # --- Combat rules (Heroes' Handbook, chapter 7) ---
+  - id: t01
+    question: "Why do our attacks get better the longer a fight goes on?"
+    sections: ["13a2hh:combat-rules/escalation-die"]
+    anchor_hint: "escalation die"
+    needs: text
+    note: "Escalation die: +1 from round two, rising each round to +6; heroes only."
+
+  - id: t02
+    question: "How do I get away from a monster I'm fighting without it getting a free swing at me?"
+    sections: ["13a2hh:combat-rules/disengaging"]
+    anchor_hint: "disengage"
+    needs: text
+    note: "Move action disengage check at 11+, minus 1 per extra foe."
+
+  - id: t03
+    question: "What provokes an opportunity attack?"
+    sections: ["13a2hh:combat-rules/opportunity-attacks"]
+    anchor_hint: "opportunity attack"
+    needs: graph
+    note: "Moving away or making a ranged attack while engaged."
+
+  - id: t04
+    question: "How does rallying work, and can I rally more than once in a battle?"
+    sections: ["13a2hh:combat-rules/rally"]
+    anchor_hint: "rally"
+    needs: graph
+    note: "Standard action to spend a recovery; later rallies need a save first."
+
+  - id: t05
+    question: "The fight is going badly. Can the party just run for it?"
+    sections: ["13a2hh:combat-rules/retreat-party-action"]
+    anchor_hint: "retreat"
+    needs: text
+    note: "Whole-party retreat always works but costs a narrative loss."
+
+  - id: t06
+    question: "What happens when I roll a natural 20 on an attack?"
+    sections: ["13a2hh:combat-rules/crits-critical-hits"]
+    anchor_hint: "crit"
+    needs: text
+    note: "Crit for double damage; crit range can expand."
+
+  - id: t07
+    question: "How many hit points do I get back when I spend a recovery?"
+    sections: ["13a2hh:combat-rules/recoveries"]
+    anchor_hint: "recoveries"
+    needs: graph
+    note: "Recovery dice equal to level plus Con modifier, scaling by tier."
+
+  - id: t08
+    question: "What happens to my character when they drop to 0 hit points?"
+    sections: ["13a2hh:combat-rules/death-and-dying", "13a2hh:combat-rules/unconscious"]
+    anchor_hint: "unconscious"
+    needs: text
+    note: "Unconscious, gain a Skull, start making death saves."
+
+  - id: t09
+    question: "How many death saves can I fail before my hero dies?"
+    sections: ["13a2hh:combat-rules/death-and-dying"]
+    anchor_hint: "death saves"
+    needs: text
+    note: "Skulls from failed saves; dead at five Skulls or at negative half HP."
+
+  - id: t10
+    question: "What can we do between fights to heal up and get powers back?"
+    sections: ["13a2hh:combat-rules/quick-rests"]
+    anchor_hint: "quick rest"
+    needs: text
+    note: "Quick rest: spend recoveries freely and roll to recharge powers."
+
+  - id: t11
+    question: "When do we get a full heal-up?"
+    sections: ["13a2hh:combat-rules/full-heal-ups"]
+    anchor_hint: "full heal-up"
+    needs: graph
+    note: "After an arc of about four battles, not after a night's sleep."
+
+  - id: t12
+    question: "Do I get a bonus for flanking an enemy?"
+    sections: ["13a2hh:combat-rules/don-t-sweat-modifiers", "13a2hh:combat-rules/combat-modifiers"]
+    anchor_hint: "combat modifiers"
+    needs: text
+    note: "No; skip flanking and similar modifiers, a +2 only for special circumstances."
+
+  - id: t13
+    question: "What does the dazed condition do?"
+    sections: ["13a2hh:combat-rules/conditions"]
+    anchor_hint: "dazed"
+    needs: graph
+    note: "Listed among conditions: a penalty to attacks."
+
+  # --- Character building and icons (Heroes' Handbook, chapters 2, 5, 6) ---
+  - id: t14
+    question: "What ability scores does a new character start with?"
+    sections: ["13a2hh:creating-characters/standard-arrays", "13a2hh:creating-characters/generate-ability-scores"]
+    anchor_hint: "standard arrays"
+    needs: text
+    note: "Pick a standard array, then add +2 to two scores."
+
+  - id: t15
+    question: "How do I make a skill check?"
+    sections: ["13a2hh:unique-heroes/making-skill-checks", "13a2hh:unique-heroes/skill-checks"]
+    anchor_hint: "skill checks"
+    needs: graph
+    note: "d20 plus ability modifier, level and one background, against an environment DC."
+
+  - id: t16
+    question: "How many background points do I get, and can I add two backgrounds to the same roll?"
+    sections: ["13a2hh:unique-heroes/backgrounds", "13a2hh:unique-heroes/assigning-background-points"]
+    anchor_hint: "backgrounds"
+    needs: graph
+    note: "Eight points across backgrounds; only the best one applies to a check."
+
+  - id: t17
+    question: "What is a One Unique Thing for?"
+    sections: ["13a2hh:unique-heroes/your-one-unique-thing"]
+    anchor_hint: "One Unique Thing"
+    needs: graph
+    note: "A story-only feature no one else has, not a combat bonus."
+
+  - id: t18
+    question: "What happens when I roll my icon dice at the start of an arc?"
+    sections: ["13a2hh:icons-icon-connections/rolling-your-icon-dice"]
+    anchor_hint: "icon dice"
+    needs: graph
+    note: "A d6 per relationship point; 5s and 6s give advantages; none gives a twisted connection."
+
+  - id: t19
+    question: "Can my character get a little stronger before reaching the next level?"
+    sections: ["13a2hh:unique-heroes/incremental-advance"]
+    anchor_hint: "incremental advance"
+    needs: text
+    note: "Incremental advance, about once per arc."
+
+  # --- Class features and spells (Heroes' Handbook, chapter 4) ---
+  - id: t20
+    question: "How long does a barbarian's rage last?"
+    sections: ["13a2hh:classes/rage"]
+    anchor_hint: "Rage"
+    needs: graph
+    note: "Until a failed death save or the battle ends."
+
+  - id: t21
+    question: "How much extra damage does Sneak Attack add, and when can a rogue use it?"
+    sections: ["13a2hh:classes/sneak-attack"]
+    anchor_hint: "Sneak Attack"
+    needs: graph
+    note: "Once a turn against an enemy engaged with an ally; small bonus damage."
+
+  - id: t22
+    question: "How does the fighter's Momentum work?"
+    sections: ["13a2hh:classes/momentum"]
+    anchor_hint: "Momentum"
+    needs: graph
+    note: "Not hit since last turn: roll an extra d20 on the first melee attack."
+
+  - id: t23
+    question: "How many times per battle can a cleric cast heal, and what action does it take?"
+    sections: ["13a2hh:classes/heal"]
+    anchor_hint: "heal"
+    needs: graph
+    note: "Twice per battle as a quick action; target heals using a recovery."
+
+  - id: t24
+    question: "Can Magic Missile miss?"
+    sections: ["13a2hh:classes/magic-missile"]
+    anchor_hint: "magic missile"
+    needs: graph
+    note: "Wizard spell that always hits for force damage."
+
+  - id: t25
+    question: "How does a sorcerer charge up a double-strength spell?"
+    sections: ["13a2hh:classes/gather-power"]
+    anchor_hint: "Gather Power"
+    needs: text
+    note: "Gather Power: spend a standard action now for a stronger next spell."
+
+  - id: t26
+    question: "Why does my wizard's mana storm do something different depending on the escalation die?"
+    sections: ["13a2hh:classes/mana-storm"]
+    anchor_hint: "mana storm"
+    needs: graph
+    note: "Lightning at several targets on odd, force at one on even or zero."
+
+  - id: t27
+    question: "If I'm a 3rd level caster, do my 1st level spells stay at 1st level strength?"
+    sections: ["13a2hh:classes/choosing-and-casting-spells"]
+    anchor_hint: "cast at your level"
+    needs: text
+    note: "No: in 2e every spell is cast at the caster's own level."
+
+  # --- Kin powers (Heroes' Handbook, chapter 3) ---
+  - id: t28
+    question: "I'm playing a human. What helps me act first in a fight?"
+    sections: ["13a2hh:kin/quick-to-fight-kin-power"]
+    anchor_hint: "Quick to Fight"
+    needs: text
+    note: "Human kin power: roll initiative twice, keep either."
+
+  - id: t29
+    question: "What does the dwarf power That's Your Best Shot? do?"
+    sections: ["13a2hh:kin/that-s-your-best-shot-kin-power"]
+    anchor_hint: "That's Your Best Shot?"
+    needs: graph
+    note: "Once per battle after being hit, heal using a recovery."
+
+  # --- GM rules and monsters (Gamemaster's Guide, chapters 9-11) ---
+  - id: t30
+    question: "How many monsters should I put against four 3rd level heroes?"
+    sections: ["13a2gmg:running-the-game/battle-building-sequence", "13a2gmg:running-the-game/building-battles", "13a2gmg:running-the-game/monster-equivalents"]
+    anchor_hint: "building battles"
+    needs: text
+    note: "Count monster-equivalents per hero against the battle level."
+
+  - id: t31
+    question: "The monsters ambushed us. Do they get a free surprise round?"
+    sections: ["13a2gmg:running-the-game/surprise"]
+    anchor_hint: "surprise"
+    needs: text
+    note: "No surprise round; a perception check, else ambushers get an initiative bonus."
+
+  - id: t32
+    question: "What DC should a hard skill check be in a champion-tier environment?"
+    sections: ["13a2gmg:running-the-game/environment-dcs-for-skill-checks"]
+    anchor_hint: "environment DCs"
+    needs: graph
+    note: "A table of normal, hard and ridiculously hard DCs by tier."
+
+  - id: t33
+    question: "How do you kill a troll if it keeps regenerating?"
+    sections: ["13a2gmg:monsters/troll", "13a2gmg:monsters/troll-2"]
+    anchor_hint: "troll"
+    needs: graph
+    note: "Regeneration save each turn; vulnerable to acid and fire; dies far below 0."
+
+  - id: t34
+    question: "What happens when an owlbear hits you?"
+    sections: ["13a2gmg:monsters/owlbear", "13a2gmg:monsters/owlbear-2"]
+    anchor_hint: "owlbear"
+    needs: graph
+    note: "Claws and beak, then it grabs the target for damage each turn."
+
+  - id: t35
+    question: "I just found a magic sword. Can I use it right away?"
+    sections: ["13a2gmg:treasure/attuning-magic-items"]
+    anchor_hint: "attuning"
+    needs: text
+    note: "Attune it over at least a quick rest, or take a penalty instead."
+
+  - id: t36
+    question: "Why am I taking a penalty and losing the escalation die while fighting a big scary monster?"
+    sections: ["13a2gmg:monsters/fear"]
+    anchor_hint: "fear"
+    needs: text
+    note: "Fear aura: low-HP heroes engaged with it are dazed and lose the die."
+
+  # --- Not in these books ---
+  - id: t37
+    question: "What are the stats for a beholder?"
+    sections: []
+    book: 13a2gmg
+    needs: none
+    note: "No beholder in the GM's Guide; nothing confident should come back."
+
+  - id: t38
+    question: "How does a warlock's eldritch blast work?"
+    sections: []
+    book: 13a2hh
+    needs: none
+    note: "No warlock class in 13th Age 2e; nothing confident should come back."
+
+  - id: t39
+    question: "What are the rules for fighting on horseback?"
+    sections: []
+    book: 13a2hh
+    needs: none
+    note: "No mounted combat rules in these books."
+
+  - id: t40
+    question: "How does a druid's wild shape power work?"
+    sections: []
+    book: 13a2hh
+    needs: none
+    note: "Druid is in another book (13 True Ways), not these two."
