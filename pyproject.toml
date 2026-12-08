@@ -29,6 +29,8 @@ dependencies = [
     # Utilities
     "pyyaml>=6.0.3",
     "httpx>=0.28.0",
+    "anthropic>=2.18.0",
+    "claude-agent-sdk>=0.2.190",
 ]
 
 [project.optional-dependencies]

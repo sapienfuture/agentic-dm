@@ -21,12 +21,11 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
-from openai import AsyncOpenAI
-
 from backend.agents import canon_context, generator
 from backend.canon.constraints import CandidateEdge, CandidateNode, report_edges
 from backend.canon.retrieval import CanonRetriever
 from backend.core.config import settings
+from backend.model.chat import chat_client
 
 DEFAULT_REPORT = Path("evals/baselines/manifest-measurement.json")
 
@@ -135,7 +134,7 @@ async def one(
         subject=subject,
         retrieval=retrieval,
         depth=canon_context.Depth(),
-        model=settings.openai_model,
+        model=settings.model_helper,
         temperature=temperature,
         cluster=not two_call,
         max_tokens=2500,
@@ -147,7 +146,7 @@ async def one(
             body=result.body,
             retrieval=retrieval,
             depth=canon_context.Depth(),
-            model=settings.openai_model,
+            model=settings.model_helper,
             temperature=temperature,
             seed=seed,
         )
@@ -241,7 +240,7 @@ async def annotation_stability(cap: float, report_path: Path) -> int:
 
     Holding prose still isolates annotation instability, the one that blocks shipping.
     """
-    client = AsyncOpenAI(api_key=settings.openai_api_key)
+    client = chat_client()
     retrievers = {b: CanonRetriever(book=b) for b in {b for b, _, _ in SUBJECTS}}
 
     rows, spent = [], 0.0
@@ -252,7 +251,7 @@ async def annotation_stability(cap: float, report_path: Path) -> int:
         retrieval = retrievers[book].retrieve(subject)
         drafted = await generator.generate(
             client, kind=kind, subject=subject, retrieval=retrieval,
-            depth=canon_context.Depth(), model=settings.openai_model,
+            depth=canon_context.Depth(), model=settings.model_helper,
             temperature=0.8, cluster=False, max_tokens=2500, seed=20260826,
         )
         spent += (drafted.cost or {}).get("usd") or 0
@@ -264,7 +263,7 @@ async def annotation_stability(cap: float, report_path: Path) -> int:
         for attempt in range(2):
             elements, edges, _dropped, error = await generator.annotate(
                 client, body=drafted.body, retrieval=retrieval,
-                depth=canon_context.Depth(), model=settings.openai_model,
+                depth=canon_context.Depth(), model=settings.model_helper,
                 temperature=0.0, seed=20260826,
             )
             pair.append(
@@ -312,7 +311,7 @@ async def annotation_stability(cap: float, report_path: Path) -> int:
 
 
 async def run(cap: float, report_path: Path, two_call: bool = False) -> int:
-    client = AsyncOpenAI(api_key=settings.openai_api_key)
+    client = chat_client()
     retrievers = {b: CanonRetriever(book=b) for b in {b for b, _, _ in SUBJECTS}}
 
     rows, spent = [], 0.0
@@ -387,7 +386,7 @@ def main() -> int:
     shape = "two-call (prose, then annotate)" if args.two_call else "one-call declared"
     print(f"{len(SUBJECTS)} subjects x 2 temperatures x 2 runs = {planned} generations")
     print(f"shape: {shape}")
-    print(f"cap ${args.cap:.2f}, model {settings.openai_model}")
+    print(f"cap ${args.cap:.2f}, model {settings.model_helper}")
     print("gates, fixed before any number arrives:")
     for key, (threshold, why) in GATES.items():
         print(f"  {key:24} {threshold:<5} {why}")
