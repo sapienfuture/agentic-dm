@@ -46,7 +46,7 @@ def _parse_table(text: str, kind: str, table: dict) -> None:
         elif rows:
             rows[-1].append(tok)
     for row in rows:
-        level = int(re.match(r"\d+", row[0]).group())  # type: ignore[union-attr]
+        level = int(re.sub(r"\D", "", row[0]))  # "3rd" -> 3
         cells = row[1:]
         if kind == "standard" and len(cells) >= 10:
             attack, _d, hp, _md, mook_hp, _wd, weak_hp, ac, pdmd, _init = cells[:10]
