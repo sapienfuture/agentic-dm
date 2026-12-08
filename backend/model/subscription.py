@@ -18,6 +18,7 @@ from backend.model.text import (
     TextResult,
     Tool,
     ToolCall,
+    TooManyTurns,
     call_handler,
 )
 
@@ -116,6 +117,12 @@ async def run(request: Request, query_fn: Callable[..., Any] | None = None) -> T
 
     if final is None:
         raise ModelError("the Claude Agent SDK ended without a result")
+    if final.subtype == "error_max_turns":
+        raise TooManyTurns(
+            f"no final answer after {request.max_turns} turns",
+            _usage(final.usage),
+            tuple(recorder.calls),
+        )
     if final.is_error:
         raise ModelError("; ".join(final.errors or []) or final.subtype)
     return TextResult(

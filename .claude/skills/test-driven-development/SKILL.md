@@ -12,6 +12,8 @@ Adapted from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skill
 - **Backend:** pytest, run as `uv run pytest -q`. One file: `uv run pytest tests/test_canon/test_constraints.py -q`. Tests live under `tests/`, one folder per area (`test_agents`, `test_canon`, `test_player`, ...).
 - **Real Neo4j, never mocks.** Start the test instance with `docker compose up -d neo4j-test` (bolt://localhost:7688; `tests/conftest.py` sets this). Never point a test at the development database on 7687: it holds Seth's campaigns and harvested books.
 - **`corpus` tests** read the ingested books and skip when there are none (and always in CI). Run them locally when you touch canon or rules code: `uv run pytest -m corpus -q`.
+- Never run two suites against one test Neo4j at once (fixtures clash).
+- In a cloud session, pull the Neo4j image from mirror.gcr.io and use the offline tiktoken file.
 - **Web:** vitest, run from `web/` as `npx vitest run` (config: `web/vitest.config.ts`).
 
 ## The cycle

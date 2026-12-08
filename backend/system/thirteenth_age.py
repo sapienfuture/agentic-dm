@@ -6,7 +6,7 @@ download or a checksum, and their text never enters git. The readers come later.
 
 from __future__ import annotations
 
-from backend.system import FieldKind, RuleDocument, SheetField
+from backend.system import Escalation, FieldKind, RuleDocument, SheetField, sheet
 
 KEY = "13th-age-2e"
 NAME = "13th Age 2nd Edition"
@@ -18,6 +18,18 @@ EDITION_LABELS = {EDITION: "2nd Edition draft (May 2025)"}
 
 def edition_label(edition: str) -> str:
     return EDITION_LABELS[edition]
+
+
+DM_PROMPT = """GAME SYSTEM: 13th Age 2nd Edition (May 2025 draft).
+- The rule books are the Heroes' Handbook and the Gamemaster's Guide.
+- Play to the pillars: each hero's One Unique Thing, their backgrounds (used for
+  skill checks instead of a skill list), and their relationships with the icons.
+  Bring icon relationship results into the story, and offer complications.
+- Look up the mechanics (checks, attacks against AC, PD or MD, recoveries) with
+  `lookup_rule` like any other rule.
+- Run battles with the `escalation` tool: start, advance at the start of each new
+  round, end. Add the die's value to the hero's attack rolls yourself, as the
+  `modifier` of `roll`; monsters don't add it unless their stat block says so."""
 
 
 _LICENCE = "Owner's copy (private draft)"
@@ -109,3 +121,22 @@ CONDITIONS: tuple[str, ...] = (
     "confused", "dazed", "fear", "helpless", "hindered", "shocked", "stuck",
     "stunned", "vulnerable", "weakened",
 )
+
+
+#: Heroes' Handbook, combat chapter: 0 in round one, +1 a round from round two, at most 6.
+ESCALATION = Escalation(start=0, step=1, cap=6)
+
+#: Most heroes die at five Skulls (a feat makes it six; five still waits for an OK).
+_DEATH_SKULLS = 5
+_DEATH_WORDS = ("dying", "dead")
+
+
+def needs_ok(field: str, before: object, after: object) -> str:
+    """Why a GM change waits for the player's OK: a drop to 0 HP or below, or a death."""
+    if field == "hp_current" and sheet.drops_to(before, after, 0):
+        return f"takes the hero to {after} HP (0 or below)"
+    if field == "skulls" and sheet.reaches(before, after, _DEATH_SKULLS):
+        return f"gives the hero a killing Skull ({after})"
+    if field == "conditions" and (word := sheet.gains(before, after, _DEATH_WORDS)):
+        return f"marks the hero {word}"
+    return ""

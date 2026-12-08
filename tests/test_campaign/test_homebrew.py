@@ -760,7 +760,7 @@ class TestWriteClusterRecordsTheLinks:
             CREATE (a)-[:ALIAS_OF]->(e)
             """,
             {"n": self.CANON_NAME, "norm": self.CANON_NAME.lower()},
-        )
+        ).consume()
         yield table
         table.run("MATCH (e:Entity {id:'pytest-canon:warden'}) DETACH DELETE e")
         table.run("MATCH (a:Alias {normalized:$n}) DETACH DELETE a",
