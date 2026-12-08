@@ -1,0 +1,17 @@
+name: measure-srd (temporary)
+on:
+  push:
+    branches: [claude/m1-srd52-reader]
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-extras --dev
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pdf"
+          curl -sSfL -o "$RUNNER_TEMP/pdf/srd52.pdf" https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf
+          sha256sum "$RUNNER_TEMP/pdf/srd52.pdf"
+          ls -l "$RUNNER_TEMP/pdf"
+      - run: uv run python backend/scripts/measure_srd_fonts.py "$RUNNER_TEMP/pdf/srd52.pdf"
