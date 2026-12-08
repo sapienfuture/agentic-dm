@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib.util
-import os
 
 import pytest
 
@@ -70,10 +68,6 @@ def test_keep_audio_defaults_off():
 
 
 @pytest.mark.speech_local
-@pytest.mark.skipif(
-    os.environ.get("RUN_SPEECH_LOCAL") != "1" or importlib.util.find_spec("whisperlivekit") is None,
-    reason="runs only on Seth's Mac: `uv sync --group speech`, then RUN_SPEECH_LOCAL=1",
-)
 def test_local_engine_transcribes_a_silent_clip_without_error():
     import io
     import wave
