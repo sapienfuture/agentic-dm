@@ -87,7 +87,7 @@ def with_a_skip(overlaid):  # noqa: F811 - the imported fixture, extended
             "anchor": ANCHOR,
             "scene": SCENE_SECTION,
         },
-    )
+    ).consume()
     yield overlaid
     overlaid.run("MATCH (m:Mention) WHERE m.id STARTS WITH $id DETACH DELETE m",
                  {"id": CANON_ENTITY})

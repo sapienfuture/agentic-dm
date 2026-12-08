@@ -73,7 +73,7 @@ def table(tmp_path):
             "MERGE (c)-[:HAS_SECTION]->(sec)",
             {"s": SLUG, "id": SECTION,
              "t": f"{NAME} meets the party at the gate and offers a bargain."},
-        )
+        ).consume()
         yield session
         _clean(session)
 
