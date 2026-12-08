@@ -53,7 +53,7 @@ interface EventBase {
   at: string
 }
 
-export interface TurnEvent extends EventBase {
+interface TurnEvent extends EventBase {
   kind: 'turn'
   player: string
   /** Null while the GM is still answering. */
@@ -90,7 +90,7 @@ export interface SheetChangeEvent extends EventBase {
   sheet_log: unknown
 }
 
-export interface BattleEvent extends EventBase {
+interface BattleEvent extends EventBase {
   kind: 'battle_start' | 'round' | 'battle_end'
   round?: number
   escalation?: number
