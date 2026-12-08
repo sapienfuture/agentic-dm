@@ -23,8 +23,8 @@ from backend.campaign.model import Campaign
 from backend.core.database import neo4j_session
 from backend.graph.schema import NAMED_BY_BOOK
 from backend.scripts.drop_unsupported import FIND
-from backend.scripts.merge_duplicates import _BOOK_ENTITIES
 from backend.scripts.mark_unnamed import TO_CLEAR, TO_MARK
+from backend.scripts.merge_duplicates import _BOOK_ENTITIES
 
 SLUG = "pytest-prose"
 BOOK = "pytest-prose-book"

@@ -172,7 +172,8 @@ def _structural_for(book: str) -> frozenset[str]:
     two books name different files and one seed shared between them would be
     each book carrying the other's exceptions.
     """
-    from backend.canon.books import SEEDS, LEGACY as LEGACY_BOOK
+    from backend.canon.books import LEGACY as LEGACY_BOOK
+    from backend.canon.books import SEEDS
     from backend.canon.books import load as load_book
     from backend.canon.seed_loader import (
         STRUCTURAL_HEADING_SEED,

@@ -27,8 +27,8 @@ from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.api import auth
 from backend import player
+from backend.api import auth
 from backend.api.routes.homebrew import dm_only, guard
 from backend.campaign import (
     assets,
@@ -1437,7 +1437,8 @@ async def imagine_portrait(http: Request, request: ImagineRequest) -> dict:
 
     from openai import AsyncOpenAI
 
-    from backend.campaign import imagining, reader as shaping
+    from backend.campaign import imagining
+    from backend.campaign import reader as shaping
 
     with read_only_session() as session:
         row = session.run(
@@ -1463,7 +1464,7 @@ async def imagine_portrait(http: Request, request: ImagineRequest) -> dict:
 
     prompt = imagining.prompt_for(
         name=row["name"] or request.entity_id,
-        labels=[l for l in (row["labels"] or []) if l != "Entity"],
+        labels=[label for label in (row["labels"] or []) if label != "Entity"],
         role=row["role"] or "", says=says, note=request.note)
 
     generator = settings.openai_image_model

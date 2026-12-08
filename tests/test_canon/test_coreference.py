@@ -9,12 +9,12 @@ here; what IS tested is that nothing it returns gets through unchecked.
 from backend.canon.coreference import (
     AliasGroup,
     blocks,
-    owns_something,
-    shares_only_a_surname,
-    weak_words,
     merge_overlapping,
+    owns_something,
     parse,
+    shares_only_a_surname,
     significant_words,
+    weak_words,
 )
 
 

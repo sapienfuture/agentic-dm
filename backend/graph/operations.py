@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import datetime
-from typing import Optional
 
 from backend.campaign.model import CAMPAIGN_PLANE
 from backend.core.database import neo4j_session
@@ -68,9 +67,9 @@ class CampaignGraphOps:
         self,
         name: str,
         entity_type: str | EntityType,
-        description: Optional[str] = None,
-        properties: Optional[dict] = None,
-        entity_id: Optional[str] = None,
+        description: str | None = None,
+        properties: dict | None = None,
+        entity_id: str | None = None,
     ) -> dict:
         """Create a new entity in the graph.
 
@@ -129,7 +128,7 @@ class CampaignGraphOps:
             record = result.single()
             return dict(record["e"]) if record else None
 
-    def get_entity(self, entity_id: str) -> Optional[dict]:
+    def get_entity(self, entity_id: str) -> dict | None:
         """Get an entity by ID.
 
         Args:
@@ -152,7 +151,7 @@ class CampaignGraphOps:
         self,
         entity_id: str,
         updates: dict,
-    ) -> Optional[dict]:
+    ) -> dict | None:
         """Update an entity's properties.
 
         Args:
@@ -198,7 +197,10 @@ class CampaignGraphOps:
     # SRD entity types that are shared across campaigns
     SRD_TYPES = {"SPELL", "CLASS", "RACE", "RULE", "ITEM"}
     # Campaign-scoped entity types
-    CAMPAIGN_SCOPED_TYPES = {"NPC", "LOCATION", "QUEST", "EVENT", "FACTION", "LORE", "SETTING", "SHOP", "PC", "SESSION", "PLAYER"}
+    CAMPAIGN_SCOPED_TYPES = {
+        "NPC", "LOCATION", "QUEST", "EVENT", "FACTION", "LORE", "SETTING", "SHOP", "PC",
+        "SESSION", "PLAYER",
+    }
 
     #: "This entity belongs to no campaign in particular, so every campaign sees
     #: it" -- rules, spells, the SRD, and the book's own canon.
@@ -216,9 +218,9 @@ class CampaignGraphOps:
 
     def list_entities(
         self,
-        entity_type: Optional[str] = None,
+        entity_type: str | None = None,
         limit: int = 50,
-        campaign_id: Optional[str] = None,
+        campaign_id: str | None = None,
     ) -> list[dict]:
         """List entities, optionally filtered by type and campaign.
 
@@ -241,7 +243,12 @@ class CampaignGraphOps:
                 ORDER BY e.name
                 LIMIT $limit
                 """
-                params = {"entity_type": entity_type, "limit": limit, "campaign_id": campaign_id, "scoped_types": list(self.CAMPAIGN_SCOPED_TYPES)}
+                params = {
+                    "entity_type": entity_type,
+                    "limit": limit,
+                    "campaign_id": campaign_id,
+                    "scoped_types": list(self.CAMPAIGN_SCOPED_TYPES),
+                }
             else:
                 query = f"""
                 MATCH (e:Entity)
@@ -251,7 +258,11 @@ class CampaignGraphOps:
                 ORDER BY e.name
                 LIMIT $limit
                 """
-                params = {"limit": limit, "campaign_id": campaign_id, "scoped_types": list(self.CAMPAIGN_SCOPED_TYPES)}
+                params = {
+                    "limit": limit,
+                    "campaign_id": campaign_id,
+                    "scoped_types": list(self.CAMPAIGN_SCOPED_TYPES),
+                }
         elif entity_type:
             query = """
             MATCH (e:Entity {entity_type: $entity_type})
@@ -278,8 +289,8 @@ class CampaignGraphOps:
         source_id: str,
         target_id: str,
         relationship_type: str | RelationshipType,
-        properties: Optional[dict] = None,
-    ) -> Optional[dict]:
+        properties: dict | None = None,
+    ) -> dict | None:
         """Create a relationship between two entities.
 
         Args:
@@ -347,7 +358,7 @@ class CampaignGraphOps:
         self,
         entity_id: str,
         max_hops: int = 1,
-        relationship_types: Optional[list[str]] = None,
+        relationship_types: list[str] | None = None,
     ) -> list[dict]:
         """Get neighboring entities within N hops.
 
@@ -402,9 +413,9 @@ class CampaignGraphOps:
     def search(
         self,
         query: str,
-        entity_types: Optional[list[str]] = None,
+        entity_types: list[str] | None = None,
         limit: int = 10,
-        campaign_id: Optional[str] = None,
+        campaign_id: str | None = None,
     ) -> list[dict]:
         """Search entities by name or description.
 
@@ -522,9 +533,9 @@ class CampaignGraphOps:
 
     def get_full_graph(
         self,
-        entity_types: Optional[list[str]] = None,
+        entity_types: list[str] | None = None,
         limit: int = 200,
-        campaign_id: Optional[str] = None,
+        campaign_id: str | None = None,
     ) -> dict:
         """Get the full graph data for visualization.
 
@@ -619,9 +630,9 @@ class CampaignGraphOps:
     def create_player(
         self,
         name: str,
-        email: Optional[str] = None,
-        discord_id: Optional[str] = None,
-        player_id: Optional[str] = None,
+        email: str | None = None,
+        discord_id: str | None = None,
+        player_id: str | None = None,
     ) -> dict:
         """Create a new player entity.
 
@@ -645,7 +656,7 @@ class CampaignGraphOps:
             },
         )
 
-    def list_players(self, campaign_id: Optional[str] = None) -> list[dict]:
+    def list_players(self, campaign_id: str | None = None) -> list[dict]:
         """List all players, optionally filtered by campaign.
 
         Args:
@@ -685,18 +696,18 @@ class CampaignGraphOps:
     def create_campaign(
         self,
         name: str,
-        setting: Optional[str] = None,
-        description: Optional[str] = None,
-        campaign_id: Optional[str] = None,
-        world_description: Optional[str] = None,
-        theme: Optional[str] = None,
+        setting: str | None = None,
+        description: str | None = None,
+        campaign_id: str | None = None,
+        world_description: str | None = None,
+        theme: str | None = None,
         rule_system: str = "D&D 5e",
-        level_range: Optional[str] = None,
-        house_rules: Optional[str] = None,
-        allowed_sources: Optional[str] = None,
-        premise: Optional[str] = None,
-        current_story_arc: Optional[str] = None,
-        dm_notes: Optional[str] = None,
+        level_range: str | None = None,
+        house_rules: str | None = None,
+        allowed_sources: str | None = None,
+        premise: str | None = None,
+        current_story_arc: str | None = None,
+        dm_notes: str | None = None,
     ) -> dict:
         """Create a new campaign.
 
@@ -767,7 +778,7 @@ class CampaignGraphOps:
                 campaigns.append(campaign)
             return campaigns
 
-    def get_campaign(self, campaign_id: str) -> Optional[dict]:
+    def get_campaign(self, campaign_id: str) -> dict | None:
         """Get a single campaign with player count.
 
         Args:
@@ -790,7 +801,7 @@ class CampaignGraphOps:
             campaign["player_count"] = record["player_count"]
             return campaign
 
-    def update_campaign(self, campaign_id: str, updates: dict) -> Optional[dict]:
+    def update_campaign(self, campaign_id: str, updates: dict) -> dict | None:
         """Update a campaign's fields.
 
         Args:
@@ -809,9 +820,9 @@ class CampaignGraphOps:
         self,
         campaign_id: str,
         session_number: int,
-        name: Optional[str] = None,
-        date: Optional[str] = None,
-        summary: Optional[str] = None,
+        name: str | None = None,
+        date: str | None = None,
+        summary: str | None = None,
     ) -> dict:
         """Create a new session for a campaign.
 

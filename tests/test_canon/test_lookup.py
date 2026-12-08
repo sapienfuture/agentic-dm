@@ -20,7 +20,6 @@ mention scan cannot match the real book's `Church` sitting in the same database.
 """
 
 import json
-import time
 from dataclasses import dataclass
 
 import pytest

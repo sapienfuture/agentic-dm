@@ -1,11 +1,11 @@
 import os
-import yaml
-import csv
+
 import pandas as pd
+import yaml
 
 
 def read_yaml(file_path):
-    with open(file_path, "r") as file:
+    with open(file_path) as file:
         return pd.DataFrame(yaml.safe_load(file))
 
 

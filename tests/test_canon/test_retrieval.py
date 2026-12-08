@@ -34,8 +34,8 @@ from backend.canon.writer import (
     ensure_schema,
     write_chapter,
 )
-from backend.graph.schema import RelationshipType
 from backend.core.database import neo4j_session
+from backend.graph.schema import RelationshipType
 from backend.scripts.eval_retrieval import reciprocal_rank, score, summarize
 
 
@@ -648,7 +648,9 @@ class TestRetrievingFromTheGraph:
     def test_the_section_id_matches_the_one_the_write_path_minted(self, written):
         """`_section_id` rebuilds the id from parts rather than reading it, so
         the format has to be pinned against real sections in the graph."""
-        rebuilt = set(CanonRetriever(book="pytest").retrieve(f"Who is {named('Donavich')}?").section_ids)
+        rebuilt = set(
+            CanonRetriever(book="pytest").retrieve(f"Who is {named('Donavich')}?").section_ids
+        )
         real = {
             row["id"]
             for row in written.run(
@@ -738,7 +740,9 @@ class TestRetrievingFromTheGraph:
         """It used to call `derive_passage` directly and always send one
         sentence, silently ignoring the setting."""
         wide = CanonRetriever(passage_width="section", book="pytest").retrieve("who listens below")
-        narrow = CanonRetriever(passage_width="sentence", book="pytest").retrieve("who listens below")
+        narrow = CanonRetriever(passage_width="sentence", book="pytest").retrieve(
+            "who listens below"
+        )
         assert len(wide.passages[0].text) > len(narrow.passages[0].text)
 
     def test_a_graph_passage_carries_no_score(self, written):
@@ -759,7 +763,9 @@ class TestRetrievingFromTheGraph:
 
     def test_the_budget_reports_what_it_cut(self, written):
         """A silent truncation reads as 'covered everything' when it did not."""
-        result = CanonRetriever(limit=1, book="pytest").retrieve(f"Tell me about {named('Donavich')}.")
+        result = CanonRetriever(limit=1, book="pytest").retrieve(
+            f"Tell me about {named('Donavich')}."
+        )
         assert len(result.passages) == 1
         assert result.dropped == 1
 

@@ -2,8 +2,8 @@
 
 import pytest
 
-from backend.transcript.parser import TranscriptParser
 from backend.transcript.models import SpeakerRole
+from backend.transcript.parser import TranscriptParser
 
 
 class TestTranscriptParser:

@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.agents import canon_context
 from backend.api.routes import lab
 from backend.canon.retrieval import PATH_GRAPH, Anchor, Passage, Retrieval
 
@@ -80,8 +79,9 @@ def client(monkeypatch):
     real_init = lab.DMAgent.__init__
 
     def patched(self, *a, **kw):
+        # The model comes in at the network edge, so building needs no key.
+        kw.setdefault("client", SimpleNamespace(chat=SimpleNamespace(completions=completions)))
         real_init(self, *a, **kw)
-        self.openai = SimpleNamespace(chat=SimpleNamespace(completions=completions))
 
     monkeypatch.setattr(lab.DMAgent, "__init__", patched)
 

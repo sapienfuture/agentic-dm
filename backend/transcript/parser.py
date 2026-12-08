@@ -3,13 +3,12 @@
 import json
 import re
 from pathlib import Path
-from typing import Optional
 
 from backend.transcript.models import (
     ParsedTranscript,
-    TranscriptSegment,
     Speaker,
     SpeakerRole,
+    TranscriptSegment,
 )
 
 
@@ -46,8 +45,8 @@ class TranscriptParser:
     def parse(
         self,
         content: str,
-        format_hint: Optional[str] = None,
-        speakers: Optional[list[dict]] = None,
+        format_hint: str | None = None,
+        speakers: list[dict] | None = None,
     ) -> ParsedTranscript:
         """Parse transcript content.
 
@@ -87,7 +86,7 @@ class TranscriptParser:
     def parse_file(
         self,
         filepath: str | Path,
-        speakers: Optional[list[dict]] = None,
+        speakers: list[dict] | None = None,
     ) -> ParsedTranscript:
         """Parse a transcript file.
 
@@ -100,7 +99,7 @@ class TranscriptParser:
         """
         path = Path(filepath)
 
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             content = f.read()
 
         # Detect format from extension
@@ -329,7 +328,7 @@ class TranscriptParser:
     def _infer_role(
         self,
         speaker_name: str,
-        explicit_role: Optional[str] = None,
+        explicit_role: str | None = None,
     ) -> SpeakerRole:
         """Infer the role of a speaker."""
         # Check explicit role

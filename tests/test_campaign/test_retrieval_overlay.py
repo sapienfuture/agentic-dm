@@ -7,7 +7,6 @@ homebrew section could reach one, the suites would stop measuring the book and
 the number would not change enough for anyone to notice.
 """
 
-import time
 
 import pytest
 

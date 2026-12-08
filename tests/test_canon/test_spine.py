@@ -17,13 +17,13 @@ from backend.canon.spine import (
     ChapterSpine,
     EntityNames,
     WriteMention,
+    WriteSection,
     fold_apostrophe,
     mention_id,
     mention_pattern,
     plan_spine,
     scan_mentions,
     scannable_here,
-    WriteSection,
     section_id,
 )
 from backend.canon.writer import CANON_PLANE, mint_id

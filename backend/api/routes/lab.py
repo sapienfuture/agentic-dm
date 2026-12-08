@@ -14,20 +14,20 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
-from typing import Literal, Optional
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from backend.agents import canon_context, generator
 from backend.agents.dm_agent import DMAgent, DMResponse
+from backend.api.routes.homebrew import dm_only
 from backend.canon import books
 from backend.canon.retrieval import CanonRetriever
 from backend.core import pricing
 from backend.core.config import settings
 
 logger = logging.getLogger(__name__)
-from backend.api.routes.homebrew import dm_only
 
 #: The assistant reads the whole book, so it cannot be narrowed to what a
 #: table has been shown -- and a model given a secret and asked not to say it
@@ -114,7 +114,7 @@ class Depth(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     session_id: str = "lab"
-    model: Optional[str] = None
+    model: str | None = None
     #: Which book this session is running. A session reads ONE, the way a table
     #: runs one adventure -- see `CanonRetriever`.
     book: str = "cos"
@@ -144,7 +144,7 @@ class GenerateRequest(BaseModel):
     subject: str
     book: str = "cos"
     campaign: str | None = None
-    model: Optional[str] = None
+    model: str | None = None
     depth: Depth = Field(default_factory=Depth)
     #: The draft being replaced, and the one thing to change about it. Both or
     #: neither: a note with no draft is just a longer subject, and a draft with
