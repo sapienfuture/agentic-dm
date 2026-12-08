@@ -10,9 +10,11 @@ first use, so this package never imports the modules that import it.
 from __future__ import annotations
 
 import importlib
+import random
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol, cast, runtime_checkable
+from typing import Any, Protocol, cast, runtime_checkable
 
 from backend.canon.srd import DocSpec
 
@@ -91,15 +93,30 @@ class GameSystem(Protocol):
     KEY: str
     NAME: str
     RULE_DOCUMENTS: dict[str, RuleDocument]
-    DM_PROMPT: str
     SHEET_FIELDS: tuple[SheetField, ...]
     CONDITIONS: tuple[str, ...]
+    DM_PROMPT: str
     ESCALATION: Escalation | None
 
     def edition_label(self, edition: str) -> str: ...
 
     def needs_ok(self, field: str, before: object, after: object) -> str:
         """Why a GM change waits for the player's OK (a death), or ""."""
+
+
+@runtime_checkable
+class FoeSystem(GameSystem, Protocol):
+    """A system that resolves foe attacks from plain stat-block data, so callers never
+    import its monster types."""
+
+    def resolve_foe_attack(
+        self,
+        foe: Mapping[str, Any],
+        attack: str,
+        target_defense: int,
+        *,
+        rng: random.Random | None = None,
+    ) -> Any: ...
 
 
 def system_keys() -> tuple[str, ...]:
@@ -111,3 +128,10 @@ def get_system(key: str) -> GameSystem:
         known = ", ".join(sorted(system_keys()))
         raise ValueError(f"unknown game system {key!r}; known systems: {known}")
     return cast(GameSystem, importlib.import_module(_MODULES[key]))
+
+
+def get_foe_system(key: str) -> FoeSystem:
+    system = get_system(key)
+    if not isinstance(system, FoeSystem):
+        raise ValueError(f"game system {key!r} has no foe rules yet")
+    return system

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from backend.core.config import settings
@@ -15,6 +16,8 @@ from backend.model.text import (
     TooManyTurns,
     call_handler,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def client() -> Any:
@@ -113,5 +116,6 @@ async def run(request: Request, client: Any = None) -> TextResult:
 
 
 def _error(tool_use_id: str, message: str) -> dict:
+    logger.warning("tool call failed: %s", message)
     return {"type": "tool_result", "tool_use_id": tool_use_id, "content": message,
             "is_error": True}

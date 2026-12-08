@@ -135,7 +135,12 @@ class DMAgent:
             campaign=None, limit=self.depth.passages, passage_width=self.depth.passage_width
         )
         self.system_key = system or self._campaign_system()
-        self.system = get_system(self.system_key)
+        try:
+            self.system = get_system(self.system_key)
+        except ValueError:
+            logger.warning("unknown game system %r; using %s", self.system_key, DEFAULT_SYSTEM)
+            self.system_key = DEFAULT_SYSTEM
+            self.system = get_system(DEFAULT_SYSTEM)
         # Built once, so the lookup keeps its retrievers across turns.
         self._lookup_rule = rules_tool.lookup_rule(
             self.system_key, **({"retriever_for": rule_books} if rule_books else {})

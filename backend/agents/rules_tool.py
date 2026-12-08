@@ -31,6 +31,13 @@ NOT_FOUND = (
     "isn't in your books and let them make the ruling. Do not state a rule from memory."
 )
 
+#: An outage is not an absence: the DM must not say a rule is missing unread.
+UNREADABLE = (
+    "The rule books could not be read just now. Tell the player so and let them make "
+    "the ruling for now. Do not say the rule is missing from their books, and do not "
+    "state a rule from memory."
+)
+
 
 class RuleBook(Protocol):
     def retrieve(self, question: str) -> Retrieval: ...
@@ -46,7 +53,7 @@ def lookup_rule(
     retriever_for: Callable[[str], RuleBook] = _book,
     per_book: int = PER_BOOK,
 ) -> Tool:
-    """The tool for one campaign's system; `system=None` means the default (5e)."""
+    """The tool for one campaign's system; `system=None` means the default system."""
     rules = get_system(system or DEFAULT_SYSTEM)
     documents = list(rules.RULE_DOCUMENTS.values())
 
@@ -77,7 +84,7 @@ def lookup_rule(
         passages = [p for rank in zip_longest(*per_doc) for p in rank if p]
         out: dict = {"found": bool(passages), "passages": passages}
         if not passages:
-            out["message"] = NOT_FOUND
+            out["message"] = UNREADABLE if unreadable else NOT_FOUND
         if unreadable:
             out["unreadable"] = unreadable
         return json.dumps(out)
