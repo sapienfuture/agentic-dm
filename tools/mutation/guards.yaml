@@ -228,6 +228,9 @@ targets:
       - name: dying or dead waits
         find: 'if field == "conditions" and (word := sheet.gains(before, after, _DEATH_WORDS)):'
         replace: 'if False:'
+      - name: PLANTED SURVIVOR, proof only (no test reads the Skull wording)
+        find: return f"gives the hero a killing Skull ({after})"
+        replace: return "planted"
 
   - name: death waits for an OK (D&D 5e)
     source: backend/system/dnd5e.py
