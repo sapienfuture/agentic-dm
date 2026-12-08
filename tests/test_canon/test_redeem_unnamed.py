@@ -23,8 +23,8 @@ PARAMS = {"plane": "canon", "ids": []}
 @pytest.fixture
 def graph():
     def clean(s):
-        s.run(f"MATCH (n) WHERE n.id STARTS WITH '{PREFIX}' DETACH DELETE n")
-        s.run("MATCH (a:Alias) WHERE a.name STARTS WITH 'Pytestred' DETACH DELETE a")
+        s.run(f"MATCH (n) WHERE n.id STARTS WITH '{PREFIX}' DETACH DELETE n").consume()
+        s.run("MATCH (a:Alias) WHERE a.name STARTS WITH 'Pytestred' DETACH DELETE a").consume()
 
     with neo4j_session() as session:
         clean(session)
@@ -40,7 +40,7 @@ def _entity(session, suffix, name, marked=True, alias=None):
            "CREATE (a)-[:ALIAS_OF]->(e)" if alias else ""),
         {"id": f"{PREFIX}:{suffix}", "n": name, "a": alias,
          "norm": (alias or "").lower()},
-    )
+    ).consume()
     return f"{PREFIX}:{suffix}"
 
 
@@ -75,12 +75,12 @@ class TestItOnlyEverAdds:
         graph.run(WRITE, {
             "entity": eid, "section": section, "id": mid, "plane": "canon",
             "chapter": "pytest-ch", "occurrences": len(offsets),
-            "offsets": offsets, "display_name": display})
+            "offsets": offsets, "display_name": display}).consume()
 
     def test_it_mints_the_missing_mention(self, graph):
         eid = _entity(graph, "gunther", "Pytestred Arasek")
         graph.run(f"CREATE (:Section {{id:'{PREFIX}:sec', plane:'canon', "
-                  "text:'Pytestred and Yelena run the yard.'})")
+                  "text:'Pytestred and Yelena run the yard.'})").consume()
         self._write(graph, eid, f"{PREFIX}:sec", f"{eid}@{PREFIX}:sec",
                     [0], "Pytestred")
         row = graph.run(
@@ -90,7 +90,7 @@ class TestItOnlyEverAdds:
 
     def test_running_it_twice_is_running_it_once(self, graph):
         eid = _entity(graph, "twice", "Pytestred Twice")
-        graph.run(f"CREATE (:Section {{id:'{PREFIX}:s2', plane:'canon', text:'x'}})")
+        graph.run(f"CREATE (:Section {{id:'{PREFIX}:s2', plane:'canon', text:'x'}})").consume()
         for _ in range(2):
             self._write(graph, eid, f"{PREFIX}:s2", f"{eid}@{PREFIX}:s2",
                         [0], "Pytestred")
@@ -102,7 +102,7 @@ class TestItOnlyEverAdds:
         """ON CREATE only: a mention a real write produced is left exactly as
         that write left it."""
         eid = _entity(graph, "keep", "Pytestred Keep")
-        graph.run(f"CREATE (:Section {{id:'{PREFIX}:s3', plane:'canon', text:'x'}})")
+        graph.run(f"CREATE (:Section {{id:'{PREFIX}:s3', plane:'canon', text:'x'}})").consume()
         self._write(graph, eid, f"{PREFIX}:s3", f"{eid}@{PREFIX}:s3", [11, 22], "A")
         self._write(graph, eid, f"{PREFIX}:s3", f"{eid}@{PREFIX}:s3", [99], "B")
         row = graph.run("MATCH (m:Mention {id:$i}) RETURN m.offsets AS o, "

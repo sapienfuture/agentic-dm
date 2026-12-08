@@ -90,8 +90,8 @@ def with_a_skip(overlaid):  # noqa: F811 - the imported fixture, extended
     ).consume()
     yield overlaid
     overlaid.run("MATCH (m:Mention) WHERE m.id STARTS WITH $id DETACH DELETE m",
-                 {"id": CANON_ENTITY})
-    overlaid.run("MATCH (a:Alias {name:'Vrakanth', plane:'canon'}) DETACH DELETE a")
+                 {"id": CANON_ENTITY}).consume()
+    overlaid.run("MATCH (a:Alias {name:'Vrakanth', plane:'canon'}) DETACH DELETE a").consume()
 
 
 def _check(golden: Path, seen: dict) -> None:

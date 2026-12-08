@@ -970,7 +970,7 @@ class CanonRetriever:
     def _session(self):
         from backend.core.database import neo4j_session
 
-        return neo4j_session()
+        return neo4j_session(quiet=True)
 
     def _rows(self, session, query: str, params: dict | None = None) -> list[dict]:
         # `book` beside `plane`: which slice of the graph this reader may see.

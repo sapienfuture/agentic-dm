@@ -264,10 +264,6 @@ def render(rows: list[dict], *, repeat: int = 1) -> str:
     return "\n".join(out)
 
 
-#: Repeat i uses ANSWER_SEED + i: draws differ within a run but match across runs.
-ANSWER_SEED = 20260821
-
-
 async def _answer(
     question: str, model: str | None, attempt: int = 0,
     only_supported: bool = False, book: str = "cos",
@@ -280,11 +276,11 @@ async def _answer(
     from backend.agents.dm_agent import DMAgent
     from backend.campaign.overlay import CampaignRetriever
 
-    # Temperature 0 with a per-repeat seed, so runs compare sample to sample.
+    # Temperature 0. No seed: Claude takes none, so repeats measure residual noise.
     # The book is the question's. No campaign ever: a DM's material must not reach
     # a measurement of the book (`test_the_eval_harnesses_are_campaign_less`).
     agent = DMAgent(
-        model=model, temperature=0.0, seed=ANSWER_SEED + attempt,
+        model=model, temperature=0.0,
         depth=canon_context.Depth(only_supported_edges=only_supported),
         canon=CampaignRetriever(None, book=book),
     )

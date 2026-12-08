@@ -37,15 +37,15 @@ def table(tmp_path):
 
 
 def _wipe(session):
-    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG})
+    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG}).consume()
     session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n",
-                {"p": f"hb:{SLUG}:"})
+                {"p": f"hb:{SLUG}:"}).consume()
     # THE MENTIONS TOO. A mention is keyed on the campaign rather than on an
     # `hb:` id, so deleting by prefix walked straight past them -- and the
     # suite runs against the development database, so 431 of them accumulated
     # beside a real table's material before anybody looked.
-    session.run("MATCH (m:Mention {campaign:$s}) DETACH DELETE m", {"s": SLUG})
-    session.run("MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a")
+    session.run("MATCH (m:Mention {campaign:$s}) DETACH DELETE m", {"s": SLUG}).consume()
+    session.run("MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a").consume()
 
 HELD = frozenset({"kftgv:prisoner-13:varrin-axebreaker", "kftgv:golden-vault"})
 SEEN = frozenset({"kftgv:prisoner-13#7", "kftgv:prisoner-13#8"})
@@ -140,11 +140,11 @@ class TestWhatTheModelGetsBack:
 
 class TestTheSchema:
     def test_the_description_tells_the_model_it_gets_a_card(self):
-        description = homebrew_tool.SCHEMA["function"]["description"]
+        description = homebrew_tool.SCHEMA["description"]
         assert "card" in description and "do not write the content" in description.lower()
 
     def test_scene_is_offered(self):
-        enum = homebrew_tool.SCHEMA["function"]["parameters"]["properties"]["kind"]["enum"]
+        enum = homebrew_tool.SCHEMA["schema"]["properties"]["kind"]["enum"]
         assert "scene" in enum
 
 
@@ -217,7 +217,7 @@ class TestRewritingSomethingThatExists:
             "MATCH (c:Campaign {slug:$s}) CREATE (e:Entity {id:$i, plane:'campaign', "
             "campaign:$s, name:'Pytest Stub', kind:'npc', role:'a name only'})",
             {"s": SLUG, "i": f"hb:{SLUG}:pytest-stub"},
-        )
+        ).consume()
         found = homebrew_tool.resolve_revision(
             table, campaign=SLUG, name="Pytest Stub", focus=""
         )

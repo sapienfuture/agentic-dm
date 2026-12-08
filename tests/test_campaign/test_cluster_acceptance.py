@@ -49,16 +49,16 @@ BODY = "At dawn a black-sailed ship closes on the barge across the strait."
 
 
 def _clean(session):
-    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG})
-    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK})
-    session.run("MATCH (c:Chapter {slug:$c}) DETACH DELETE c", {"c": CHAPTER})
+    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG}).consume()
+    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK}).consume()
+    session.run("MATCH (c:Chapter {slug:$c}) DETACH DELETE c", {"c": CHAPTER}).consume()
     for prefix in (f"{BOOK}:", f"hb:{SLUG}:"):
-        session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": prefix})
-    session.run("MATCH (m:Mention {campaign:$s}) DETACH DELETE m", {"s": SLUG})
+        session.run("MATCH (n) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": prefix}).consume()
+    session.run("MATCH (m:Mention {campaign:$s}) DETACH DELETE m", {"s": SLUG}).consume()
     session.run(
         "MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() AND a.plane = $p DETACH DELETE a",
         {"p": CAMPAIGN_PLANE},
-    )
+    ).consume()
 
 
 @pytest.fixture
@@ -69,15 +69,15 @@ def table(tmp_path):
         session.run(
             "CREATE (:Book {slug:$b, plane:'canon', display_name:'Acceptance Book'})",
             {"b": BOOK},
-        )
+        ).consume()
         session.run(
             "CREATE (:Chapter {slug:$c, plane:'canon', index:0, title:'Ch'})",
             {"c": CHAPTER},
-        )
+        ).consume()
         session.run(
             "MATCH (b:Book {slug:$b}), (c:Chapter {slug:$c}) MERGE (b)-[:HAS_CHAPTER]->(c)",
             {"b": BOOK, "c": CHAPTER},
-        )
+        ).consume()
         for index, section_id in enumerate(SECTIONS):
             session.run(
                 """
@@ -89,7 +89,7 @@ def table(tmp_path):
                     "t": VOYAGE_TEXT if section_id == VOYAGE else "Other prose.",
                     "c": CHAPTER,
                 },
-            )
+            ).consume()
         session.execute_write(
             lambda tx: store.create(
                 tx, Campaign(slug=SLUG, name="Acceptance", books=(BOOK,))

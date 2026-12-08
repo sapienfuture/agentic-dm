@@ -6,10 +6,14 @@ download or a checksum, and their text never enters git. `backend/canon/outline.
 
 from __future__ import annotations
 
+import random
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from backend.canon.outline import ChapterSpan, OutlineSpec
-from backend.system import RuleDocument
+from backend.system import FieldKind, RuleDocument, SheetField
+from backend.system.thirteenth_age_monsters import AttackResult, Monster, resolve_attack
 
 KEY = "13th-age-2e"
 #: The hand-written rules eval, scored on Seth's machine (the books never reach CI).
@@ -23,6 +27,17 @@ EDITION_LABELS = {EDITION: "2nd Edition draft (May 2025)"}
 
 def edition_label(edition: str) -> str:
     return EDITION_LABELS[edition]
+
+
+DM_PROMPT = """GAME SYSTEM: 13th Age 2nd Edition (May 2025 draft).
+- The rule books are the Heroes' Handbook and the Gamemaster's Guide.
+- Play to the pillars: each hero's One Unique Thing, their backgrounds (used for
+  skill checks instead of a skill list), and their relationships with the icons.
+  Bring icon relationship results into the story, and offer complications.
+- Look up the mechanics (checks, attacks against AC, PD or MD, recoveries) with
+  `lookup_rule` like any other rule.
+- The escalation die is not tracked yet: when the player tells you its value, pass
+  it to `roll` as the modifier on the attacks it applies to."""
 
 
 #: Measured off the real PDFs (PDF page = printed page + 14 in both). Headings are
@@ -92,3 +107,75 @@ RULE_DOCUMENTS: dict[str, RuleDocument] = {
         public=False,
     ),
 }
+
+
+_W, _T, _C, _R = FieldKind.WHOLE, FieldKind.TEXT, FieldKind.CHOICE, FieldKind.RECORDS
+
+
+def _ability(name: str) -> SheetField:
+    return SheetField(name, name, _W, "abilities", default=10, min=1, max=30)
+
+
+#: The play-ready core sheet. Names are the game's own terms; the player types the rest.
+SHEET_FIELDS: tuple[SheetField, ...] = (
+    SheetField("level", "level", _W, "identity", default=1, min=1, max=10),
+    SheetField("class", "class", _T, "identity", default="", max_len=40),
+    SheetField("kin", "kin", _T, "identity", default="", max_len=40),
+    *(_ability(n) for n in ("strength", "constitution", "dexterity",
+                            "intelligence", "wisdom", "charisma")),
+    # Hit points go below zero before a hero dies, so current HP has no floor.
+    SheetField("hp_current", "current HP", _W, "health", default=1, in_play=True),
+    SheetField("hp_max", "max HP", _W, "health", default=1, min=1,
+               refusal="a character needs at least 1 hit point to exist"),
+    SheetField("temp", "temp HP", _W, "health", default=0, min=0, in_play=True),
+    SheetField("ac", "AC", _W, "defenses", default=10, min=0, max=60),
+    SheetField("pd", "PD", _W, "defenses", default=10, min=0, max=60),
+    SheetField("md", "MD", _W, "defenses", default=10, min=0, max=60),
+    SheetField("initiative_bonus", "initiative", _W, "defenses", default=0,
+               min=-10, max=30),
+    SheetField("recoveries", "recoveries left", _W, "recoveries", default=8, min=0,
+               max=30, in_play=True),
+    SheetField("recoveries_max", "recoveries", _W, "recoveries", default=8, min=0, max=30),
+    SheetField("recovery_die", "recovery dice", _T, "recoveries", default="1d8",
+               max_len=20),
+    SheetField("one_unique_thing", "One Unique Thing", _T, "story", default="",
+               max_len=400),
+    SheetField("backgrounds", "backgrounds", _R, "story", default=(), max_len=12, subfields=(
+        SheetField("name", "background", _T, "story", default="", max_len=80),
+        SheetField("points", "points", _W, "story", default=1, min=1, max=5),
+    )),
+    SheetField("icon_relationships", "icon relationships", _R, "story", default=(),
+               max_len=12, subfields=(
+        SheetField("icon", "icon", _T, "story", default="", max_len=60),
+        SheetField("attitude", "relationship", _C, "story", default="positive",
+                   choices=("positive", "conflicted", "negative")),
+        SheetField("points", "points", _W, "story", default=1, min=1, max=3),
+    )),
+    SheetField("powers", "powers", _R, "powers", default=(), max_len=60, in_play=True,
+               subfields=(
+        SheetField("name", "power", _T, "powers", default="", max_len=80),
+        SheetField("usage", "usage", _C, "powers", default="at-will",
+                   choices=("at-will", "per battle", "per arc", "daily")),
+        SheetField("used", "used", _W, "powers", default=0, min=0, max=9),
+        SheetField("notes", "notes", _T, "powers", default="", max_len=400),
+    )),
+    # 2e tracks dying with Skulls; most heroes die at five, one feat at six.
+    SheetField("skulls", "Skulls (death saves)", _W, "dying", default=0, min=0, max=6,
+               in_play=True),
+    SheetField("conditions", "conditions", FieldKind.WORDS, "status", default=(),
+               max_len=24, in_play=True, vocabulary="conditions"),
+    SheetField("notes", "notes", _T, "notes", default=""),
+)
+
+CONDITIONS: tuple[str, ...] = (
+    "confused", "dazed", "fear", "helpless", "hindered", "shocked", "stuck",
+    "stunned", "vulnerable", "weakened",
+)
+
+
+def resolve_foe_attack(
+    foe: Mapping[str, Any], attack: str, target_defense: int, *, rng: random.Random | None = None
+) -> AttackResult:
+    """Resolve one named attack of a foe given as plain stat-block data."""
+    block = foe if isinstance(foe, Monster) else Monster.from_dict(foe)
+    return resolve_attack(block, block.attack(attack), target_defense, rng=rng)

@@ -67,8 +67,7 @@ def resolve(name: str, plane: str = CANON_PLANE,
                 },
             )
         ]
-    # `BY_ALIAS` returns names as well as ids, both needed for the subgraph;
-    # `type_labels` gives NPC/LOCATION rather than the raw label set.
+    # `BY_ALIAS` gives names and ids (the subgraph needs both); labels are typed.
     rows = [
         {
             "entity_id": row["id"],
@@ -96,8 +95,7 @@ def expand(entity_id: str, limit: int = DEFAULT_LIMIT,
             for record in session.run(EDGES, {"ids": [entity_id], "plane": plane})
         ]
     if book:
-        # Kept inside the session's book (filtered here, since `EDGES` is the
-        # lookup's), so an edge's far end cannot pull another book into the subgraph.
+        # Filtered to the session's book, so a far end cannot pull another book in.
         rows = [r for r in rows if str(r.get("other_id", "")).startswith(book_prefix(book))]
     rows.sort(key=lambda r: (r.get("status") != "accepted", str(r.get("other"))))
     return _bounded(rows, limit)
@@ -133,55 +131,45 @@ def passages(entity_id: str, limit: int = DEFAULT_LIMIT,
     return _bounded(rows, limit)
 
 
-#: What the model is offered, in the OpenAI tool API shape. Descriptions say when
-#: to reach for each tool, written for the caller.
+#: What the model is offered: `backend.model.text.Tool` fields but the handler.
 SCHEMA = [
     {
-        "type": "function",
-        "function": {
-            "name": "resolve",
-            "description": (
-                "Find the canon entities a name refers to. Use when the "
-                "conversation mentions something by name that is not already "
-                "listed under IN THIS CONVERSATION. May return several "
-                "entities for one name; that ambiguity is real."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"name": {"type": "string"}},
-                "required": ["name"],
-            },
+        "name": "resolve",
+        "description": (
+            "Find the canon entities a name refers to. Use when the "
+            "conversation mentions something by name that is not already "
+            "listed under IN THIS CONVERSATION. May return several "
+            "entities for one name; that ambiguity is real."
+        ),
+        "schema": {
+            "type": "object",
+            "properties": {"name": {"type": "string"}},
+            "required": ["name"],
         },
     },
     {
-        "type": "function",
-        "function": {
-            "name": "expand",
-            "description": (
-                "List an entity's relationships. Use for questions about who "
-                "serves, owns, opposes or is related to whom. Edges marked "
-                "proposed are extractor guesses and about a third are wrong."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"entity_id": {"type": "string"}},
-                "required": ["entity_id"],
-            },
+        "name": "expand",
+        "description": (
+            "List an entity's relationships. Use for questions about who "
+            "serves, owns, opposes or is related to whom. Edges marked "
+            "proposed are extractor guesses and about a third are wrong."
+        ),
+        "schema": {
+            "type": "object",
+            "properties": {"entity_id": {"type": "string"}},
+            "required": ["entity_id"],
         },
     },
     {
-        "type": "function",
-        "function": {
-            "name": "passages",
-            "description": (
-                "List where in the book an entity is named, loudest first. Use "
-                "to find which section to read; it returns locations, not text."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"entity_id": {"type": "string"}},
-                "required": ["entity_id"],
-            },
+        "name": "passages",
+        "description": (
+            "List where in the book an entity is named, loudest first. Use "
+            "to find which section to read; it returns locations, not text."
+        ),
+        "schema": {
+            "type": "object",
+            "properties": {"entity_id": {"type": "string"}},
+            "required": ["entity_id"],
         },
     },
 ]

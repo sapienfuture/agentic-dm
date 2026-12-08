@@ -1,0 +1,244 @@
+"""13th Age 2e foes: the stat-block shape and the one place a foe attack is resolved.
+
+Code rolls the d20, compares it to the target's defense, and decides which triggers the
+natural roll earned; the GM only narrates the result. Monster data from the books never
+lives here: a block is built from plain data (`Monster.from_dict`) read from a local cache.
+"""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from backend.system.dice import roll
+
+#: What a save must roll on a d20 to end an effect.
+SAVE_TARGETS = {"easy": 6, "normal": 11, "hard": 16}
+
+TRIGGER_KINDS = (
+    "natural_at_least",  # n: natural n or higher, hit or miss
+    "natural_range",  # low..high: natural in the range, hit or miss
+    "even_hit",
+    "odd_hit",
+    "even_miss",
+    "odd_miss",
+    "natural_1",
+    "natural_20",  # a critical hit: needs a hit
+)
+EFFECT_KINDS = ("damage", "ongoing", "condition")
+DEFENSES = ("AC", "PD", "MD")
+
+
+@dataclass(frozen=True)
+class Effect:
+    """What a trigger does that code can apply; the rest stays in the trigger's text."""
+
+    kind: str
+    dice: str | None = None  # damage: an expression such as "1d6+2"
+    amount: int = 0  # ongoing: damage each turn
+    condition: str | None = None  # condition: what the target gets
+    save: str | None = None  # ongoing/condition: "easy", "normal" or "hard"
+
+    def __post_init__(self) -> None:
+        if self.kind not in EFFECT_KINDS:
+            raise ValueError(f"unknown effect kind {self.kind!r}; known: {', '.join(EFFECT_KINDS)}")
+        if self.save is not None and self.save not in SAVE_TARGETS:
+            raise ValueError(f"unknown save {self.save!r}; known: {', '.join(SAVE_TARGETS)}")
+        if self.kind == "damage" and not self.dice:
+            raise ValueError("a damage effect needs dice")
+        if self.kind == "condition" and not self.condition:
+            raise ValueError("a condition effect needs a condition")
+
+
+@dataclass(frozen=True)
+class Trigger:
+    """A power an attack earns from its natural roll."""
+
+    kind: str
+    n: int | None = None
+    low: int | None = None
+    high: int | None = None
+    text: str = ""  # the rider the code can't apply, for the GM to narrate
+    effects: tuple[Effect, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.kind not in TRIGGER_KINDS:
+            known = ", ".join(TRIGGER_KINDS)
+            raise ValueError(f"unknown trigger kind {self.kind!r}; known: {known}")
+        if self.kind == "natural_at_least" and self.n is None:
+            raise ValueError("a natural_at_least trigger needs n")
+        if self.kind == "natural_range" and (self.low is None or self.high is None):
+            raise ValueError("a natural range trigger needs both low and high")
+
+    def fires(self, natural: int, hit: bool) -> bool:
+        even = natural % 2 == 0
+        match self.kind:
+            case "natural_at_least":
+                return natural >= (self.n or 0)
+            case "natural_range":
+                return (self.low or 0) <= natural <= (self.high or 0)
+            case "even_hit":
+                return hit and even
+            case "odd_hit":
+                return hit and not even
+            case "even_miss":
+                return not hit and even
+            case "odd_miss":
+                return not hit and not even
+            case "natural_1":
+                return natural == 1
+            case _:  # natural_20
+                return natural == 20 and hit
+
+
+@dataclass(frozen=True)
+class Attack:
+    name: str
+    bonus: int
+    defense: str  # which of the target's defenses it aims at: AC, PD or MD
+    hit_damage: str
+    miss_damage: str | None = None
+    reach: str = "close"  # "close" or "ranged"
+    quick_action: bool = False
+    limited_use: str | None = None  # e.g. "once per battle"; the battle state tracks use
+    triggers: tuple[Trigger, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.defense not in DEFENSES:
+            raise ValueError(f"unknown defense {self.defense!r}; known: {', '.join(DEFENSES)}")
+        if self.reach not in ("close", "ranged"):
+            raise ValueError(f"reach must be close or ranged, not {self.reach!r}")
+
+
+@dataclass(frozen=True)
+class Monster:
+    name: str
+    level: int
+    role: str
+    strength: str  # normal, mook, weakling, elite, double, triple
+    initiative: int
+    ac: int
+    pd: int
+    md: int
+    hp: int
+    tags: tuple[str, ...] = ()
+    size: str = "normal"
+    mook: bool = False
+    attacks: tuple[Attack, ...] = ()
+    specials: tuple[str, ...] = ()
+    nastier_specials: tuple[str, ...] = ()
+
+    def attack(self, name: str) -> Attack:
+        for attack in self.attacks:
+            if attack.name == name:
+                return attack
+        known = ", ".join(a.name for a in self.attacks) or "none"
+        raise ValueError(f"{self.name} has no attack {name!r}; it has: {known}")
+
+    def to_dict(self) -> dict[str, Any]:
+        return _plain(self)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> Monster:
+        fields = dict(data)
+        fields["tags"] = tuple(fields.get("tags", ()))
+        fields["specials"] = tuple(fields.get("specials", ()))
+        fields["nastier_specials"] = tuple(fields.get("nastier_specials", ()))
+        fields["attacks"] = tuple(_attack(a) for a in fields.get("attacks", ()))
+        return cls(**fields)
+
+
+def _plain(value: Any) -> Any:
+    if hasattr(value, "__dataclass_fields__"):
+        return {k: _plain(getattr(value, k)) for k in value.__dataclass_fields__}
+    if isinstance(value, tuple | list):
+        return [_plain(v) for v in value]
+    return value
+
+
+def _attack(data: Mapping[str, Any]) -> Attack:
+    fields = dict(data)
+    triggers = []
+    for t in fields.get("triggers", ()):
+        t = dict(t)
+        t["effects"] = tuple(Effect(**e) for e in t.get("effects", ()))
+        triggers.append(Trigger(**t))
+    fields["triggers"] = tuple(triggers)
+    return Attack(**fields)
+
+
+@dataclass(frozen=True)
+class EffectResult:
+    kind: str
+    damage: int = 0  # damage: rolled now
+    amount: int = 0  # ongoing: each turn
+    condition: str | None = None
+    save_target: int | None = None  # the d20 number that ends it
+
+
+@dataclass(frozen=True)
+class FiredTrigger:
+    trigger: Trigger
+    effects: tuple[EffectResult, ...] = ()
+    rider: str = ""  # the stat block's own words the code can't apply
+
+    @property
+    def kind(self) -> str:
+        return self.trigger.kind
+
+
+@dataclass(frozen=True)
+class AttackResult:
+    monster: str
+    attack: str
+    natural: int
+    total: int
+    target_defense: int
+    hit: bool
+    critical: bool
+    damage: int
+    fired: tuple[FiredTrigger, ...] = field(default=())
+
+    def describe(self) -> str:
+        outcome = "hit" if self.hit else "miss"
+        text = (
+            f"{self.monster}: {self.attack} rolled {self.natural} (total {self.total}) "
+            f"against {self.target_defense}: {outcome}, {self.damage} damage"
+        )
+        if self.critical:
+            text += ", critical"
+        for fired in self.fired:
+            text += f"; {fired.kind}" + (f" ({fired.rider})" if fired.rider else "")
+        return text
+
+
+def resolve_attack(
+    block: Monster, attack: Attack, target_defense: int, *, rng: random.Random | None = None
+) -> AttackResult:
+    """Roll `attack` against a defense number: d20, damage, then each fired trigger's effects."""
+    d20 = roll(f"1d20+{attack.bonus}" if attack.bonus >= 0 else f"1d20{attack.bonus}", rng=rng)
+    natural = d20.dice[0].value
+    hit = d20.total >= target_defense
+    damage_dice = attack.hit_damage if hit else attack.miss_damage
+    damage = roll(damage_dice, rng=rng).total if damage_dice else 0
+    fired = tuple(
+        FiredTrigger(t, tuple(_apply(e, rng) for e in t.effects), t.text)
+        for t in attack.triggers
+        if t.fires(natural, hit)
+    )
+    return AttackResult(
+        monster=block.name, attack=attack.name, natural=natural, total=d20.total,
+        target_defense=target_defense, hit=hit, critical=natural == 20 and hit,
+        damage=damage, fired=fired,
+    )
+
+
+def _apply(effect: Effect, rng: random.Random | None) -> EffectResult:
+    save = SAVE_TARGETS[effect.save] if effect.save else None
+    if effect.kind == "damage":
+        return EffectResult("damage", damage=roll(effect.dice or "0", rng=rng).total)
+    if effect.kind == "ongoing":
+        return EffectResult("ongoing", amount=effect.amount, save_target=save)
+    return EffectResult("condition", condition=effect.condition, save_target=save)
