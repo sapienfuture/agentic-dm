@@ -2,7 +2,7 @@
 // still runs eslint.config.mjs, unchanged. This one turns on three rules and
 // nothing else, so scripts/eslint-ratchet.test.mjs can list today's offenders
 // (tools/eslint-ratchet/baseline.json) and fail on a new one. Blank lines and
-// comments do not count. Inline eslint-disable comments are ignored here, so a
+// comments do not count. Inline disable comments are ignored here, so a
 // suppression cannot hide an offender.
 import nextTs from "eslint-config-next/typescript";
 

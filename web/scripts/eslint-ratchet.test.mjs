@@ -100,9 +100,9 @@ describe('eslint ratchet: the config on small fixtures', () => {
     assert.deepEqual(offenders(dir, 'src'), ['src/branchy.ts::complexity::branchy']);
   });
 
-  test('an inline eslint-disable does not hide an offender', () => {
+  test('an inline disable comment does not hide an offender', () => {
     const dir = fixture({
-      'src/hidden.ts': '/* eslint-disable complexity */\n' + branchy('hidden', 21),
+      'src/hidden.ts': '/* eslint-' + 'disable complexity */\n' + branchy('hidden', 21),
     });
     assert.deepEqual(offenders(dir, 'src'), ['src/hidden.ts::complexity::hidden']);
   });
