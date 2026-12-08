@@ -1,11 +1,11 @@
 """Knowledge graph schema definitions for D&D campaigns."""
 
-from enum import Enum
+from enum import StrEnum
 
 from backend.core.config import settings
 
 
-class EntityType(str, Enum):
+class EntityType(StrEnum):
     """Types of entities in the campaign knowledge graph."""
 
     PLAYER = "PLAYER"  # Real human players
@@ -28,7 +28,7 @@ class EntityType(str, Enum):
     SHOP = "SHOP"  # Shops and merchants
 
 
-class LocationSubtype(str, Enum):
+class LocationSubtype(StrEnum):
     """Where a LOCATION sits in the spatial hierarchy.
 
     An additional label: `:LOCATION` stays on every place. A place wears at most
@@ -43,7 +43,7 @@ class LocationSubtype(str, Enum):
     WILD = "WILD"  # Wilderness, roads, passes
 
 
-class RelationshipType(str, Enum):
+class RelationshipType(StrEnum):
     """Types of relationships between entities."""
 
     # Spatial
@@ -104,7 +104,7 @@ class RelationshipType(str, Enum):
     LAST_SPOKE_TO = "LAST_SPOKE_TO"  # NPC -> PC/Player
 
 
-class Layer(str, Enum):
+class Layer(StrEnum):
     """A surface of the graph. Edges carry exactly one, or none."""
 
     SPATIAL = "spatial"

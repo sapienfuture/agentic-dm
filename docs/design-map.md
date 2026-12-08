@@ -57,7 +57,7 @@ system -> canon
 Each line says how the pair would be undone.
 
 ```design-map:two-way
-access campaign   # player/reader reads campaign/sessions and campaign/maps reads player/reader; undone by one access gate (D4c)
+access campaign   # access->campaign: player/reader imports campaign.sessions (inside reveal); campaign->access: campaign/maps.reveal imports player.reader to write the grant. D4c merged and the pair stands. Undone by moving the grant out of maps.reveal into its caller api/routes/table.py (a composition root), so campaign stops importing player; waits for milestone 2 because table.py is in its Files list
 ```
 
 ## Loops
