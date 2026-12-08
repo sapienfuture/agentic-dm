@@ -1,0 +1,106 @@
+{
+ "anchored": 8,
+ "by_book": {
+  "srd52": {
+   "anchored": 8,
+   "anchored_but_missed": [
+    "p04",
+    "p07",
+    "p13",
+    "p15"
+   ],
+   "by_answer": {
+    "fused": 6,
+    "graph": 0,
+    "text": 2
+   },
+   "by_needs": {
+    "text": {
+     "anchored": 6,
+     "answered_by_graph": 0,
+     "answered_by_text": 8,
+     "hits": 8,
+     "n": 12
+    }
+   },
+   "by_path": {
+    "fused": {
+     "hits": 4,
+     "n": 9
+    },
+    "graph": {
+     "hits": 4,
+     "n": 8
+    }
+   },
+   "first_hit": 0.23529411764705882,
+   "hits": 8,
+   "median_seconds": 0.3202085640000405,
+   "mrr": 0.3235294117647059,
+   "no_anchor": [
+    "p02",
+    "p03",
+    "p05",
+    "p08",
+    "p11",
+    "p12",
+    "p14",
+    "p16",
+    "p17"
+   ],
+   "recall_anchored": 0.5,
+   "recall_overall": 0.47058823529411764,
+   "slowest_seconds": 0.34212421900008394,
+   "top3": 0.4117647058823529,
+   "total": 17
+  }
+ },
+ "first_hit": 0.23529411764705882,
+ "first_hit_by_question": {
+  "p01": true,
+  "p02": false,
+  "p03": true,
+  "p04": false,
+  "p05": false,
+  "p06": false,
+  "p07": false,
+  "p08": false,
+  "p09": false,
+  "p10": true,
+  "p11": true,
+  "p12": false,
+  "p13": false,
+  "p14": false,
+  "p15": false,
+  "p16": false,
+  "p17": false
+ },
+ "label": "ci practice 6e0bdb77082bb1229ba42acdf245020b17c8bdfd",
+ "limit": 8,
+ "median_seconds": 0.3202085640000405,
+ "mrr": 0.3235294117647059,
+ "outcomes": {
+  "p01": "hit",
+  "p02": "no-anchor",
+  "p03": "no-anchor",
+  "p04": "missed",
+  "p05": "no-anchor",
+  "p06": "hit",
+  "p07": "missed",
+  "p08": "no-anchor",
+  "p09": "hit",
+  "p10": "hit",
+  "p11": "no-anchor",
+  "p12": "no-anchor",
+  "p13": "missed",
+  "p14": "no-anchor",
+  "p15": "missed",
+  "p16": "no-anchor",
+  "p17": "no-anchor"
+ },
+ "questions": 17,
+ "recall_anchored": 0.5,
+ "recall_overall": 0.47058823529411764,
+ "slowest_seconds": 0.34212421900008394,
+ "top3": 0.4117647058823529
+}

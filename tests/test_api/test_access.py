@@ -16,10 +16,10 @@ PASSWORD = "a very long passphrase"
 def clean_accounts():
     """Accounts are global, not campaign-scoped, so each test clears its own."""
     with neo4j_session() as session:
-        session.run("MATCH (a:Account) WHERE a.email STARTS WITH 'test-' DETACH DELETE a")
+        session.run("MATCH (a:Account) WHERE a.email STARTS WITH 'test-' DETACH DELETE a").consume()
     yield
     with neo4j_session() as session:
-        session.run("MATCH (a:Account) WHERE a.email STARTS WITH 'test-' DETACH DELETE a")
+        session.run("MATCH (a:Account) WHERE a.email STARTS WITH 'test-' DETACH DELETE a").consume()
 
 
 @pytest.mark.neo4j

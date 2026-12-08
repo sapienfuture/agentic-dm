@@ -75,6 +75,21 @@ class TestCitations:
             reply, LOOKED_UP, also_shown={"cos:the-village-of-barovia#5"}
         ) == []
 
+    def test_straight_and_curly_apostrophes_are_the_same_words(self):
+        reply = '"you can\'t see" [srd52:conditions/blinded]'
+        assert checks.check_citations(
+            reply, {"srd52:conditions/blinded": "While Blinded, you can\u2019t see."}
+        ) == []
+
+    def test_dashes_are_the_same_words(self):
+        reply = '"a 20-foot radius - centered on you" [srd52:x/y]'
+        assert checks.check_citations(
+            reply, {"srd52:x/y": "a 20\u2011foot radius \u2014 centered on you"}
+        ) == []
+
+    def test_a_capitalised_citation_is_still_checked(self):
+        assert kinds(checks.check_citations("See [SRD52:x/y].", LOOKED_UP)) == ["citation"]
+
     def test_two_ids_in_one_bracket_are_each_checked(self):
         reply = "Both apply [srd52:spells/fireball; srd52:rules-glossary/prone]."
         found = checks.check_citations(reply, LOOKED_UP)
@@ -117,6 +132,21 @@ class TestRolls:
 
     def test_asking_for_dice_is_not_a_roll(self):
         assert checks.check_rolls("Roll 2d6 for damage.", []) == []
+
+    def test_a_count_of_rolls_is_not_a_roll(self):
+        assert checks.check_rolls("Roll 2 saving throws.", []) == []
+        assert checks.check_rolls("Make a roll 3 times.", []) == []
+
+    def test_the_players_roll_in_dice_notation_may_be_repeated(self):
+        reply = "You rolled 1d20+3 = 19: the lock clicks."
+        assert checks.check_rolls(reply, [], player_said="I got 19") == []
+
+    def test_a_missing_count_means_one_die(self):
+        assert checks.check_rolls("d20+5 = 17", [ROLL_17]) == []
+
+    def test_a_labelled_roll_result_must_be_real(self):
+        assert checks.check_rolls("Attack roll: 17, a hit.", [ROLL_17]) == []
+        assert kinds(checks.check_rolls("Attack roll: 18, a hit.", [ROLL_17])) == ["roll"]
 
 
 class TestRunOverToolCalls:

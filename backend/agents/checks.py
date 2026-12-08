@@ -8,8 +8,10 @@ reply. Only what this turn's tool calls returned counts as evidence.
 - Quote: words in double quotes followed directly by a citation are a verbatim
   slice of that section (emphasis markers and spacing aside, as `canon/passage.py`
   renders them). Quotes with no citation after them are narration (NPC speech).
-- Roll: a dice result written in the reply (`1d20+5 = 17`, "rolled a 17") matches
-  a `roll` call made this turn, or a number the player gave for their own roll.
+- Roll: a dice result written in the reply (`1d20+5 = 17`, "rolled a 17", "Attack
+  roll: 17") matches a `roll` call made this turn, or a number the player gave for
+  their own roll. Best-effort: it reads the forms the prompt asks for and the common
+  prose ones, so a roll written some other way can slip past it.
 """
 
 from __future__ import annotations
@@ -41,8 +43,9 @@ class Finding:
 
 #: `[srd52:spells/fireball]`, or several ids in one bracket split by `;` or `,`.
 #: Adventure passage numbers (`[1]`) have no colon and are not section ids.
-_BRACKET = re.compile(r"\[([a-z0-9][a-z0-9-]*:[^\]\s][^\]]*)\]")
-_ID = re.compile(r"^[a-z0-9][a-z0-9-]*:\S+$")
+_BRACKET = re.compile(r"\[([A-Za-z0-9][\w-]*:[^\]\s][^\]]*)\]")
+#: Something after the colon must be a letter, so `[HP:12]` is not a citation.
+_ID = re.compile(r"^[A-Za-z0-9][\w-]*:(?=\S*[A-Za-z])\S+$")
 #: A quotation directly followed by a bracketed citation.
 _CITED_QUOTE = re.compile(
     r"[\"“]([^\"“”]{1,800})[\"”]\s*[,.;:]?\s*\[([^\]]+)\]"
@@ -51,6 +54,12 @@ _ELLIPSIS = re.compile(r"\s*(?:\.\.\.|…)\s*")
 #: What `canon/passage.py` strips when it renders a passage.
 _MARKERS = re.compile(r"[_*­]+")
 _SPACE = re.compile(r"\s+")
+#: Typography a model types differently from a PDF: curly quotes, dashes.
+_FOLD = str.maketrans({
+    "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-",
+    "\u2212": "-",
+})
 
 
 def _ids_in(bracket: str) -> list[str]:
@@ -58,7 +67,7 @@ def _ids_in(bracket: str) -> list[str]:
 
 
 def _plain(text: str) -> str:
-    return _SPACE.sub(" ", _MARKERS.sub("", text)).strip()
+    return _SPACE.sub(" ", _MARKERS.sub("", text).translate(_FOLD)).strip()
 
 
 def _is_slice(quote: str, text: str) -> bool:
@@ -101,17 +110,27 @@ _DICE_RESULT = re.compile(
     r"\s*(?:=|→|->|:)\s*\**\s*(\d+)",
     re.IGNORECASE,
 )
-#: "rolled a 17", "rolls 9", "roll of 4", "roll a natural 20". Not "roll of 15 or
-#: higher" (a target) and not "roll 2d6" (asking for dice).
+_NOT_A_RESULT = (
+    r"(?!\s*d\d)(?!\s*(?:\+|or\s+(?:higher|more|better|above|less|lower|under)))"
+)
+#: "rolled a 17", "roll of 4", "roll a natural 20", "Attack roll: 17". Not "roll of
+#: 15 or higher" (a target) and not "roll 2d6" (asking for dice).
 _ROLLED_NUMBER = re.compile(
-    r"\broll(?:s|ed)?\s+(?:(?:a|an|of)\s+)?(?:natural\s+|nat\s+)?\**(\d+)\b"
-    r"(?!\s*d\d)(?!\s*(?:\+|or\s+(?:higher|more|better|above|less|lower|under)))",
+    r"\b(?:rolled|rolls?\s+(?:a|an|of)|roll\s*:|result\s*:)\s*(?:a\s+|an\s+)?"
+    r"(?:natural\s+|nat\s+)?\**(\d+)\b" + _NOT_A_RESULT,
+    re.IGNORECASE,
+)
+#: Bare "rolls 9": a result only where the clause ends, not "roll 2 saving throws".
+_BARE_ROLL = re.compile(
+    r"\brolls?\s+\**(\d+)\b" + _NOT_A_RESULT
+    + r"(?=\**\s*(?:[.,;!)\]]|$|\s+(?:and|but|on|for|to|vs|against)\b))",
     re.IGNORECASE,
 )
 
 
 def _norm(expression: str) -> str:
-    return re.sub(r"\s+", "", expression.lower().replace("−", "-"))
+    flat = re.sub(r"\s+", "", expression.lower().replace("−", "-"))
+    return re.sub(r"(?<![\d)])d(?=\d)", "1d", flat)
 
 
 def check_rolls(
@@ -119,6 +138,10 @@ def check_rolls(
 ) -> list[Finding]:
     findings = []
     made = {(_norm(str(r.get("expression", ""))), int(r["total"])) for r in rolls}
+    #: A first term shown on its own ("1d20 = 12, plus 5 = 17") is that die's face.
+    faces = {
+        (_norm(str(r.get("expression", ""))), int(v)) for r in rolls for v in r.get("kept", ())
+    }
     numbers = {int(r["total"]) for r in rolls}
     for r in rolls:
         numbers.update(int(v) for v in r.get("kept", ()))
@@ -126,11 +149,13 @@ def check_rolls(
 
     for match in _DICE_RESULT.finditer(reply):
         expression, total = _norm(match.group(1)), int(match.group(2))
-        if (expression, total) not in made:
+        part_of = any(full.startswith(expression) and value == total for full, value in faces)
+        if (expression, total) not in made and not part_of and total not in player_numbers:
             findings.append(Finding(
                 ROLL, f"writes {match.group(0).strip()!r}, which no roll call made this turn"
             ))
-    for match in _ROLLED_NUMBER.finditer(reply):
+    said = [*_ROLLED_NUMBER.finditer(reply), *_BARE_ROLL.finditer(reply)]
+    for match in said:
         value = int(match.group(1))
         if value not in numbers and value not in player_numbers:
             findings.append(Finding(

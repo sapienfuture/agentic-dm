@@ -7,6 +7,7 @@ from an in-process tool server.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -22,6 +23,8 @@ from backend.model.text import (
     call_handler,
 )
 
+logger = logging.getLogger(__name__)
+
 SERVER = "dm"
 
 #: Named even though `tools=[]` already removes them, so a change in the SDK's
@@ -31,6 +34,16 @@ BUILTIN_TOOLS = [
     "Glob", "Grep", "WebFetch", "WebSearch", "Task", "Agent", "TodoWrite", "ExitPlanMode",
     "Skill", "SlashCommand", "ToolSearch",
 ]
+
+
+_warned_sampling = False
+
+
+def _warn_sampling() -> None:
+    """The SDK takes no temperature or token cap; say so once rather than pretend."""
+    global _warned_sampling
+    _warned_sampling = True
+    logger.warning("the subscription backend ignores temperature and max_tokens")
 
 
 @dataclass
@@ -59,6 +72,9 @@ def prompt_for(request: Request) -> str:
 
 def build_options(request: Request, recorder: Recorder) -> Any:
     from claude_agent_sdk import ClaudeAgentOptions, create_sdk_mcp_server
+
+    if request.temperature is not None and not _warned_sampling:
+        _warn_sampling()
 
     servers = {}
     if request.tools:

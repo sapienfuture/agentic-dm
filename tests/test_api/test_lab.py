@@ -303,6 +303,21 @@ class TestDraftCardsReachTheReader:
         body = client.post("/api/lab/chat", json={"message": "make a scene"}).json()
         assert body["generations"] == [card]
 
+    def test_the_route_carries_check_failures_and_rolls(self, client, monkeypatch):
+        """A failed citation or roll check is shown, never left in a server log."""
+        finding = {"check": "roll", "detail": "writes '1d20 = 4', which no roll call made"}
+        rolled = {"type": "dice", "result": {"expression": "1d20", "total": 4}}
+
+        async def fake(self, *a, **kw):
+            from backend.agents.dm_agent import DMResponse
+
+            return DMResponse(message="m", checks=[finding], tool_results=[rolled])
+
+        monkeypatch.setattr(lab.DMAgent, "process_message", fake)
+        body = client.post("/api/lab/chat", json={"message": "attack"}).json()
+        assert body["checks"] == [finding]
+        assert body["tool_results"] == [rolled]
+
     def test_it_is_present_and_empty_on_an_ordinary_turn(self):
         """Absent and empty are different answers; the field is always sent."""
         from backend.agents.dm_agent import DMResponse

@@ -195,3 +195,21 @@ def test_a_failing_model_falls_back_to_word_search(book):
 
     result = CanonRetriever(book=BOOK, embeddings=True, embedder=Broken()).retrieve(question)
     assert result == plain
+
+
+def test_the_retrieval_session_logs_no_neo4j_notifications(book, caplog):
+    """A books-only graph has no campaign fields, so the queries that name them warn.
+
+    That is not news to a reader of the rules, so the retrieval session asks for none,
+    and the lookup still returns.
+    """
+    import logging
+
+    retriever = CanonRetriever(book=BOOK, embeddings=False)
+    with caplog.at_level(logging.DEBUG, logger="neo4j.notifications"):
+        with retriever._session() as session:
+            session.run("MATCH (s:Section) RETURN s.no_such_field AS x LIMIT 1").consume()
+        result = retriever.retrieve("what does Zzblind do")
+    assert result.found
+    noise = [r.getMessage() for r in caplog.records if r.name == "neo4j.notifications"]
+    assert noise == []

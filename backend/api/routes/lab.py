@@ -220,6 +220,9 @@ async def chat(http: Request, request: ChatRequest) -> dict:
         "subgraph": _with_provenance(result.subgraph),
         # Explicit allowlist: anything added to `DMResponse` must be added here too.
         "generations": result.generations,
+        # Shown, never only logged: a failed citation or roll check, and the DM's rolls.
+        "checks": result.checks,
+        "tool_results": result.tool_results,
         "model": model,
     }
 
