@@ -278,7 +278,7 @@ async def _answer(
     """
     from backend.agents import canon_context
     from backend.agents.dm_agent import DMAgent
-    from backend.canon.retrieval import CanonRetriever
+    from backend.campaign.overlay import CampaignRetriever
 
     # Temperature 0 with a per-repeat seed, so runs compare sample to sample.
     # The book is the question's. No campaign ever: a DM's material must not reach
@@ -286,7 +286,7 @@ async def _answer(
     agent = DMAgent(
         model=model, temperature=0.0, seed=ANSWER_SEED + attempt,
         depth=canon_context.Depth(only_supported_edges=only_supported),
-        canon=CanonRetriever(book=book),
+        canon=CampaignRetriever(None, book=book),
     )
     response = await agent.process_message(
         user_input=question, use_canon=True

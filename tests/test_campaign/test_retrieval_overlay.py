@@ -210,6 +210,13 @@ class TestTheEvalHarnessesAreCampaignLess:
     def test_the_default_is_no_campaign(self):
         assert CampaignRetriever(book="cos").campaign is None
 
+    def test_the_canon_retriever_has_no_campaign_door_at_all(self):
+        """Canon reads books only; a campaign reaches it through `CampaignRetriever`."""
+        import inspect
+
+        assert "campaign" not in inspect.signature(CanonRetriever).parameters
+        assert not hasattr(CanonRetriever(book="cos"), "campaign")
+
 
 class TestANamedCampaignEntityBringsItsOwnProse:
     """Resolving a name and returning nothing about it is the worse half of a miss.

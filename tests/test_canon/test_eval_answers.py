@@ -318,3 +318,28 @@ class TestACitationMustNameSomethingShown:
             {"id": "x", "cites": True, "must": ["Strahd"]},
             "Strahd lives there [1].", 2)
         assert eval_answers.verdict(row) == "pass"
+
+
+@pytest.mark.asyncio
+async def test_one_answer_turn_runs_with_the_harness_retriever(monkeypatch):
+    """The harness builds its own campaign-less agent; one turn of it must run.
+
+    Only the model is stood in (the network edge); the retriever is the harness's
+    own, against the test graph.
+    """
+    from types import SimpleNamespace
+
+    class Completions:
+        async def create(self, **kw):
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content="an answer",
+                                                                 tool_calls=None))],
+                usage=SimpleNamespace(prompt_tokens=10, completion_tokens=2),
+            )
+
+    monkeypatch.setattr(
+        "backend.agents.dm_agent.AsyncOpenAI",
+        lambda **kw: SimpleNamespace(chat=SimpleNamespace(completions=Completions())),
+    )
+    message, _cost, _passages = await eval_answers._answer("Who is Ismark?", "a-model")
+    assert message == "an answer"
