@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     openai_vision_model: str = "gpt-4o"
     embedding_dimensions: int = 1536
 
+    local_embedding_model: str = "BAAI/bge-small-en-v1.5"  # MIT, 384 dims, ~70 MB, CPU
+    local_embedding_dimensions: int = 384
+    local_embedding_cache_dir: Path = data_dir / "models"
+    #: Off means names and word search only, exactly as before embeddings.
+    embeddings_enabled: bool = True
+
     # Neo4j
     neo4j_uri: str = "bolt://localhost:7687"
     neo4j_user: str = "neo4j"

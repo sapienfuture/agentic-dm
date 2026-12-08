@@ -1,18 +1,21 @@
-"""Question in, grounded canon out. No model anywhere in the path.
+"""Question in, grounded canon out. No model writes anything.
 
 Finds the names in a DM's question and hands them to `CanonLookup`'s queries.
-No embeddings and no answer generation: a miss must point at a repairable defect
-(a missing alias, section or edge) and stay countable. Names are found with the scan's
-own `spine.mention_pattern`; a case-folded fallback runs only when that finds nothing,
-and marks the result `loose`. Lucene scores are never blended with graph ranking.
+No answer generation: a miss must point at a repairable defect (a missing alias, section
+or edge) and stay countable. Names are found with the scan's own `spine.mention_pattern`;
+a case-folded fallback runs only when that finds nothing, and marks the result `loose`.
+Scores are never blended with graph ranking. Only when names settle nothing, in a book
+that opted in, a local embedding model's ranking is merged with word search by rank.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 from backend.canon.aliases import normalize
+from backend.canon.embeddings import Embedder, get_embedder, reciprocal_rank_fusion
 from backend.canon.lookup import (
     CANON_PLANE,
     EDGES,
@@ -24,6 +27,9 @@ from backend.canon.lookup import (
 from backend.canon.passage import derive_passage, derive_section
 from backend.canon.questions import content_terms, lucene_query, terms_present
 from backend.canon.spine import mention_pattern
+from backend.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 #: Every recorded surface form in the plane (and book), with its entity id, because
 #: `anchorable_forms` decides per entity. Book only: a caller's names come as `ExtraNames`.
@@ -58,6 +64,21 @@ RETURN s.id AS section_id, s.heading AS section, s.index AS section_index,
 ORDER BY score DESC
 LIMIT $limit
 """
+
+#: The nearest embedded sections of this book, by meaning. Over-fetched because the
+#: index spans every embedded book and the book filter applies after the search.
+SEARCH_SECTIONS_BY_MEANING = """
+CALL db.index.vector.queryNodes('section_embedding', $fetch, $vector) YIELD node AS s, score
+MATCH (:Book {slug:$book_slug})-[:HAS_CHAPTER]->(c:Chapter {plane:$plane})-[:HAS_SECTION]->(s)
+RETURN s.id AS section_id, s.heading AS section, s.index AS section_index,
+       s.text AS text, c.slug AS chapter, c.index AS chapter_index, score
+ORDER BY score DESC
+LIMIT $limit
+"""
+
+BOOK_EMBEDDED = "MATCH (b:Book {slug:$book_slug}) RETURN b.embedded = true AS embedded"
+
+VECTOR_FETCH = 200
 
 #: What the DM is looking at (a section or an entity), and what sits next to it.
 #: Co-mention, not typed edges (outside entities often have none); `$extra_ids` may join.
@@ -99,6 +120,8 @@ SECTION_MAX = 4000
 #: How a retrieval was answered. Reported so text hits are never counted as graph hits.
 PATH_GRAPH = "graph"
 PATH_TEXT = "text"
+#: Word search and embedding search, merged by rank.
+PATH_FUSED = "fused"
 #: Here because of what the DM has open, not because the question named it. A visible
 #: label rather than a silent tilt, so focus bias can be seen.
 PATH_FOCUS = "focus"
@@ -216,6 +239,12 @@ class Retrieval:
     @property
     def section_ids(self) -> tuple[str, ...]:
         return tuple(p.section_id for p in self.passages)
+
+
+def _path_of(passages: list[Passage]) -> str:
+    if not passages:
+        return PATH_NONE
+    return PATH_FUSED if any(p.path == PATH_FUSED for p in passages) else PATH_TEXT
 
 
 def home_chapters_of(rows: list[dict], ids: list[str]) -> set[str]:
@@ -364,6 +393,8 @@ class CanonRetriever:
         limit: int = DEFAULT_LIMIT,
         passage_width: str = WIDTH_SECTION,
         book: str = "cos",
+        embeddings: bool | None = None,
+        embedder: Embedder | None = None,
     ) -> None:
         """`book` is the ONE book this retriever reads.
 
@@ -373,6 +404,9 @@ class CanonRetriever:
         self.limit = limit
         self.passage_width = passage_width
         self.book = book
+        #: `None` follows the settings switch; a bool overrides it (the eval scores both).
+        self.embeddings = embeddings
+        self._embedder = embedder
         #: Whether this book's chapters are unrelated, read once on demand.
         self._is_anthology: bool | None = None
         self._book_wide: frozenset[str] = frozenset()
@@ -673,6 +707,48 @@ class CanonRetriever:
         self._anthology()
         return self._book_wide or frozenset()
 
+    def _by_meaning(self, session, question: str, limit: int) -> list[Passage]:
+        """Sections nearest the question's meaning; empty unless this book is embedded."""
+        on = settings.embeddings_enabled if self.embeddings is None else self.embeddings
+        if not on:
+            return []
+        flag = self._rows(session, BOOK_EMBEDDED)
+        if not (flag and flag[0]["embedded"]):
+            return []
+        try:
+            vector = (self._embedder or get_embedder()).embed_query(question)
+            rows = self._rows(session, SEARCH_SECTIONS_BY_MEANING,
+                              {"vector": vector, "fetch": VECTOR_FETCH, "limit": limit})
+        except Exception:
+            logger.warning("embedding search failed; word search answers alone", exc_info=True)
+            return []
+        return [self._passage_of(row, PATH_FUSED) for row in rows]
+
+    def _passage_of(self, row: dict, path: str) -> Passage:
+        return Passage(
+            section_id=row["section_id"],
+            chapter=row["chapter"],
+            chapter_index=row["chapter_index"],
+            section=row["section"],
+            section_index=row["section_index"],
+            text=self._render({"text": row["text"], "offset": 0}),
+            truncated=self._truncated({"text": row["text"]}),
+            occurrences=0,
+            entity_ids=(),
+            score=row["score"],
+            path=path,
+        )
+
+    def _fused(self, session, question: str, terms: list[str], limit: int) -> list[Passage]:
+        words = self._text_passages(session, terms, limit)
+        meaning = self._by_meaning(session, question, limit)
+        if not meaning:
+            return words
+        found = {p.section_id: p for p in [*meaning, *words]}
+        merged = reciprocal_rank_fusion(
+            [[p.section_id for p in words], [p.section_id for p in meaning]])
+        return [replace(found[i], score=score, path=PATH_FUSED) for i, score in merged[:limit]]
+
     def _text_passages(self, session, terms: list[str], limit: int) -> list[Passage]:
         """The prose search itself, shared by the fallback and the `TEXT_SLOTS` reservation.
 
@@ -711,7 +787,8 @@ class CanonRetriever:
         entities those sections name. Passages anchor at offset 0, as in `_text_passages`.
         """
         terms = content_terms(question)
-        if not terms:
+        passages = self._fused(session, question, terms, limit)
+        if not terms and not passages:
             return Retrieval(
                 question=question,
                 miss_reason=(
@@ -719,7 +796,6 @@ class CanonRetriever:
                     "removed, says nothing to search for"
                 ),
             )
-        passages = self._text_passages(session, terms, limit)
         section_ids = [p.section_id for p in passages]
         ids = sorted(
             row["id"]
@@ -735,7 +811,7 @@ class CanonRetriever:
             accepted=tuple(accepted),
             proposed=tuple(proposed),
             passages=tuple(passages),
-            path=PATH_TEXT if passages else PATH_NONE,
+            path=_path_of(passages),
             terms=tuple(terms),
             miss_reason=(
                 ""

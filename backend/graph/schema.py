@@ -2,6 +2,8 @@
 
 from enum import Enum
 
+from backend.core.config import settings
+
 
 class EntityType(str, Enum):
     """Types of entities in the campaign knowledge graph."""
@@ -404,5 +406,8 @@ GRAPH_SCHEMA = {
         # blended with alias hits: an alias match is a fact, a Lucene score a guess.
         "CREATE FULLTEXT INDEX section_text IF NOT EXISTS "
         "FOR (s:Section) ON EACH [s.heading, s.text]",
+        "CREATE VECTOR INDEX section_embedding IF NOT EXISTS FOR (s:Section) ON (s.embedding) "
+        "OPTIONS {indexConfig: {`vector.dimensions`: "
+        f"{settings.local_embedding_dimensions}, `vector.similarity_function`: 'cosine'}}}}",
     ],
 }

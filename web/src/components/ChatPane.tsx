@@ -188,6 +188,9 @@ export function ChatPane({
                             {s.citation} {s.section}
                             {/* Per passage: a mixed result is normal, so don't credit the graph
                                 for a keyword match. */}
+                            {s.path === 'fused' && (
+                              <span className="text-ink-dim"> · meaning and words</span>
+                            )}
                             {s.path === 'text' && (
                               <span className="text-ink-dim"> · keyword match</span>
                             )}

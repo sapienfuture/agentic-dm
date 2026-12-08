@@ -40,6 +40,7 @@ export function RetrievalPanel({ report }: { report: RetrievalReport | null }) {
   if (!report) return null
 
   const byText = report.path === 'text'
+  const byMeaning = report.path === 'fused'
   const byName = report.passages_by_path?.graph ?? 0
   const byKeyword = report.passages_by_path?.text ?? 0
 
@@ -51,7 +52,9 @@ export function RetrievalPanel({ report }: { report: RetrievalReport | null }) {
         </span>
         <Explain
           text={
-            byText
+            byMeaning
+              ? 'Nothing in the question named a rule, so the sections were ranked by meaning and by shared words together. They are the closest matches, not a name the book links.'
+              : byText
               ? 'Nothing in the question resolved to a canon entity, so the sections were chosen by a full-text score. They share words with the question and may be about something else.'
               : report.path
                 ? 'A name in the question resolved through the alias graph, so these sections are ones the book itself links to that entity.'
@@ -59,7 +62,7 @@ export function RetrievalPanel({ report }: { report: RetrievalReport | null }) {
           }
         >
           <span className={byText ? 'text-ink-dim' : report.path ? 'text-ink' : 'text-ink-dim'}>
-            {byText ? 'keyword match' : report.path ? 'by name' : 'nothing'}
+            {byMeaning ? 'meaning and words' : byText ? 'keyword match' : report.path ? 'by name' : 'nothing'}
           </span>
         </Explain>
       </div>

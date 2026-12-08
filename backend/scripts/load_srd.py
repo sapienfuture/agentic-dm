@@ -20,7 +20,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from backend.canon.assembler import slugify
 from backend.canon.srd import Report, read
+from backend.core.config import settings
 from backend.core.database import neo4j_session
+from backend.scripts.embed_sections import embed_book
 from backend.system.dnd5e import DOCUMENTS, RuleDocument, edition_label
 
 CLEAR = """
@@ -158,6 +160,8 @@ def load(pdf: Path, doc: RuleDocument, apply: bool) -> dict:
     }
     if apply:
         totals.update(write(report, doc))
+        if settings.embeddings_enabled:
+            totals["embedded"] = embed_book(doc.prefix)
     return totals
 
 

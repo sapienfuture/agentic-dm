@@ -12,7 +12,13 @@ import json
 from dataclasses import dataclass, replace
 from typing import Any
 
-from backend.canon.retrieval import DEFAULT_LIMIT, PATH_GRAPH, PATH_TEXT, Retrieval
+from backend.canon.retrieval import (
+    DEFAULT_LIMIT,
+    PATH_FUSED,
+    PATH_GRAPH,
+    PATH_TEXT,
+    Retrieval,
+)
 
 
 @dataclass(frozen=True)
@@ -185,7 +191,7 @@ def render(retrieval: Retrieval, *, max_edges: int = 12, for_chat: bool = True) 
         return _NO_CANON
 
     parts = [_preamble(retrieval.book_title)]
-    if retrieval.path == PATH_TEXT:
+    if retrieval.path in (PATH_TEXT, PATH_FUSED):
         parts.append(_TEXT_WARNING)
         if retrieval.terms:
             parts.append(f"Words searched for: {', '.join(retrieval.terms)}.")
@@ -225,7 +231,7 @@ def render(retrieval: Retrieval, *, max_edges: int = 12, for_chat: bool = True) 
     for number, passage in enumerate(retrieval.passages, start=1):
         heading = f"[{number}] {passage.chapter} › {passage.section}"
         # Not when the whole block is already labelled a text retrieval.
-        if passage.path == PATH_TEXT and retrieval.path != PATH_TEXT:
+        if passage.path == PATH_TEXT and retrieval.path not in (PATH_TEXT, PATH_FUSED):
             heading += _KEYWORD_MARK
         # Whose word it is: a DM's own scene must never read as published canon.
         if passage.origin == "campaign":

@@ -102,13 +102,14 @@ def summarize(rows: list[dict]) -> dict:
                 "n": len(group),
                 "hits": sum(1 for r in group if r["hit"]),
             }
-            for path in ("graph", "text", "-")
+            for path in ("graph", "text", "fused", "-")
             if (group := [r for r in rows if r["path"] == path])
         },
         # Answering path, never merged, so the text fallback can't pass as a graph win.
         "by_answer": {
-            path: sum(1 for r in rows if r["hit_path"] == path)
-            for path in ("graph", "text")
+            path: n
+            for path in ("graph", "text", "fused")
+            if (n := sum(1 for r in rows if r["hit_path"] == path)) or path != "fused"
         },
         # Prediction (`needs: graph|text`) against outcome; disagreements are listed.
         "by_needs": {
@@ -116,7 +117,9 @@ def summarize(rows: list[dict]) -> dict:
                 "n": len(group),
                 "hits": sum(1 for r in group if r["hit"]),
                 "answered_by_graph": sum(1 for r in group if r["hit_path"] == "graph"),
-                "answered_by_text": sum(1 for r in group if r["hit_path"] == "text"),
+                "answered_by_text": sum(
+                    1 for r in group if r["hit_path"] in ("text", "fused")
+                ),
                 "anchored": sum(1 for r in group if r["anchored"]),
             }
             for needs in ("graph", "text", "either")
@@ -141,6 +144,7 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
         label = {
             "graph": "on a name",
             "text": "on nothing",
+            "fused": "on meaning and words",
             "-": "no answer at all",
         }[path]
         out.append(f"    {label:<18} {stat['hits']}/{stat['n']} hit")
@@ -148,6 +152,8 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
     out.append("  hits, by the passage that answered")
     out.append(f"    {'a resolved name':<18} {summary['by_answer']['graph']}")
     out.append(f"    {'a Lucene score':<18} {summary['by_answer']['text']}")
+    if "fused" in summary["by_answer"]:
+        out.append(f"    {'meaning and words':<18} {summary['by_answer']['fused']}")
     if summary["by_needs"]:
         out.append("  the prediction against the outcome")
         out.append(
@@ -215,6 +221,10 @@ def main() -> int:
         "--save", type=Path, metavar="PATH",
         help="record this run as JSON, for a later --compare",
     )
+    parser.add_argument(
+        "--embeddings", choices=("on", "off"),
+        help="override the settings switch, to score the lookup both ways",
+    )
     parser.add_argument("--label", default="", help="what this run is testing")
     parser.add_argument(
         "--check-gold", action="store_true",
@@ -252,15 +262,7 @@ def main() -> int:
             return 1
         print(f"every gold id exists ({len(questions)} questions)")
 
-    # One retriever per book, chosen by the question's gold id, not a flag.
-    retrievers: dict[str, CanonRetriever] = {}
-    rows = []
-    for question in questions:
-        book = book_of(question)
-        if book not in retrievers:
-            retrievers[book] = CanonRetriever(limit=args.limit, book=book)
-        rows.append(score(question, retrievers[book].retrieve(question["question"])))
-
+    rows = _run(questions, args.limit, args.embeddings)
     books = sorted({book_of(q) for q in questions})
     print(f"canon retrieval @ limit={args.limit}, {len(questions)} questions")
     print()
@@ -286,6 +288,19 @@ def main() -> int:
     if args.check:
         return check_baseline(args.check, rows)
     return 0
+
+
+def _run(questions: list[dict], limit: int, embeddings: str | None) -> list[dict]:
+    """One retriever per book, chosen by the question's gold id, not a flag."""
+    switch = None if embeddings is None else embeddings == "on"
+    retrievers: dict[str, CanonRetriever] = {}
+    rows = []
+    for question in questions:
+        book = book_of(question)
+        if book not in retrievers:
+            retrievers[book] = CanonRetriever(limit=limit, book=book, embeddings=switch)
+        rows.append(score(question, retrievers[book].retrieve(question["question"])))
+    return rows
 
 
 def _missing_gold(questions: list[dict]) -> list[tuple[str, str]]:

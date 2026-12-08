@@ -86,6 +86,11 @@ jobs:
         run: uv run python -m backend.scripts.apply_schema
         env:
           NEO4J_URI: bolt://localhost:7688
+      - name: Cache the local embedding model (free, public, never committed)
+        uses: actions/cache@v4
+        with:
+          path: data/models
+          key: embedding-model-bge-small-en-v1.5
       - name: Fetch the SRD 5.2.1 PDF (checksum-pinned, never committed)
         # The `srd52` tests read the real PDF; the dry run prints what the reader found.
         run: |
@@ -135,19 +140,35 @@ jobs:
           enable-cache: true
       - run: uv sync --all-extras --dev
       - run: uv run python -m backend.scripts.apply_schema
+      - name: Cache the local embedding model (free, public, never committed)
+        uses: actions/cache@v4
+        with:
+          path: data/models
+          key: embedding-model-bge-small-en-v1.5
       - run: uv run python -m backend.scripts.fetch_srd
       - run: uv run python -m backend.scripts.load_srd --doc srd52 --apply
       - name: Every gold id names a real section
         run: uv run python -m backend.scripts.eval_retrieval --questions evals/rules-questions.yaml --check-gold
-      - name: Score, and fail on any drop from the baseline
+      - name: Score names and words only, and fail on any drop from the baseline
         shell: bash
         run: |
-          uv run python -m backend.scripts.eval_retrieval \
+          uv run python -m backend.scripts.eval_retrieval --embeddings off \
             --questions evals/rules-questions.yaml --verbose \
-            --save rules-run.json --label "ci ${GITHUB_SHA}" \
+            --save rules-run.json --label "ci names-and-words ${GITHUB_SHA}" \
             ${BASELINE:+--check "$BASELINE"} | tee rules-eval.txt
         env:
           BASELINE: ${{ hashFiles('evals/baselines/rules-first-hit.json') != '' && 'evals/baselines/rules-first-hit.json' || '' }}
+      - name: Score blended with embeddings, and fail on any drop from its own baseline
+        shell: bash
+        run: |
+          uv run python -m backend.scripts.eval_retrieval --embeddings on \
+            --questions evals/rules-questions.yaml --verbose \
+            --save rules-run-blended.json --label "ci blended ${GITHUB_SHA}" \
+            ${BASELINE:+--check "$BASELINE"} | tee rules-eval-blended.txt
+        env:
+          BASELINE: ${{ hashFiles('evals/baselines/rules-first-hit-blended.json') != '' && 'evals/baselines/rules-first-hit-blended.json' || '' }}
+      - name: Print the saved runs (ids and outcomes only), so a baseline can be copied from the log
+        run: cat rules-run.json rules-run-blended.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -155,6 +176,8 @@ jobs:
           path: |
             rules-run.json
             rules-eval.txt
+            rules-run-blended.json
+            rules-eval-blended.txt
 
   guards:
     # The shrink-only baselines (vulture, complexity, size, comment share, the

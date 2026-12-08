@@ -17,6 +17,7 @@ from backend.campaign.overlay import CampaignRetriever
 from backend.canon import ontology
 from backend.canon.lookup import CANON_PLANE, TOGETHER
 from backend.canon.retrieval import (
+    PATH_FUSED,
     PATH_GRAPH,
     PATH_TEXT,
     Retrieval,
@@ -345,6 +346,11 @@ class DMAgent:
                         1 for p in shown.passages if p.path == PATH_GRAPH
                     ),
                     PATH_TEXT: sum(1 for p in shown.passages if p.path == PATH_TEXT),
+                    **{
+                        PATH_FUSED: n
+                        for n in [sum(1 for p in shown.passages if p.path == PATH_FUSED)]
+                        if n
+                    },
                 },
                 "anchors": [f"{a.surface} → {a.name}" for a in retrieval.anchors],
                 "passages": len(shown.passages),
