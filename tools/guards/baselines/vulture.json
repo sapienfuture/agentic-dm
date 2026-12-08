@@ -11,8 +11,6 @@
   "backend/agents/tools.py::apply_healing::method",
   "backend/agents/tools.py::conditions::variable",
   "backend/agents/tools.py::get_combat_status::method",
-  "backend/agents/tools.py::hp::variable",
-  "backend/agents/tools.py::initiative::variable",
   "backend/agents/tools.py::initiative_bonus::variable",
   "backend/agents/tools.py::is_player::variable",
   "backend/agents/tools.py::max_hp::variable",
