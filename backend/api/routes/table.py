@@ -1167,10 +1167,9 @@ async def imagine_portrait(http: Request, request: ImagineRequest) -> dict:
     may_touch(http, request.campaign)
     import base64
 
-    from openai import AsyncOpenAI
-
     from backend.campaign import imagining
     from backend.campaign import reader as shaping
+    from backend.model.media import generate_image
 
     with read_only_session() as session:
         row = session.run(
@@ -1199,13 +1198,12 @@ async def imagine_portrait(http: Request, request: ImagineRequest) -> dict:
 
     generator = settings.openai_image_model
     try:
-        made = await AsyncOpenAI(api_key=settings.openai_api_key).images.generate(
-            model=generator, prompt=prompt, n=1, size="1024x1024")
+        payload = await generate_image(
+            prompt, model=generator, size="1024x1024")
     except Exception as failed:  # noqa: BLE001 -- the provider's message is
         # the useful half; don't swallow it.
         raise HTTPException(status_code=502, detail=str(failed)) from failed
 
-    payload = made.data[0]
     image = getattr(payload, "b64_json", None)
     if not image:
         raise HTTPException(
