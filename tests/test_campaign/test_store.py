@@ -228,7 +228,7 @@ class TestReplacingAChainedChapterIsRefused:
                 MERGE (c)-[:HAS_SECTION]->(s)
                 """,
                 {"slug": self.CHAPTER, "id": section_id},
-            )
+            ).consume()
         yield table
         table.run("MATCH (c:Chapter {slug:$slug}) DETACH DELETE c", {"slug": self.CHAPTER})
 
@@ -371,7 +371,7 @@ class TestCanonAliasesForCollisionScanning:
             CREATE (m)-[:REFERS_TO]->(e)
             CREATE (a)-[:ALIAS_OF]->(e)
             """
-        )
+        ).consume()
         yield table
         clean()
 
