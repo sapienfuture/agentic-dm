@@ -65,8 +65,8 @@ def rule_books(book):
     return One()
 
 
-@pytest.fixture
-def quiet_graph(monkeypatch):
+@pytest.fixture(autouse=True)
+def _quiet_graph(monkeypatch):
     """The vocabulary and the panel layer read no database."""
     def boom(*_a, **_k):
         raise RuntimeError("no database in this test")
@@ -82,7 +82,8 @@ def an_agent(**kw):
 
 def expected_tools(campaign: bool) -> set[str]:
     names = {"resolve", "expand", "passages", "generate_homebrew", "lookup_rule", "roll"}
-    return names | ({"read_my_material", "revise_my_material", "arrange_running_order"} if campaign else set())
+    campaign_only = {"read_my_material", "revise_my_material", "arrange_running_order"}
+    return names | (campaign_only if campaign else set())
 
 
 # --- the API-key backend, recorded shapes -------------------------------------------
@@ -109,7 +110,8 @@ class RecordedMessages:
         self.invent_roll = invent_roll
 
     async def create(self, **kw):
-        self.requests.append(kw)
+        # A snapshot: the backend keeps appending to the list it sent.
+        self.requests.append({**kw, "messages": list(kw["messages"])})
         n = len(self.requests)
         if n == 1:
             return SimpleNamespace(stop_reason="tool_use", usage=_usage(), content=[
@@ -145,7 +147,7 @@ class TestTheToolLoopOnTheApiKeyBackend:
         agent = an_agent(**kw)
         return agent, await agent.process_message("I try to break the grapple.")
 
-    async def test_a_rule_and_a_roll_go_through_the_front_door(self, monkeypatch, quiet_graph):
+    async def test_a_rule_and_a_roll_go_through_the_front_door(self, monkeypatch):
         recorded = RecordedMessages()
         _, response = await self._turn(monkeypatch, recorded)
         assert len(recorded.requests) == 3
@@ -153,7 +155,7 @@ class TestTheToolLoopOnTheApiKeyBackend:
         assert response.checks == []
         assert response.usage == {"input": 300, "output": 30, "total": 330}
 
-    async def test_the_dm_model_and_system_prompt_are_sent(self, monkeypatch, quiet_graph):
+    async def test_the_dm_model_and_system_prompt_are_sent(self, monkeypatch):
         recorded = RecordedMessages()
         await self._turn(monkeypatch, recorded)
         first = recorded.requests[0]
@@ -161,13 +163,13 @@ class TestTheToolLoopOnTheApiKeyBackend:
         assert "Ismark sits alone." in first["system"][0]["text"]
         assert [m["role"] for m in first["messages"]] == ["user"]
 
-    async def test_exactly_the_dms_tools_are_offered(self, monkeypatch, quiet_graph):
+    async def test_exactly_the_dms_tools_are_offered(self, monkeypatch):
         recorded = RecordedMessages()
         await self._turn(monkeypatch, recorded)
         offered = {tool["name"] for tool in recorded.requests[0]["tools"]}
         assert offered == expected_tools(campaign=False)
 
-    async def test_an_invented_roll_is_flagged_on_the_turn(self, monkeypatch, quiet_graph):
+    async def test_an_invented_roll_is_flagged_on_the_turn(self, monkeypatch):
         recorded = RecordedMessages(invent_roll=True)
         _, response = await self._turn(monkeypatch, recorded)
         assert [c["check"] for c in response.checks] == ["roll"]
@@ -175,7 +177,7 @@ class TestTheToolLoopOnTheApiKeyBackend:
         assert "1d20+3 =" in response.message
 
     async def test_the_tool_results_are_folded_not_kept_in_the_conversation(
-        self, monkeypatch, quiet_graph
+        self, monkeypatch
     ):
         agent, _ = await self._turn(monkeypatch, RecordedMessages())
         roles = [m["role"] for m in agent.conversation.get_context()]
@@ -221,7 +223,7 @@ def sdk(monkeypatch):
 
 @pytest.mark.asyncio
 class TestTheSubscriptionBackend:
-    async def test_it_offers_exactly_the_dms_tools_and_nothing_built_in(self, sdk, quiet_graph):
+    async def test_it_offers_exactly_the_dms_tools_and_nothing_built_in(self, sdk):
         sdk.script.append({"calls": [], "say": lambda r: "The gate creaks."})
         await an_agent(canon=CanonView(campaign="pytest-camp"), system="dnd5e") \
             .process_message("I open the gate.")
@@ -232,7 +234,7 @@ class TestTheSubscriptionBackend:
         }
         assert "Bash" in options.disallowed_tools
 
-    async def test_a_rule_and_a_roll_are_checked_on_this_backend_too(self, sdk, quiet_graph):
+    async def test_a_rule_and_a_roll_are_checked_on_this_backend_too(self, sdk):
         def say(results):
             rolled = json.loads(results["roll"])
             return (f'"your Speed is 0" [{GRAPPLED}] and [{rolled["expression"]} = '
@@ -247,7 +249,7 @@ class TestTheSubscriptionBackend:
         assert response.checks == []
 
     async def test_what_a_tool_found_survives_into_the_next_turn(
-        self, sdk, quiet_graph, monkeypatch
+        self, sdk, monkeypatch
     ):
         """The transcript is not the memory (`DMAgent._trim`); the subgraph is. A
         tool result from turn one must reach turn two's system prompt, and turn
@@ -266,7 +268,7 @@ class TestTheSubscriptionBackend:
         assert sdk.prompts[1] == "What does he do next?"
 
     async def test_a_model_that_runs_out_of_turns_is_answered_without_tools(
-        self, sdk, quiet_graph, monkeypatch
+        self, sdk, monkeypatch
     ):
         from claude_agent_sdk import ResultMessage
 
@@ -313,14 +315,14 @@ class TestThePromptIsPerSystem:
         for word in ("icon", "background", "One Unique Thing"):
             assert word in block
 
-    def test_the_agent_sends_its_campaigns_system_block(self, quiet_graph):
+    def test_the_agent_sends_its_campaigns_system_block(self):
         import asyncio
 
         asyncio.run(an_agent(system="13th-age-2e").process_message("hello"))
         assert get_system("13th-age-2e").DM_PROMPT in fake.requests[-1].system
         assert get_system("dnd5e").DM_PROMPT not in fake.requests[-1].system
 
-    def test_no_system_means_dnd5e(self, quiet_graph):
+    def test_no_system_means_dnd5e(self):
         import asyncio
 
         asyncio.run(an_agent().process_message("hello"))

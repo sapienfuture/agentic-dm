@@ -38,17 +38,14 @@ from backend.system.dice import Roll, roll
 logger = logging.getLogger(__name__)
 
 
-#: Model turns a DM reply may take, tool round trips included, before it answers
-#: with what it has; a model still asking after three is not converging.
+#: Model turns a reply may take; a model still asking after three is not converging.
 _TOOL_ROUNDS = 3
 
-#: Added to the system prompt for the one call made after the rounds run out.
 _OUT_OF_ROUNDS = (
     "You have used every tool round for this turn. Answer now, from what you have; "
     "the results your tools returned this turn are below."
 )
 
-#: How much of one tool result is repeated in that last call.
 _RESULT_CHARS = 2000
 
 
@@ -92,9 +89,7 @@ class DMResponse(BaseModel):
     #: Draft cards requested this turn. Never folded into `message`: invention must
     #: not reach the reader as prose. Nothing here is written to the graph until approved.
     generations: list[dict] = Field(default_factory=list)
-    #: Post-turn check failures (`checks.py`): a citation no lookup returned, a quote
-    #: that is not the book's words, a roll no `roll` call made. Logged and shown,
-    #: never hidden and never silently fixed.
+    #: Post-turn check failures (`checks.py`): shown, never hidden or silently fixed.
     checks: list[dict] = Field(default_factory=list)
 
 
@@ -126,7 +121,6 @@ class DMAgent:
 
         #: Homebrew cards and anchor placement are helper jobs, not the DM's voice.
         self.helper = chat_client()
-        #: The DM job's model; a non-Claude name (old web state) becomes the default.
         self.model = pick_model("dm", model)
         # Injected, not from settings: only the eval harness pins it, and a global
         # would change sampling for every DM.
@@ -138,7 +132,7 @@ class DMAgent:
         )
         self.system_key = system or self._campaign_system()
         self.system = get_system(self.system_key)
-        #: Built once: the lookup keeps one retriever per rule book across turns.
+        # Built once, so the lookup keeps its retrievers across turns.
         self._lookup_rule = rules_tool.lookup_rule(
             self.system_key, **({"retriever_for": rule_books} if rule_books else {})
         )

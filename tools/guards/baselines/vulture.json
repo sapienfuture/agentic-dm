@@ -1,5 +1,4 @@
 [
-  "backend/agents/conversation.py::SYSTEM::variable",
   "backend/agents/conversation.py::TOOL::variable",
   "backend/agents/dm_agent.py::clear_history::method",
   "backend/agents/dm_agent.py::get_conversation_history::method",

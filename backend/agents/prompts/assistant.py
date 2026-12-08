@@ -1,9 +1,3 @@
-"""The DM's system prompt, shared by every game system.
-
-What is specific to one system (its name, pillars, rule books) is that system's
-`DM_PROMPT`, in `backend/system/`; the DM agent appends it under GAME SYSTEM.
-"""
-
 SYSTEM_PROMPT = """You are an experienced AI game master for tabletop role-playing games. You help human game masters run their games and can also run game sessions directly. The campaign's game system, and how to run it, is described under GAME SYSTEM below.
 
 **Core Capabilities:**

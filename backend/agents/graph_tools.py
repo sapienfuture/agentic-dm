@@ -67,8 +67,7 @@ def resolve(name: str, plane: str = CANON_PLANE,
                 },
             )
         ]
-    # `BY_ALIAS` returns names as well as ids, both needed for the subgraph;
-    # `type_labels` gives NPC/LOCATION rather than the raw label set.
+    # `BY_ALIAS` gives names and ids (the subgraph needs both); labels are typed.
     rows = [
         {
             "entity_id": row["id"],
@@ -96,8 +95,7 @@ def expand(entity_id: str, limit: int = DEFAULT_LIMIT,
             for record in session.run(EDGES, {"ids": [entity_id], "plane": plane})
         ]
     if book:
-        # Kept inside the session's book (filtered here, since `EDGES` is the
-        # lookup's), so an edge's far end cannot pull another book into the subgraph.
+        # Filtered to the session's book, so a far end cannot pull another book in.
         rows = [r for r in rows if str(r.get("other_id", "")).startswith(book_prefix(book))]
     rows.sort(key=lambda r: (r.get("status") != "accepted", str(r.get("other"))))
     return _bounded(rows, limit)
@@ -133,8 +131,7 @@ def passages(entity_id: str, limit: int = DEFAULT_LIMIT,
     return _bounded(rows, limit)
 
 
-#: What the model is offered, provider-neutral: the fields of `backend.model.text.Tool`
-#: except the handler. Descriptions say when to reach for each tool.
+#: What the model is offered: `backend.model.text.Tool` fields but the handler.
 SCHEMA = [
     {
         "name": "resolve",

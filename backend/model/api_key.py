@@ -75,7 +75,8 @@ async def run(request: Request, client: Any = None) -> TextResult:
         usage = usage + _usage(response)
 
         used = [b for b in response.content if getattr(b, "type", "") == "tool_use"]
-        if response.stop_reason != "tool_use" or not used:
+        # With no tools offered there is nothing to run: the text is the answer.
+        if response.stop_reason != "tool_use" or not used or not request.tools:
             text = "".join(
                 b.text for b in response.content if getattr(b, "type", "") == "text"
             )

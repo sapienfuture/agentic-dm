@@ -13,8 +13,7 @@ from dataclasses import dataclass
 
 from backend.agents.generator import KINDS
 
-#: The most entities one generation may carry from the conversation, so the
-#: subject is not buried under everything the table has discussed.
+#: Most entities one generation carries, so the subject is not buried.
 MAX_CONTEXT = 6
 
 SCHEMA = {
@@ -199,8 +198,7 @@ READ_SCHEMA = {
 }
 
 
-#: Rewrites existing material (or gives a stub its first prose), so building out a
-#: scene changes it rather than adding a second copy.
+#: Rewrites material (or gives a stub its first prose) rather than adding a copy.
 REVISE_SCHEMA = {
     "name": "revise_my_material",
     "description": (
