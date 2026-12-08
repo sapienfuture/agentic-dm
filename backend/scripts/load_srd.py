@@ -52,6 +52,8 @@ RETURN c.id AS id
 
 #: Labels can't be Cypher parameters, so a kind is interpolated only if listed here.
 BRACKET_TAG = re.compile(r"\s*\[[^\]]*\]\s*$")
+#: `Potions of Healing`, `Boots of Speed`: the entry is plural, a player asks for one.
+PLURAL_OF = re.compile(r"^([A-Z][a-z]+?)s of ")
 
 KINDS = ("SPELL", "ITEM", "MONSTER", "RULE")
 
@@ -83,9 +85,10 @@ def write_entry_alias(tx, entity_id: str, name: str) -> None:
 
 
 def _aliases(name: str) -> list[str]:
-    """`Blinded [Condition]` is asked for as `Blinded`."""
+    """`Blinded [Condition]` is asked for as `Blinded`, `Potions of Healing` as one Potion."""
     bare = BRACKET_TAG.sub("", name).strip()
-    return [name] if bare == name else [name, bare]
+    one = PLURAL_OF.sub(r"\1 of ", bare)
+    return list(dict.fromkeys([name, bare, one]))
 
 
 def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:

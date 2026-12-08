@@ -105,6 +105,9 @@ WHERE s.id IN $section_ids
 RETURN DISTINCT e.id AS id
 """
 
+#: Slots meaning takes ahead of the names when the question names them only in lower case.
+LEAD_SLOTS = 3
+
 #: Default passage budget. A cost choice, not a tuned peak: recall keeps rising with
 #: the budget, and 8 buys coverage, not precision.
 DEFAULT_LIMIT = 8
@@ -364,6 +367,34 @@ def anchorable_forms(rows: list[dict]) -> list[str]:
     )
 
 
+def named_in_lower_case(question: str, forms: list[str]) -> bool:
+    """Does the question write every name it matched as an ordinary word, no capital?
+
+    `half dead` matches the rule `Dead`, and `armor class` matches `Armor Class` (multi-word
+    names always match case-folded), but neither asks about that rule by name.
+    """
+    spans = [
+        match.group(0)
+        for form in forms
+        if (pattern := mention_pattern(form, fold_case=True)) is not None
+        for match in pattern.finditer(question)
+    ]
+    return bool(spans) and not any(ch.isupper() for span in spans for ch in span)
+
+
+def lead_with(lead: list[Passage], rest: list[Passage], limit: int) -> list[Passage]:
+    """`LEAD_SLOTS` passages from `lead` first, then `rest`, then the rest of `lead`; once each."""
+    out: list[Passage] = []
+    seen: set[str] = set()
+    for passage in [*lead[:LEAD_SLOTS], *rest, *lead[LEAD_SLOTS:]]:
+        if len(out) >= limit:
+            break
+        if passage.section_id not in seen:
+            seen.add(passage.section_id)
+            out.append(passage)
+    return out
+
+
 def find_names(question: str, forms: list[str], *, fold_case: bool = False) -> list[str]:
     """Every recorded form the question contains, longest first, non-overlapping.
 
@@ -565,6 +596,7 @@ class CanonRetriever:
             return self._from_anchors(
                 session, question, anchors, limit,
                 ambiguous=tuple(ambiguous), loose=loose,
+                in_lower_case=named_in_lower_case(question, named),
             )
 
     # -- internals ---------------------------------------------------------
@@ -636,9 +668,13 @@ class CanonRetriever:
         ambiguous: tuple[str, ...] = (),
         loose: bool = False,
         carried: bool = False,
+        in_lower_case: bool = False,
     ) -> Retrieval:
         """Everything downstream of having anchors, so ranking, text reservation and edge
         rules cannot differ between named, carried and focus anchors.
+
+        `in_lower_case`: the question wrote every name as an ordinary word, so meaning (when
+        this book is embedded) leads and the names follow.
         """
         ids = sorted({a.entity_id for a in anchors})
         # Minus the anchors' own words, so a name is not counted twice in ranking.
@@ -666,6 +702,8 @@ class CanonRetriever:
             allowed = home | self._book_wide_chapters()
             text_passages = [p for p in text_passages if p.chapter in allowed]
         kept = combine_passages(passages, text_passages, limit)
+        if in_lower_case and (meaning := self._by_meaning(session, question, limit)):
+            kept = lead_with(meaning, kept, limit)
 
         edges = dedupe_edges(self._rows(session, EDGES, {"ids": ids}))
         accepted, proposed = split_by_status(edges)
