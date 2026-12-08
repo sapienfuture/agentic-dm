@@ -187,8 +187,10 @@ def main(argv: list[str]) -> int:
         return 2
     head_ref = argv[2] if len(argv) > 2 else "HEAD"
     base, head = load_changed(argv[1], head_ref)
-    head_sha = os.environ.get("PR_HEAD_SHA") or _git("rev-parse", head_ref).strip()
-    approved = approved_at_head(_timeline(), head_sha)
+    approved = False
+    if any(p not in head and is_test_file(p) for p in base):
+        head_sha = os.environ.get("PR_HEAD_SHA") or _git("rev-parse", head_ref).strip()
+        approved = approved_at_head(_timeline(), head_sha)
     if approved:
         print(f"{APPROVAL_LABEL} added by {APPROVER} at this head: test file deletions allowed.")
     problems = check(base, head, deletions_approved=approved)
