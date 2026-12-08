@@ -30,6 +30,7 @@ from pathlib import Path
 import pytest
 
 
+@pytest.hookimpl
 def pytest_addoption(parser):
     parser.addoption("--shard-report", default="", help="write this shard's test ids here")
 
@@ -45,10 +46,12 @@ class _Recorder:
     def pytest_collection_modifyitems(self, items):
         self.collected = [item.nodeid for item in items]
 
+    @pytest.hookimpl
     def pytest_runtest_logreport(self, report):
         if report.when == "call" or (report.when == "setup" and report.outcome != "passed"):
             self.ran.add(report.nodeid)
 
+    @pytest.hookimpl
     def pytest_sessionfinish(self):
         Path(self.path).write_text(json.dumps({
             "group": self.group,
@@ -57,6 +60,7 @@ class _Recorder:
         }))
 
 
+@pytest.hookimpl
 def pytest_configure(config):
     path = config.getoption("--shard-report")
     if path:
