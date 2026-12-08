@@ -1,7 +1,7 @@
 """Python complexity: ruff's C901 at 15, passed on the command line.
 
 Deliberately NOT in pyproject's `select`: that would turn the 7 offenders into
-ruff errors (CI fails on any) or need noqa comments (CONSTRAINTS.md counts them).
+ruff errors (CI fails on any) or need suppression comments (CONSTRAINTS.md counts them).
 """
 
 import json
