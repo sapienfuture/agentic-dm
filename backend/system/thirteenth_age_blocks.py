@@ -15,8 +15,8 @@ from typing import Any
 
 import pymupdf
 
-from backend.scripts._bestiary_pages import NAME_SIZE, Bar, Line, stream
 from backend.system.thirteenth_age_monsters import Monster
+from backend.system.thirteenth_age_pages import NAME_SIZE, Bar, Line, stream
 
 _SIZES = ("Large", "Huge", "Small", "Tiny")
 _INDENT = 3.0  # a line this far right of the column edge continues the paragraph above
