@@ -1,21 +1,11 @@
 """DM Tools for game management and rules lookup."""
 
 import random
-import re
 
 from pydantic import BaseModel, Field
 
 from backend.canon.lookup import CanonLookup
-
-
-class DiceResult(BaseModel):
-    """Result of a dice roll."""
-
-    expression: str
-    rolls: list[int] = Field(default_factory=list)
-    modifier: int = 0
-    total: int = 0
-    critical: bool = False  # Natural 20 or natural 1
+from backend.system.dice import roll
 
 
 class NPCResult(BaseModel):
@@ -175,40 +165,6 @@ class DMTools:
         """
         return self.canon.lookup(name)
 
-    def roll_dice(self, expression: str) -> DiceResult:
-        """Roll dice in standard notation: "2d6+3", "1d20", "4d6 drop lowest"."""
-        expression = expression.lower().strip()
-
-        # Parse basic dice notation: NdM+X or NdM-X
-        match = re.match(r"(\d+)d(\d+)([+-]\d+)?", expression)
-        if not match:
-            return DiceResult(expression=expression, total=0)
-
-        num_dice = int(match.group(1))
-        die_size = int(match.group(2))
-        modifier = int(match.group(3)) if match.group(3) else 0
-
-        rolls = [random.randint(1, die_size) for _ in range(num_dice)]
-
-        # Handle "drop lowest" for ability scores
-        if "drop" in expression and num_dice > 1:
-            rolls.sort()
-            rolls = rolls[1:]  # Remove lowest
-
-        total = sum(rolls) + modifier
-
-        critical = False
-        if die_size == 20 and num_dice == 1:
-            critical = rolls[0] in (1, 20)
-
-        return DiceResult(
-            expression=expression,
-            rolls=rolls,
-            modifier=modifier,
-            total=total,
-            critical=critical,
-        )
-
     def generate_npc(
         self,
         role: str,
@@ -318,7 +274,6 @@ class DMTools:
         attempts = 0
 
         while remaining_xp > 50 and attempts < 10:
-            # Pick a monster that fits the budget
             valid_monsters = [
                 m for m in env_monsters
                 if self.CR_XP_TABLE.get(m["cr"], 0) <= remaining_xp
@@ -441,8 +396,8 @@ class DMTools:
         """
         initiative_order = []
         for c in combatants:
-            roll = self.roll_dice("1d20")
-            init_total = roll.total + c.get("initiative_bonus", 0)
+            first_roll = roll("1d20")
+            init_total = first_roll.total + c.get("initiative_bonus", 0)
             initiative_order.append({
                 "name": c["name"],
                 "initiative": init_total,
@@ -470,7 +425,6 @@ class DMTools:
             active=True,
         )
 
-        # Auto-place combatants on the grid
         self._auto_place_combatants()
 
         return self.combat_state
@@ -544,7 +498,6 @@ class DMTools:
             current = self.combat_state.initiative_order[self.combat_state.current_turn_idx]
             attempts += 1
 
-        # Check if combat is over (all combatants down)
         if attempts >= len(self.combat_state.initiative_order):
             self.combat_state.active = False
             return {"combat_ended": True, "reason": "All combatants down"}
@@ -555,7 +508,6 @@ class DMTools:
             "initiative_order": self.combat_state.initiative_order,
         }
 
-        # Add player info if it's a player's turn
         if current.get("is_player"):
             result["player_info"] = {
                 "player_id": current.get("player_id"),
@@ -765,11 +717,9 @@ class DMTools:
 
         grid = self.combat_state
 
-        # Bounds check
         if x < 0 or x >= grid.grid_width or y < 0 or y >= grid.grid_height:
             return {"error": f"Position ({x}, {y}) is out of bounds"}
 
-        # Collision check
         for c in grid.initiative_order:
             if c["name"] != name and c.get("x") == x and c.get("y") == y and c["hp"] > 0:
                 return {"error": f"Cell ({x}, {y}) is occupied by {c['name']}"}
@@ -796,8 +746,8 @@ class DMTools:
         if not self.combat_state or not self.combat_state.active:
             return {"error": "No active combat"}
 
-        roll = self.roll_dice("1d20")
-        init_total = roll.total + combatant.get("initiative_bonus", 0)
+        first_roll = roll("1d20")
+        init_total = first_roll.total + combatant.get("initiative_bonus", 0)
 
         new_entry = {
             "name": combatant["name"],

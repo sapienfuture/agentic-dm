@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from backend.canon import ids as canon_ids
+from backend.system import DEFAULT_SYSTEM, get_system
 
 #: Everything a campaign writes.
 CAMPAIGN_PLANE = "campaign"
@@ -69,10 +70,13 @@ class Campaign:
     slug: str
     name: str
     books: tuple[str, ...] = ()
+    #: The game system's key (`backend.system`); a table made before this existed is 5e.
+    system: str = DEFAULT_SYSTEM
 
     def __post_init__(self) -> None:
         if not self.slug:
             raise ValueError("a campaign needs a slug")
+        get_system(self.system)  # an unknown key raises, naming the known ones
 
     @property
     def prefix(self) -> str:

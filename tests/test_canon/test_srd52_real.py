@@ -10,11 +10,11 @@ import pytest
 
 from backend.canon.srd import read
 from backend.scripts.fetch_srd import fetch
-from backend.system.dnd5e import DOCUMENTS
+from backend.system.dnd5e import RULE_DOCUMENTS
 
 pytestmark = pytest.mark.srd52
 
-DOC = DOCUMENTS["srd52"]
+DOC = RULE_DOCUMENTS["srd52"]
 DATA = Path(__file__).resolve().parents[2] / "data"
 
 

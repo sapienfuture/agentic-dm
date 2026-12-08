@@ -2,63 +2,56 @@
 
 import pytest
 
-from backend.agents.tools import DiceResult, DMTools, EncounterResult, NPCResult
+from backend.agents.tools import DMTools, EncounterResult, NPCResult
+from backend.system.dice import Roll, roll
 
 
 class TestDiceRolling:
-    """Test dice rolling functionality."""
+    """The tools' dice are the one roller (`backend.system.dice`)."""
 
-    @pytest.fixture
-    def tools(self):
-        """Create DMTools instance."""
-        return DMTools()
-
-    def test_basic_d20(self, tools):
-        """Test basic d20 roll."""
-        result = tools.roll_dice("1d20")
-        assert isinstance(result, DiceResult)
+    def test_basic_d20(self):
+        result = roll("1d20")
+        assert isinstance(result, Roll)
         assert 1 <= result.total <= 20
-        assert len(result.rolls) == 1
+        assert len(result.dice) == 1
         assert result.modifier == 0
 
-    def test_multiple_dice(self, tools):
-        """Test rolling multiple dice."""
-        result = tools.roll_dice("3d6")
-        assert len(result.rolls) == 3
+    def test_multiple_dice(self):
+        result = roll("3d6")
+        assert len(result.dice) == 3
         assert 3 <= result.total <= 18
-        assert all(1 <= r <= 6 for r in result.rolls)
+        assert all(1 <= d.value <= 6 for d in result.dice)
 
-    def test_dice_with_positive_modifier(self, tools):
-        """Test dice with positive modifier."""
-        result = tools.roll_dice("1d20+5")
+    def test_dice_with_positive_modifier(self):
+        result = roll("1d20+5")
         assert result.modifier == 5
         assert 6 <= result.total <= 25
 
-    def test_dice_with_negative_modifier(self, tools):
-        """Test dice with negative modifier."""
-        result = tools.roll_dice("1d20-3")
+    def test_dice_with_negative_modifier(self):
+        result = roll("1d20-3")
         assert result.modifier == -3
         assert -2 <= result.total <= 17
 
-    def test_critical_detection(self, tools):
-        """Test critical detection on d20."""
-        # Roll many times to catch critical
+    def test_critical_detection(self):
         for _ in range(100):
-            result = tools.roll_dice("1d20")
+            result = roll("1d20")
             if result.critical:
-                assert result.rolls[0] in (1, 20)
+                assert result.dice[0].value in (1, 20)
                 break
-        # It's possible but unlikely to not find any criticals in 100 rolls
 
-    def test_invalid_expression(self, tools):
-        """Test invalid dice expression."""
-        result = tools.roll_dice("invalid")
-        assert result.total == 0
+    def test_invalid_expression_is_an_error_not_a_zero(self):
+        with pytest.raises(ValueError):
+            roll("invalid")
 
-    def test_drop_lowest(self, tools):
-        """Test ability score rolling with drop lowest."""
-        result = tools.roll_dice("4d6 drop lowest")
-        assert len(result.rolls) == 3  # One dropped
+    def test_drop_lowest(self):
+        result = roll("4d6kh3")
+        assert len(result.dice) == 4
+        assert sum(d.kept for d in result.dice) == 3  # One dropped
+
+    def test_combat_initiative_uses_a_d20(self):
+        tools = DMTools()
+        state = tools.start_combat([{"name": "Orc", "initiative_bonus": 2}])
+        assert 3 <= state.initiative_order[0]["initiative"] <= 22
 
 
 class TestNPCGeneration:

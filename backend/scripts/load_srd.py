@@ -23,7 +23,7 @@ from backend.canon.srd import Report, read
 from backend.core.config import settings
 from backend.core.database import neo4j_session
 from backend.scripts.embed_sections import embed_book
-from backend.system.dnd5e import DOCUMENTS, RuleDocument, edition_label
+from backend.system.dnd5e import RULE_DOCUMENTS, RuleDocument, edition_label
 
 CLEAR = """
 MATCH (n) WHERE n.id STARTS WITH $prefix DETACH DELETE n
@@ -170,14 +170,14 @@ def load(pdf: Path, doc: RuleDocument, apply: bool) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--doc", default="srd51", choices=sorted(DOCUMENTS),
+    parser.add_argument("--doc", default="srd51", choices=sorted(RULE_DOCUMENTS),
                         help="which rule document (srd51 = 2014, srd52 = 2024)")
     parser.add_argument("--pdf", help="default: data/<the document's file>")
     parser.add_argument("--apply", action="store_true",
                         help="write it; without this nothing is stored")
     args = parser.parse_args()
 
-    doc = DOCUMENTS[args.doc]
+    doc = RULE_DOCUMENTS[args.doc]
     pdf = Path(args.pdf or Path("data") / doc.filename)
     if not pdf.exists():
         print(f"no such file: {pdf}", file=sys.stderr)

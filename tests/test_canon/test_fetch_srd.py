@@ -9,7 +9,7 @@ from dataclasses import replace
 import pytest
 
 from backend.scripts.fetch_srd import ChecksumMismatch, fetch
-from backend.system.dnd5e import DOCUMENTS
+from backend.system.dnd5e import RULE_DOCUMENTS
 
 BODY = b"%PDF-1.7 synthetic"
 
@@ -18,7 +18,7 @@ BODY = b"%PDF-1.7 synthetic"
 def doc(tmp_path):
     source = tmp_path / "source.pdf"
     source.write_bytes(BODY)
-    return replace(DOCUMENTS["srd52"], url=source.as_uri(),
+    return replace(RULE_DOCUMENTS["srd52"], url=source.as_uri(),
                    sha256=hashlib.sha256(BODY).hexdigest())
 
 

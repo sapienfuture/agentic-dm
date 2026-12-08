@@ -44,6 +44,8 @@ dev = [
     { name = "ruff" },
     { name = "vulture" },
 ]
+
+[package.dev-dependencies]
 speech = [
     { name = "whisperlivekit", extra = ["mlx-whisper"] },
 ]
@@ -71,9 +73,11 @@ requires-dist = [
     { name = "tiktoken", specifier = ">=0.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32.0" },
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.16" },
-    { name = "whisperlivekit", extras = ["mlx-whisper"], marker = "extra == 'speech'", specifier = ">=0.2.28,<0.3" },
 ]
-provides-extras = ["speech", "dev"]
+provides-extras = ["dev"]
+
+[package.metadata.requires-dev]
+speech = [{ name = "whisperlivekit", extras = ["mlx-whisper"], specifier = ">=0.2.28,<0.3" }]
 
 [[package]]
 name = "annotated-doc"

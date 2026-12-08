@@ -34,10 +34,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Local speech to text on Seth's Apple Silicon Mac (pulls torch; never installed in CI).
-speech = [
-    "whisperlivekit[mlx-whisper]>=0.2.28,<0.3",
-]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
@@ -46,6 +42,13 @@ dev = [
     "vulture>=2.16",
     "diff-cover>=12.0.0",
     "pytest-cov>=7.1.0",
+]
+
+# Not synced by `uv sync --all-extras --dev` (CI), so CI never installs torch.
+# On the Mac: `uv sync --all-extras --dev --group speech`.
+[dependency-groups]
+speech = [
+    "whisperlivekit[mlx-whisper]>=0.2.28,<0.3",
 ]
 
 [tool.setuptools.packages]

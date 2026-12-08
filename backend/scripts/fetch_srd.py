@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from backend.system.dnd5e import DOCUMENTS, RuleDocument
+from backend.system.dnd5e import RULE_DOCUMENTS, RuleDocument
 
 
 class ChecksumMismatch(Exception):
@@ -52,11 +52,11 @@ def fetch(doc: RuleDocument, dest: Path) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--doc", default="srd52", choices=sorted(DOCUMENTS))
+    parser.add_argument("--doc", default="srd52", choices=sorted(RULE_DOCUMENTS))
     parser.add_argument("--dest", default="data")
     args = parser.parse_args()
     try:
-        path = fetch(DOCUMENTS[args.doc], Path(args.dest))
+        path = fetch(RULE_DOCUMENTS[args.doc], Path(args.dest))
     except (ChecksumMismatch, ValueError) as error:
         print(error, file=sys.stderr)
         return 1

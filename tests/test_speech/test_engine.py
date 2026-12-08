@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 
 import pytest
 
@@ -69,10 +68,6 @@ def test_keep_audio_defaults_off():
 
 
 @pytest.mark.speech_local
-@pytest.mark.skipif(
-    importlib.util.find_spec("whisperlivekit") is None,
-    reason="whisperlivekit is the optional `speech` extra; this runs on Seth's Mac",
-)
 def test_local_engine_transcribes_a_silent_clip_without_error():
     import io
     import wave
