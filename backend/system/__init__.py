@@ -1,8 +1,8 @@
 """Game systems. A campaign names one by key; everything specific to a system lives in
 its own module here, so no other package hard-codes a rule set.
 
-Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS` and `edition_label(edition)`. They are
-loaded by name on first use, so this package never imports the modules that import it.
+Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS`, `DM_PROMPT` and `edition_label()`. They
+are loaded by name on first use, so this package never imports the modules that import it.
 """
 
 from __future__ import annotations
@@ -49,6 +49,7 @@ class GameSystem(Protocol):
     KEY: str
     NAME: str
     RULE_DOCUMENTS: dict[str, RuleDocument]
+    DM_PROMPT: str
 
     def edition_label(self, edition: str) -> str: ...
 
