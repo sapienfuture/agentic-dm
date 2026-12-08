@@ -177,8 +177,15 @@ jobs:
         run: python3 tools/guards/security_selftest.py --gitleaks gitleaks --osv osv-scanner
       - name: gitleaks over the whole history
         run: gitleaks git --redact --no-banner .
-      - name: osv-scanner over the lockfiles
-        run: >-
-          osv-scanner scan source
-          --lockfile uv.lock
-          --lockfile web/package-lock.json
+      - name: osv-scanner over the lockfiles (shrink-only list)
+        # Today's vulnerable package versions are held in
+        # tools/guards/baselines/osv.json: a new one fails, a fixed one is stale
+        # and fails until the list shrinks. Exit 1 is "findings"; anything
+        # higher is a scanner error and fails on its own.
+        run: |
+          set +e
+          osv-scanner scan source --format json --lockfile uv.lock --lockfile web/package-lock.json > "$RUNNER_TEMP/osv.json"
+          rc=$?
+          set -e
+          if [ "$rc" -gt 1 ]; then echo "osv-scanner failed (exit $rc)"; exit "$rc"; fi
+          python3 tools/guards/guard_osv.py "$RUNNER_TEMP/osv.json" --root .

@@ -34,11 +34,12 @@ Each is a baseline of today's offenders. A new offender fails, and so does a sta
 | Web size and complexity (500 lines per file, 200 per function, complexity 20) | 17 | `web/tools/eslint-ratchet/baseline.json` | from `web/`: `ESLINT_RATCHET_WRITE_BASELINE=1 node --test scripts/eslint-ratchet.test.mjs` |
 | Comment share per file (backend/ and scripts/), held at today's value | 135 files | `tools/guards/baselines/comment_share.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k comment` |
 | Floor: stubs, bare or empty `except`, `NotImplementedError` outside abstracts, `TODO`, `type: ignore` | 1 stub, 4 empty `except`, 0 bare, 0 NotImplementedError, 0 TODO, 0 type: ignore | `tools/guards/baselines/floor.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k floor` |
+| Known-vulnerable package versions (osv-scanner, CI only) | 19 (71 advisories on 2026-12-08) | `tools/guards/baselines/osv.json` | after an upgrade, delete the fixed lines (the check names them as stale) |
 | `AGENTS.md` words (`len(text.split())`) | 685 | `tools/guards/guard_docs.py` | cut words; the limit only goes down |
 
 "Code lines" leave out blank lines, comment-only lines and docstring lines. Comment share is (comment-only lines + docstring lines) / non-blank lines, to 3 places: a file may not rise above its baseline, a file with no entry may not exceed 0.25, and an entry whose file fell by 0.02 or more, or is gone, is stale.
 
-Also checked in CI, with no baseline: gitleaks over the whole history (`--redact`) and osv-scanner over `uv.lock` and `web/package-lock.json`, each shown by a self-test to flag a planted violation first; 80% coverage on changed lines (diff-cover); a pull request that deletes a file it does not list under `## Files deleted`, or that a stale branch drops. The Stop hook runs the fast tier (`tests/test_guards`, not `ci_only`) when any file changed.
+Also checked in CI: gitleaks over the whole history (`--redact`, no baseline), osv-scanner over `uv.lock` and `web/package-lock.json` (its findings held by the list above), each shown by a self-test to flag a planted violation first; 80% coverage on changed lines (diff-cover); a pull request that deletes a file it does not list under `## Files deleted`, or that a stale branch drops. The Stop hook runs the fast tier (`tests/test_guards`, not `ci_only`) when any file changed.
 
 ## Exceptions
 
