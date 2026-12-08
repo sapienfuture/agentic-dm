@@ -21,10 +21,6 @@ const HUE = /\b(?:text|bg|border)-(?:book|yours|table|invented|chrome)\b/
 
 const props = { labels: {}, onSend: vi.fn(), onAccept: vi.fn(), onReject: vi.fn(), busy: false }
 
-const turn = (reply: string, checks: { check: string; detail: string }[] = []): SoloEvent => ({
-  kind: 'turn', id: 't1', seq: 1, at: 't', player: 'I jump the gap', reply, replied_at: 't', checks,
-})
-
 const roll = (value: number, critical: boolean): Extract<SoloEvent, { kind: 'roll' }> => ({
   kind: 'roll', id: 'r1', seq: 2, at: 't', who: 'tray', expression: '1d20+7', modifier: 7,
   total: value + 7, critical, reason: 'attack', dice: [{ sides: 20, value, kept: true }],
@@ -93,23 +89,40 @@ describe('numbers and game moments: size and weight, in ink', () => {
 })
 
 describe("the DM's voice (§6)", () => {
+  const CITE = '13a2e-hh:combat/escalation-die'
+  // The model's words, typed with a plain hyphen; the book's own slice has its dash.
   const QUOTED =
-    'You brace and leap. "At the start of each round after the first, the escalation die ' +
-    'rises by one." [13a2e-hh:combat/escalation-die] Your boots find the ledge.'
+    'You brace and leap. "Each round after the first - the escalation die rises by one." ' +
+    `[${CITE}] Your boots find the ledge.`
+  const VERIFIED = [{
+    cite: [CITE],
+    quote: 'Each round after the first - the escalation die rises by one.',
+    slice: 'Each round after the first \u2014 the escalation die rises by one.',
+  }]
 
-  it('a quoted rule the checks passed is a book block: glyph, word, citation, serif', () => {
-    render(<SoloChat events={[turn(QUOTED)]} {...props} />)
+  const turn = (reply: string, quotes?: typeof VERIFIED): SoloEvent => ({
+    kind: 'turn', id: 't1', seq: 1, at: 't', player: 'I jump the gap', reply,
+    replied_at: 't', checks: [], quotes,
+  })
+
+  it('a quote the server verified is a book block: glyph, word, citation, serif', () => {
+    render(<SoloChat events={[turn(QUOTED, VERIFIED)]} {...props} />)
     const words = screen.getByText(/the escalation die rises by one/)
     expect(words.className).toMatch(/\bfont-serif\b/)
     const block = words.closest('[data-source="book"]') as HTMLElement
     expect(block).toBeTruthy()
     expect(block.className).toMatch(/\bborder-book\b/)
     expect(block.textContent).toMatch(/§\s+BOOK/)
-    expect(block.textContent).toMatch(/13a2e-hh:combat\/escalation-die/)
+    expect(block.textContent).toContain(CITE)
+  })
+
+  it("the block shows the book's own slice, never the model's typing of it", () => {
+    render(<SoloChat events={[turn(QUOTED, VERIFIED)]} {...props} />)
+    expect(screen.getByText(/the escalation die rises by one/).textContent).toBe(VERIFIED[0].slice)
   })
 
   it('the story around it stays plain prose, never marked invented', () => {
-    const { container } = render(<SoloChat events={[turn(QUOTED)]} {...props} />)
+    const { container } = render(<SoloChat events={[turn(QUOTED, VERIFIED)]} {...props} />)
     const story = screen.getByText(/You brace and leap\./)
     expect(story.className).toMatch(/\btext-body\b/)
     expect(story.closest('[data-source]')).toBeNull()
@@ -117,21 +130,19 @@ describe("the DM's voice (§6)", () => {
     expect(container.textContent).not.toMatch(/INVENTED/)
   })
 
-  it('a quote the checks flagged is not shown as the book', () => {
-    const flagged = turn(QUOTED, [{
-      check: 'quote',
-      detail: "quotes 'At the start…', not the words of 13a2e-hh:combat/escalation-die",
-    }])
-    const { container } = render(<SoloChat events={[flagged]} {...props} />)
-    expect(container.querySelector('[data-source="book"]')).toBeNull()
+  it('a cited quote with no verified slice is not the book, even with no flags', () => {
+    // A section only shown, never looked up, raises no finding; nor does an old
+    // turn from before quotes were sent. Absence of a flag is not verification.
+    for (const quotes of [undefined, []]) {
+      const { container, unmount } = render(<SoloChat events={[turn(QUOTED, quotes)]} {...props} />)
+      expect(container.querySelector('[data-source="book"]')).toBeNull()
+      unmount()
+    }
   })
 
-  it('a citation no lookup returned is not shown as the book either', () => {
-    const unknown = turn(QUOTED, [{
-      check: 'citation',
-      detail: 'cites 13a2e-hh:combat/escalation-die, which no lookup returned this turn',
-    }])
-    const { container } = render(<SoloChat events={[unknown]} {...props} />)
+  it('a verified slice for another citation does not mark this quote', () => {
+    const elsewhere = [{ ...VERIFIED[0], cite: ['13a2e-hh:combat/other'] }]
+    const { container } = render(<SoloChat events={[turn(QUOTED, elsewhere)]} {...props} />)
     expect(container.querySelector('[data-source="book"]')).toBeNull()
   })
 

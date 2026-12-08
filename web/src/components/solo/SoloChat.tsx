@@ -22,7 +22,7 @@ function Reply({ parts }: { parts: Voice[] }) {
             <SourceMark source="book" />
             <span className="text-meta text-ink-faint">{p.cite}</span>
           </p>
-          <p className="font-serif text-canon">{p.quote}</p>
+          <p className="font-serif text-canon">{p.slice}</p>
         </div>
       ))}
     </>
@@ -64,7 +64,7 @@ export function SoloChat({
                 <p className="text-ui text-ink-dim">{e.player}</p>
                 {e.reply === null
                   ? <p className="text-body text-ink-faint">…</p>
-                  : <Reply parts={voiceOf(e.reply, e.checks)} />}
+                  : <Reply parts={voiceOf(e.reply, e.quotes)} />}
                 {e.checks.map((f, i) => (
                   <p key={i} className="text-meta">⚠ {f.detail}</p>
                 ))}

@@ -155,6 +155,12 @@ class TestTheToolLoopOnTheApiKeyBackend:
         assert response.checks == []
         assert response.usage == {"input": 300, "output": 30, "total": 330}
 
+    async def test_a_checked_quote_comes_back_as_the_books_own_words(self, monkeypatch):
+        """The screen may draw only this as the book: a quote the lookup's text holds."""
+        _, response = await self._turn(monkeypatch, RecordedMessages())
+        assert [q["cite"] for q in response.quotes] == [[GRAPPLED]]
+        assert response.quotes[0]["slice"] == "While Grappled, your Speed is 0"
+
     async def test_the_dm_model_and_system_prompt_are_sent(self, monkeypatch):
         recorded = RecordedMessages()
         await self._turn(monkeypatch, recorded)

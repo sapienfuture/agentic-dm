@@ -395,3 +395,17 @@ def test_an_accepted_blocker_is_named_by_its_change_id(play):
         _w(solo_changes.undo, session_id=play["id"], change_id=first["id"])
     assert f"change {proposal['id']}" in str(refused.value)
     assert accepted["id"] not in str(refused.value)
+
+
+
+@pytest.mark.neo4j
+def test_a_finished_turn_keeps_its_checked_quotes(play):
+    """The book's own words for each quote the checks verified ride on the turn,
+    so the screen draws the book from the server's slice, never the model's."""
+    turn = _w(solo_log.append, session_id=play["id"], kind="turn",
+              data={"player": "I ask", "reply": None, "checks": []})
+    quotes = [{"cite": ["x:rules/a"], "quote": "Speed is 0", "slice": "Speed is 0"}]
+    _w(solo_log.finish_turn, event_id=turn["id"], reply='"Speed is 0" [x:rules/a]',
+       checks=[], quotes=quotes)
+    (event,) = _events(play)
+    assert event["quotes"] == quotes

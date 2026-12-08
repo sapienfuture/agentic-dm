@@ -82,6 +82,67 @@ def _is_slice(quote: str, text: str) -> bool:
     return True
 
 
+def _plain_map(text: str) -> tuple[str, list[int]]:
+    """`_plain(text)`, with the index in `text` each of its characters came from."""
+    out: list[str] = []
+    origin: list[int] = []
+    for i, ch in enumerate(text):
+        if _MARKERS.fullmatch(ch):
+            continue
+        if ch.isspace():
+            if out and out[-1] != " ":
+                out.append(" ")
+                origin.append(i)
+            continue
+        out.append(ch.translate(_FOLD))
+        origin.append(i)
+    while out and out[-1] == " ":
+        out.pop()
+        origin.pop()
+    return "".join(out), origin
+
+
+def _slice_of(quote: str, text: str) -> str | None:
+    """The section's own words for a quote, pieces joined by ' … ', or None if not a slice.
+
+    Found in `_plain` space, as `_is_slice` does, then cut from `text` itself and
+    rendered as `canon/passage.py` renders: emphasis markers and soft hyphens out,
+    nothing added or rewritten.
+    """
+    plain, origin = _plain_map(text)
+    at = 0
+    pieces = []
+    for raw in (p for p in _ELLIPSIS.split(_plain(quote)) if p):
+        found = -1
+        for piece in (raw.strip(), raw.strip(" .,;:")):
+            if piece and (found := plain.find(piece, at)) >= 0:
+                break
+        if found < 0:
+            return None
+        end = found + len(piece)
+        pieces.append(_MARKERS.sub("", text[origin[found]:origin[end - 1] + 1]).strip())
+        at = end
+    return " … ".join(pieces) if pieces else None
+
+
+def verified_quotes(reply: str, sections: Mapping[str, str]) -> list[dict]:
+    """Each cited quote that is a slice of a section this turn's lookup RETURNED.
+
+    `sections` is `{id: text}` from `sections_returned`, never the canon shown with
+    the question: with no text there is nothing to check the words against. Returns
+    `{cite, quote, slice}`: the ids, the model's words as written (to find them in
+    the reply) and the book's own words (what a screen may show as the book).
+    """
+    out = []
+    for match in _CITED_QUOTE.finditer(reply):
+        quote, ids = match.group(1).strip(), _ids_in(match.group(2))
+        for section_id in ids:
+            if section_id in sections and (cut := _slice_of(quote, sections[section_id])):
+                out.append({"cite": ids, "quote": quote, "slice": cut})
+                break
+    return out
+
+
 def check_citations(
     reply: str, sections: Mapping[str, str], also_shown: Collection[str] = ()
 ) -> list[Finding]:

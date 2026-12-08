@@ -59,7 +59,18 @@ interface TurnEvent extends EventBase {
   /** Null while the GM is still answering. */
   reply: string | null
   checks: CheckFlag[]
+  /** Quotes the server checked against a section its lookup returned this turn,
+   *  with the book's own words (`slice`). Absent on turns from before it sent them. */
+  quotes?: VerifiedQuote[]
   replied_at: string | null
+}
+
+/** A quote the server verified: the ids, the model's words as written in the
+ *  reply, and the section's own words, which are what may be shown as the book. */
+export interface VerifiedQuote {
+  cite: string[]
+  quote: string
+  slice: string
 }
 
 export interface RollEvent extends EventBase {
@@ -162,27 +173,24 @@ export function mergeEvents(old: SoloEvent[], incoming: SoloEvent[]): SoloEvent[
 /** One stretch of a GM reply: story, or a rule quoted from a book. */
 export type Voice =
   | { kind: 'story'; text: string }
-  | { kind: 'book'; quote: string; cite: string }
+  | { kind: 'book'; slice: string; cite: string }
 
 //: A quotation directly followed by a bracketed citation, as the GM is told to
 //: write a quoted rule and as `backend/agents/checks.py` reads one.
 const CITED_QUOTE = /["“]([^"“”]{1,800})["”]\s*[,.;:]?\s*\[([^\]]+)\]/g
-//: A section id: `book:section`, with a letter after the colon.
-const SECTION_ID = /^[A-Za-z0-9][\w-]*:(?=\S*[A-Za-z])\S+$/
+
+const sameIds = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i])
 
 /**
  * Split a GM reply into the DM's voice (DESIGN.md §6): story stays plain, and a
- * quoted rule becomes a book block, but only when the server's checks passed it.
- * Those checks flag a quote that is not a verbatim slice of the section it cites
- * (`quote`) and a citation no lookup returned this turn (`citation`), each naming
- * the id; a flagged quote stays in the story, and its ⚠ line says why. A ruling
- * with no book behind it can't be told from story in the reply yet, so it is not
- * marked; the turn would need to say which words are rulings.
+ * quoted rule becomes a book block only when the server verified it
+ * (`checks.verified_quotes`): then the block shows the server's slice of the
+ * section, never the model's typing of it. No verified entry, no book: the
+ * absence of a flag is not a check. A ruling with no book behind it can't be told
+ * from story in the reply yet, so it is not marked.
  */
-export function voiceOf(reply: string, checks: CheckFlag[]): Voice[] {
-  const flagged = checks
-    .filter((c) => c.check === 'quote' || c.check === 'citation')
-    .map((c) => c.detail)
+export function voiceOf(reply: string, quotes: VerifiedQuote[] = []): Voice[] {
   const out: Voice[] = []
   let at = 0
   const story = (text: string) => {
@@ -190,12 +198,11 @@ export function voiceOf(reply: string, checks: CheckFlag[]): Voice[] {
     if (t) out.push({ kind: 'story', text: t })
   }
   for (const m of reply.matchAll(CITED_QUOTE)) {
-    const ids = m[2].split(/[;,]/).map((s) => s.trim())
-    const trusted = ids.length > 0 && ids.every((id) => SECTION_ID.test(id))
-      && !ids.some((id) => flagged.some((d) => d.includes(id)))
-    if (!trusted) continue
+    const ids = m[2].split(/[;,]/).map((s) => s.trim()).filter(Boolean)
+    const found = quotes.find((q) => q.quote === m[1].trim() && sameIds(q.cite, ids))
+    if (!found) continue
     story(reply.slice(at, m.index))
-    out.push({ kind: 'book', quote: m[1].trim(), cite: ids.join('; ') })
+    out.push({ kind: 'book', slice: found.slice, cite: found.cite.join('; ') })
     at = (m.index ?? 0) + m[0].length
   }
   story(reply.slice(at))
