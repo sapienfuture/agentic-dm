@@ -1,0 +1,134 @@
+# Rules practice set: SRD 5.2.1, held out from tuning.
+#
+# WHY IT EXISTS. The rules-reader fixes (docs/plans/rules-reader-free-fixes.md)
+# add a table of player phrases. A phrase table can be fitted to the 44 questions
+# in rules-questions.yaml without getting better at anything else. These
+# questions are committed with the plan, before any fix is written, and are the
+# check against that. No phrase may be added to fix a question here.
+#
+# Written from the SRD 5.2.1 glossary headings in players' own words, avoiding
+# the rule's own name where a player would. Same rules as rules-questions.yaml:
+# gold is section ids, never prose; `note` paraphrases; frozen after the first
+# scored run (a gold id that names no section is the one fix, made before
+# scoring and said so in the commit). `needs: none` questions ask about content
+# that isn't in the SRD and are correct only when nothing comes back.
+
+questions:
+  - id: p01
+    question: "How much damage do I take if I fall off a 60-foot cliff?"
+    sections: ["srd52:rules-glossary/falling-hazard"]
+    anchor_hint: "falling hazard"
+    needs: text
+    note: "Damage dice per 10 feet fallen, with a cap."
+
+  - id: p02
+    question: "How long can I hold my breath underwater?"
+    sections: ["srd52:rules-glossary/suffocation-hazard"]
+    anchor_hint: "suffocation"
+    needs: text
+    note: "Minutes based on Constitution, then exhaustion."
+
+  - id: p03
+    question: "What happens if we go several days without eating?"
+    sections: ["srd52:rules-glossary/malnutrition-hazard"]
+    anchor_hint: "malnutrition hazard"
+    needs: text
+    note: "Daily food needs and exhaustion."
+
+  - id: p04
+    question: "Why would a monster take double damage from fire?"
+    sections: ["srd52:rules-glossary/vulnerability"]
+    anchor_hint: "vulnerability"
+    needs: text
+    note: "Damage of that type is doubled."
+
+  - id: p05
+    question: "Can the goblin hit me as I run away from it?"
+    sections: ["srd52:rules-glossary/opportunity-attacks"]
+    anchor_hint: "opportunity attacks"
+    needs: text
+    note: "Leaving reach provokes a reaction attack."
+
+  - id: p06
+    question: "If a spell gives me extra hit points on top of my normal ones, do they add together with healing?"
+    sections: ["srd52:rules-glossary/temporary-hit-points"]
+    anchor_hint: "temporary hit points"
+    needs: text
+    note: "A buffer that isn't healed and doesn't stack."
+
+  - id: p07
+    question: "Does wading through thick mud slow us down?"
+    sections: ["srd52:rules-glossary/difficult-terrain"]
+    anchor_hint: "difficult terrain"
+    needs: text
+    note: "Each foot of movement costs an extra foot."
+
+  - id: p08
+    question: "Can I see anything inside a thick fog bank?"
+    sections: ["srd52:rules-glossary/heavily-obscured"]
+    anchor_hint: "heavily obscured"
+    needs: text
+    note: "Effectively blinded when looking into it."
+
+  - id: p09
+    question: "Can we sit down for an hour to catch our breath and get some hit points back?"
+    sections: ["srd52:rules-glossary/short-rest"]
+    anchor_hint: "short rest"
+    needs: text
+    note: "One hour, spend Hit Point Dice."
+
+  - id: p10
+    question: "How much damage does it do when I punch someone?"
+    sections: ["srd52:rules-glossary/unarmed-strike"]
+    anchor_hint: "unarmed strike"
+    needs: text
+    note: "Damage, grapple or shove options."
+
+  - id: p11
+    question: "How far can I leap across a chasm with a running start?"
+    sections: ["srd52:rules-glossary/long-jump"]
+    anchor_hint: "long jump"
+    needs: text
+    note: "Distance from Strength, halved standing."
+
+  - id: p12
+    question: "My legs are tangled in a net. What does that do to me?"
+    sections: ["srd52:rules-glossary/restrained-condition"]
+    anchor_hint: "restrained"
+    needs: text
+    note: "Speed zero, attacks against have advantage."
+
+  - id: p13
+    question: "What does the Booming Blade cantrip do?"
+    sections: []
+    book: srd52
+    needs: none
+    note: "Not in the SRD; nothing confident should come back."
+
+  - id: p14
+    question: "How does Silvery Barbs work?"
+    sections: []
+    book: srd52
+    needs: none
+    note: "Not in the SRD; nothing confident should come back."
+
+  - id: p15
+    question: "How much damage does Toll the Dead do?"
+    sections: []
+    book: srd52
+    needs: none
+    note: "Not in the SRD; nothing confident should come back."
+
+  - id: p16
+    question: "What does a Gloom Stalker's Dread Ambusher feature give me?"
+    sections: []
+    book: srd52
+    needs: none
+    note: "Not in the SRD; nothing confident should come back."
+
+  - id: p17
+    question: "How does the Blood Hunter class work?"
+    sections: []
+    book: srd52
+    needs: none
+    note: "Not in the SRD; nothing confident should come back."
