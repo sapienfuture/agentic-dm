@@ -91,13 +91,13 @@ def summarize(rows: list[dict]) -> dict:
                 "n": len(group),
                 "hits": sum(1 for r in group if r["hit"]),
             }
-            for path in ("graph", "text", "-")
+            for path in ("graph", "text", "fused", "-")
             if (group := [r for r in rows if r["path"] == path])
         },
         # Answering path, never merged, so the text fallback can't pass as a graph win.
         "by_answer": {
             path: sum(1 for r in rows if r["hit_path"] == path)
-            for path in ("graph", "text")
+            for path in ("graph", "text", "fused")
         },
         # Prediction (`needs: graph|text`) against outcome; disagreements are listed.
         "by_needs": {
@@ -105,7 +105,9 @@ def summarize(rows: list[dict]) -> dict:
                 "n": len(group),
                 "hits": sum(1 for r in group if r["hit"]),
                 "answered_by_graph": sum(1 for r in group if r["hit_path"] == "graph"),
-                "answered_by_text": sum(1 for r in group if r["hit_path"] == "text"),
+                "answered_by_text": sum(
+                    1 for r in group if r["hit_path"] in ("text", "fused")
+                ),
                 "anchored": sum(1 for r in group if r["anchored"]),
             }
             for needs in ("graph", "text", "either")
@@ -199,6 +201,10 @@ def main() -> int:
         "--save", type=Path, metavar="PATH",
         help="record this run as JSON, for a later --compare",
     )
+    parser.add_argument(
+        "--embeddings", choices=("on", "off"),
+        help="override the settings switch, to score the lookup both ways",
+    )
     parser.add_argument("--label", default="", help="what this run is testing")
     parser.add_argument(
         "--compare", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
@@ -223,7 +229,10 @@ def main() -> int:
     for question in questions:
         book = book_of(question)
         if book not in retrievers:
-            retrievers[book] = CanonRetriever(limit=args.limit, book=book)
+            retrievers[book] = CanonRetriever(
+                limit=args.limit, book=book,
+                embeddings=None if args.embeddings is None else args.embeddings == "on",
+            )
         rows.append(score(question, retrievers[book].retrieve(question["question"])))
 
     books = sorted({book_of(q) for q in questions})

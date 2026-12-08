@@ -182,3 +182,16 @@ def test_a_question_that_names_a_rule_never_reaches_the_embedding_step(book):
                             ).retrieve("What is Zzhold?")
     assert result.path == "graph"
     assert result.passages[0].section_id.endswith("pytest-fuse:rules#1")
+
+
+def test_a_failing_model_falls_back_to_word_search(book):
+    question = "what does a creature that cannot see have"
+    plain = CanonRetriever(book=BOOK, embeddings=False).retrieve(question)
+    embed_book(BOOK, embedder=FakeEmbedder())
+
+    class Broken(FakeEmbedder):
+        def embed_query(self, text):
+            raise OSError("model files missing")
+
+    result = CanonRetriever(book=BOOK, embeddings=True, embedder=Broken()).retrieve(question)
+    assert result == plain

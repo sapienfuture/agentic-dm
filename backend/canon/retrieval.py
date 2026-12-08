@@ -10,6 +10,7 @@ that opted in, a local embedding model's ranking is merged with word search by r
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
@@ -29,6 +30,8 @@ from backend.canon.passage import derive_passage, derive_section
 from backend.canon.questions import content_terms, lucene_query, terms_present
 from backend.canon.spine import mention_pattern
 from backend.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 #: Every recorded surface form in the plane (and book), with its entity id, because
 #: `anchorable_forms` decides per entity.
@@ -882,9 +885,13 @@ class CanonRetriever:
         flag = self._rows(session, BOOK_EMBEDDED)
         if not (flag and flag[0]["embedded"]):
             return []
-        vector = (self._embedder or get_embedder()).embed_query(question)
-        rows = self._rows(session, SEARCH_SECTIONS_BY_MEANING,
-                          {"vector": vector, "fetch": VECTOR_FETCH, "limit": limit})
+        try:
+            vector = (self._embedder or get_embedder()).embed_query(question)
+            rows = self._rows(session, SEARCH_SECTIONS_BY_MEANING,
+                              {"vector": vector, "fetch": VECTOR_FETCH, "limit": limit})
+        except Exception:
+            logger.warning("embedding search failed; word search answers alone", exc_info=True)
+            return []
         return [self._passage_of(row, PATH_FUSED) for row in rows]
 
     def _passage_of(self, row: dict, path: str) -> Passage:

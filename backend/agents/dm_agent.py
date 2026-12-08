@@ -16,6 +16,7 @@ from backend.agents.tools import DiceResult, DMTools
 from backend.canon import ontology
 from backend.canon.lookup import CANON_PLANE, TOGETHER
 from backend.canon.retrieval import (
+    PATH_FUSED,
     PATH_GRAPH,
     PATH_TEXT,
     CanonRetriever,
@@ -369,6 +370,7 @@ class DMAgent:
                         1 for p in shown.passages if p.path == PATH_GRAPH
                     ),
                     PATH_TEXT: sum(1 for p in shown.passages if p.path == PATH_TEXT),
+                    PATH_FUSED: sum(1 for p in shown.passages if p.path == PATH_FUSED),
                 },
                 "anchors": [f"{a.surface} → {a.name}" for a in retrieval.anchors],
                 "passages": len(shown.passages),
