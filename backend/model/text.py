@@ -26,7 +26,19 @@ class ModelError(RuntimeError):
 
 
 class TooManyTurns(ModelError):
-    """The model kept calling tools past the turn bound."""
+    """The model kept calling tools past the turn bound.
+
+    Carries what the turns it did take cost, so a caller that answers anyway can
+    still report the whole spend.
+    """
+
+    def __init__(
+        self, message: str, usage: Usage | None = None, calls: tuple = ()
+    ) -> None:
+        super().__init__(message)
+        self.usage = usage or Usage()
+        #: The `ToolCall`s the turns did make, so a caller can answer from them.
+        self.calls: tuple = tuple(calls)
 
 
 class UnknownTool(ModelError):

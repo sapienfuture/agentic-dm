@@ -5,8 +5,9 @@ silently does nothing when it is wrong. The pipeline beside this one has been
 inserting a list of source names for months and looked, from the outside,
 exactly like grounding.
 
-Both the graph and the model are fakes. What is asserted is the messages the
-agent would send.
+Both the graph and the model are fakes: the model is the front door's stand-in
+(`backend.model.fake`), or the API-key backend driven with recorded message
+shapes. What is asserted is what the agent would send.
 """
 
 from contextlib import contextmanager
@@ -18,6 +19,8 @@ import pytest
 from backend.agents.dm_agent import DMAgent
 from backend.canon.ontology import Ontology
 from backend.canon.retrieval import PATH_GRAPH, PATH_TEXT, Passage, Retrieval
+from backend.core.config import settings
+from backend.model import fake
 
 
 @contextmanager
@@ -39,6 +42,7 @@ class FakeRetriever:
         self.result = result
         self.boom = boom
         self.campaign = campaign
+        self.book = "cos"
         self.asked = []
 
     def retrieve(self, question, **kw):
@@ -48,15 +52,10 @@ class FakeRetriever:
         return self.result
 
 
-class FakeCompletions:
-    def __init__(self):
-        self.messages = None
-
-    async def create(self, **kw):
-        self.messages = kw["messages"]
-        return SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content="an answer"))]
-        )
+@pytest.fixture(autouse=True)
+def _the_model_answers(monkeypatch):
+    """The stand-in Claude answers every call with the same words."""
+    fake.answer_by_default("an answer")
 
 
 def a_retrieval(text="Ismark sits by himself at a corner table.") -> Retrieval:
@@ -80,39 +79,35 @@ def a_retrieval(text="Ismark sits by himself at a corner table.") -> Retrieval:
 
 @pytest.fixture
 def agent(monkeypatch):
-    """A DMAgent whose model is inert."""
-    return DMAgent(canon=FakeRetriever(a_retrieval()), client=a_model())
-
-
-def a_model(completions=None):
-    """A stand-in for the OpenAI client: the network edge, and nothing past it."""
-    return SimpleNamespace(chat=SimpleNamespace(completions=completions or FakeCompletions()))
+    """A DMAgent whose model is the stand-in."""
+    return DMAgent(canon=FakeRetriever(a_retrieval()))
 
 
 @pytest.mark.asyncio
-class TestTheModelClientIsInjected:
-    """The model is an outside service, so it comes in through the door the
-    canon does. Building an agent must not need a key: CI has none, and a
-    test that stubs the model should never have to reach past it."""
+class TestTheModelComesThroughTheFrontDoor:
+    """The model is an outside service, so it comes in through one door
+    (`backend.model.front`), which tests switch to the stand-in. Building an
+    agent must not need a key: CI has none, and a test that stubs the model
+    should never have to reach past it."""
 
-    async def test_an_agent_builds_without_a_key_when_given_a_client(self, monkeypatch):
-        monkeypatch.setattr("backend.agents.dm_agent.settings.openai_api_key", "")
-        model = a_model()
-        built = DMAgent(canon=FakeRetriever(a_retrieval()), client=model)
-        assert built.openai is model
+    async def test_an_agent_builds_without_a_key(self, monkeypatch):
+        monkeypatch.setattr(settings, "openai_api_key", "")
+        monkeypatch.setattr(settings, "anthropic_api_key", "")
+        built = DMAgent(canon=FakeRetriever(a_retrieval()))
+        assert built.model == settings.model_dm
 
-    async def test_the_injected_client_is_the_one_called(self, monkeypatch):
-        monkeypatch.setattr("backend.agents.dm_agent.settings.openai_api_key", "")
-        completions = FakeCompletions()
-        built = DMAgent(canon=FakeRetriever(a_retrieval()), client=a_model(completions))
+    async def test_the_front_door_is_the_one_called(self, monkeypatch):
+        monkeypatch.setattr(settings, "openai_api_key", "")
+        built = DMAgent(canon=FakeRetriever(a_retrieval()))
         response = await built.process_message("Who is Ismark?")
         assert response.message == "an answer"
-        assert completions.messages, "the injected client was never asked"
+        assert fake.requests, "the front door was never asked"
+        assert fake.requests[-1].model == settings.model_dm
 
 
 def system_text(agent) -> str:
-    sent = agent.openai.chat.completions.messages
-    return "\n".join(m["content"] for m in sent if m["role"] == "system")
+    """The system prompt of the agent's last model call."""
+    return fake.requests[-1].system
 
 
 @pytest.mark.asyncio
@@ -129,10 +124,12 @@ class TestTheBlockReachesTheModel:
         """The model should read the book's words before the question, not
         after its own previous answers."""
         await agent.process_message("Who is Ismark?")
-        sent = agent.openai.chat.completions.messages
-        canon_at = next(i for i, m in enumerate(sent) if BLOCK_MARK in m["content"])
-        user_at = next(i for i, m in enumerate(sent) if m["role"] == "user")
-        assert canon_at < user_at
+        # The system prompt is read before any turn; the block is there and the
+        # conversation carries only the question.
+        assert BLOCK_MARK in system_text(agent)
+        sent = fake.requests[-1].messages
+        assert [m["role"] for m in sent] == ["user"]
+        assert all(BLOCK_MARK not in m["content"] for m in sent)
 
     async def test_the_citation_comes_back_as_a_source(self, agent):
         response = await agent.process_message("Who is Ismark?")
@@ -155,7 +152,7 @@ class TestWhenTheGraphIsUnreachable:
     async def test_a_dead_neo4j_degrades_rather_than_crashing_mid_session(
         self, monkeypatch
     ):
-        agent = DMAgent(canon=FakeRetriever(boom=True), client=a_model())
+        agent = DMAgent(canon=FakeRetriever(boom=True))
         response = await agent.process_message("Who is Ismark?")
         assert response.message == "an answer"
 
@@ -169,7 +166,7 @@ class TestWhenTheGraphIsUnreachable:
         whole path exists to prevent, appearing only when the database is down
         and only in production.
         """
-        agent = DMAgent(canon=FakeRetriever(boom=True), client=a_model())
+        agent = DMAgent(canon=FakeRetriever(boom=True))
         await agent.process_message("Who is Ismark?")
         assert BLOCK_MARK in system_text(agent)
         assert "nothing retrieved" in system_text(agent)
@@ -210,7 +207,7 @@ class TestTheReportSaysWhichPathFoundWhat:
         )
 
     async def _report(self, monkeypatch, retrieval: Retrieval) -> dict:
-        built = DMAgent(canon=FakeRetriever(retrieval), client=a_model())
+        built = DMAgent(canon=FakeRetriever(retrieval))
         result = await built.process_message("q", use_canon=True)
         return result.retrieval
 
@@ -240,50 +237,55 @@ class TestTheReportSaysWhichPathFoundWhat:
         assert report["passages_by_path"] == {PATH_GRAPH: 0, PATH_TEXT: 3}
 
 
-class _Call:
-    """One tool call, shaped as the OpenAI client returns it."""
-
-    def __init__(self, name, arguments, call_id="c1"):
-        self.id = call_id
-        self.function = SimpleNamespace(name=name, arguments=arguments)
+def _call(name, arguments, call_id="c1"):
+    """One tool call, shaped as the Messages API returns it."""
+    return SimpleNamespace(type="tool_use", id=call_id, name=name, input=arguments)
 
 
-class ScriptedCompletions:
-    """Returns each scripted response in turn, recording what it was sent."""
+class ScriptedMessages:
+    """A recorded Messages API: each scripted response in turn, recording what it was sent."""
 
     def __init__(self, *responses):
         self.responses = list(responses)
         self.calls = []
 
     async def create(self, **kw):
-        self.calls.append(kw)
+        # A snapshot: the backend keeps appending to the list it sent.
+        self.calls.append({**kw, "messages": list(kw["messages"])})
         content, tool_calls = self.responses[min(len(self.calls) - 1, len(self.responses) - 1)]
+        blocks = [SimpleNamespace(type="text", text=content)] if content else []
         return SimpleNamespace(
-            choices=[SimpleNamespace(
-                message=SimpleNamespace(content=content, tool_calls=tool_calls)
-            )],
-            usage=SimpleNamespace(prompt_tokens=100, completion_tokens=10),
+            stop_reason="tool_use" if tool_calls else "end_turn",
+            content=blocks + list(tool_calls or []),
+            usage=SimpleNamespace(input_tokens=100, output_tokens=10),
         )
 
 
 @pytest.mark.asyncio
 class TestTheToolLoop:
     """A turn may reach into the graph before answering. What it finds goes
-    into the subgraph; the transcript of finding it does not."""
+    into the subgraph; the transcript of finding it does not.
+
+    Driven through the front door on the API-key backend with recorded shapes:
+    the loop is the backend's now, and this is the DM's contract with it."""
 
     async def _agent(self, monkeypatch, completions):
-        return DMAgent(canon=FakeRetriever(a_retrieval()), client=a_model(completions))
+        monkeypatch.setattr(settings, "model_auth", "api_key")
+        monkeypatch.setattr(
+            "backend.model.api_key.client", lambda: SimpleNamespace(messages=completions)
+        )
+        return DMAgent(canon=FakeRetriever(a_retrieval()))
 
     async def test_a_turn_with_no_tool_calls_is_one_call(self, monkeypatch):
         """The common case must not have become more expensive."""
-        completions = ScriptedCompletions(("an answer", None))
+        completions = ScriptedMessages(("an answer", None))
         agent = await self._agent(monkeypatch, completions)
         await agent.process_message("q", use_canon=True)
         assert len(completions.calls) == 1
 
     async def test_a_tool_call_is_run_and_the_model_asked_again(self, monkeypatch):
-        completions = ScriptedCompletions(
-            (None, [_Call("resolve", '{"name": "Rictavio"}')]),
+        completions = ScriptedMessages(
+            (None, [_call("resolve", {"name": "Rictavio"})]),
             ("an answer", None),
         )
         agent = await self._agent(monkeypatch, completions)
@@ -294,8 +296,8 @@ class TestTheToolLoop:
     async def test_usage_accumulates_across_the_rounds(self, monkeypatch):
         """Reporting only the final call would tell somebody a turn cost a
         fraction of what it did."""
-        completions = ScriptedCompletions(
-            (None, [_Call("resolve", '{"name": "Rictavio"}')]),
+        completions = ScriptedMessages(
+            (None, [_call("resolve", {"name": "Rictavio"})]),
             ("an answer", None),
         )
         agent = await self._agent(monkeypatch, completions)
@@ -306,33 +308,36 @@ class TestTheToolLoop:
     async def test_the_tool_transcript_never_enters_the_conversation(self, monkeypatch):
         """THE WHOLE POINT. Forty edges fetched on turn three must not be
         re-sent on turn four, or forty."""
-        completions = ScriptedCompletions(
-            (None, [_Call("expand", '{"entity_id": "cos:rictavio"}')]),
+        completions = ScriptedMessages(
+            (None, [_call("expand", {"entity_id": "cos:rictavio"})]),
             ("an answer", None),
         )
         agent = await self._agent(monkeypatch, completions)
         await agent.process_message("q", use_canon=True)
-        roles = [m["role"] for m in agent.conversation.get_context()]
+        context = agent.conversation.get_context()
+        roles = [m["role"] for m in context]
         assert "tool" not in roles
+        assert all(isinstance(m["content"], str) for m in context)
 
     async def test_a_failing_tool_is_reported_back_rather_than_raised(self, monkeypatch):
         """A malformed argument is something the model can correct next round.
         Raising would fail the whole turn over a recoverable mistake."""
-        completions = ScriptedCompletions(
-            (None, [_Call("no_such_tool", "{}")]),
+        completions = ScriptedMessages(
+            (None, [_call("no_such_tool", {}), _call("expand", {}, call_id="c2")]),
             ("an answer", None),
         )
         agent = await self._agent(monkeypatch, completions)
         result = await agent.process_message("q", use_canon=True)
         assert result.message == "an answer"
-        sent = completions.calls[-1]["messages"]
-        assert any(m.get("role") == "tool" and "error" in m["content"] for m in sent)
+        unknown, failing = completions.calls[-1]["messages"][-1]["content"]
+        assert unknown["is_error"] and "no_such_tool" in unknown["content"]
+        assert "error" in failing["content"]
 
     async def test_a_model_that_never_stops_asking_is_answered_anyway(self, monkeypatch):
         """Bounded: a model still asking after three rounds is not converging,
         and a DM mid-session gets a degraded answer rather than a hang."""
-        completions = ScriptedCompletions(
-            (None, [_Call("resolve", '{"name": "Rictavio"}')]),
+        completions = ScriptedMessages(
+            (None, [_call("resolve", {"name": "Rictavio"})]),
         )
         agent = await self._agent(monkeypatch, completions)
         await agent.process_message("q", use_canon=True)
@@ -340,12 +345,22 @@ class TestTheToolLoop:
 
     async def test_the_final_call_offers_no_tools(self, monkeypatch):
         """Otherwise it would ask again and the cap would not be a cap."""
-        completions = ScriptedCompletions(
-            (None, [_Call("resolve", '{"name": "Rictavio"}')]),
+        completions = ScriptedMessages(
+            (None, [_call("resolve", {"name": "Rictavio"})]),
         )
         agent = await self._agent(monkeypatch, completions)
         await agent.process_message("q", use_canon=True)
         assert "tools" not in completions.calls[-1]
+
+    async def test_the_final_call_still_sees_what_the_rounds_found(self, monkeypatch):
+        """Answering "from what it has" means the last call is shown the results."""
+        completions = ScriptedMessages(
+            (None, [_call("resolve", {"name": "Rictavio"})]),
+        )
+        agent = await self._agent(monkeypatch, completions)
+        await agent.process_message("q", use_canon=True)
+        last_system = completions.calls[-1]["system"][0]["text"]
+        assert 'resolve({"name": "Rictavio"})' in last_system
 
 
 @pytest.mark.asyncio
@@ -381,12 +396,8 @@ class TestTheGraphVocabularyReachesTheModel:
         what the passages mean."""
         self._speaking(monkeypatch, Ontology(entity_types=("NPC",)))
         await agent.process_message("Who is Ismark?")
-        sent = agent.openai.chat.completions.messages
-        vocabulary_at = next(
-            i for i, m in enumerate(sent) if "Entity types:" in m["content"]
-        )
-        canon_at = next(i for i, m in enumerate(sent) if BLOCK_MARK in m["content"])
-        assert vocabulary_at < canon_at
+        sent = system_text(agent)
+        assert sent.index("Entity types:") < sent.index(BLOCK_MARK)
 
     async def test_it_is_sent_even_when_canon_is_off(self, agent, monkeypatch):
         """The tools are offered on every call, so the vocabulary describing

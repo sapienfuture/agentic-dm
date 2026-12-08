@@ -24,6 +24,14 @@ def edition_label(edition: str) -> str:
     return EDITION_LABELS[edition]
 
 
+DM_PROMPT = """GAME SYSTEM: Dungeons & Dragons 5th Edition.
+- The rule books are the System Reference Documents: 5.2.1 (2024 rules) and 5.1
+  (2014 rules). Prefer the 2024 rules unless the campaign's house rules say 2014,
+  and name the edition when the two differ.
+- Roll advantage as 2d20kh1 and disadvantage as 2d20kl1. Look up everything else
+  (checks, saves, conditions, spells) with `lookup_rule`."""
+
+
 #: Measured off the real PDF (364 pages): headings are `GillSans-SemiBold` at
 #: 26 / 18 / 14 / 12; a stat block names itself in that face at 14.8; the page
 #: number is that face at 11; the footer is `GillSans` at 11, body prose 9.5.
