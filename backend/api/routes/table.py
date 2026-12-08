@@ -20,6 +20,7 @@ from backend import player
 from backend.api import auth
 from backend.api.routes.homebrew import dm_only, guard, may_touch
 from backend.campaign import (
+    access,
     assets,
     characters,
     identity,
@@ -68,14 +69,8 @@ def _for_player(http: Request, campaign: str, preview: bool = False) -> bool:
     """
     if preview:
         return True
-    reader = _reader(http)
-    if not reader:
-        # Open deployment: nobody identified, one person running the game
-        # (same ruling as `roles.role_of`).
-        return False
     with read_only_session() as session:
-        role = roles.role_of(session, slug=campaign, reader=reader)
-    return role != roles.DM
+        return not access.is_dm_chair(session, slug=campaign, reader=_reader(http))
 
 
 # ------------------------------------------------------------ what they know
@@ -223,8 +218,8 @@ def read_settings(http: Request, campaign: str) -> dict:
             found = setup.settings(session, slug=campaign)
         except ValueError as bad:
             raise HTTPException(status_code=404, detail=str(bad)) from bad
-        if player.audience(session, slug=campaign,
-                           reader=_reader(http)) == player.DM:
+        if access.is_dm_chair(session, slug=campaign,
+                              reader=_reader(http)):
             return found
     return {"slug": found["slug"], "name": found["name"],
             "books": found["books"]}
@@ -314,8 +309,8 @@ def list_seats(http: Request, campaign: str) -> dict:
     The DM gets exact reader strings (to unseat); others get `_seat_name`.
     """
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=campaign, reader=_reader(http)) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=campaign, reader=_reader(http))
         seats = roles.seated(session, slug=campaign)
     if as_dm:
         return {"seats": seats}
@@ -399,8 +394,8 @@ def list_sessions(http: Request, campaign: str) -> dict:
     mild leak: players see it, so a DM shouldn't title a session after its twist.
     """
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=campaign, reader=_reader(http)) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=campaign, reader=_reader(http))
         rows = sessions.sessions(session, slug=campaign)
     if as_dm:
         return {"sessions": rows}
@@ -613,8 +608,8 @@ def search_entities(http: Request, campaign: str, q: str, label: str = "",
     if not q.strip():
         return {"found": []}
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=campaign, reader=_reader(http)) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=campaign, reader=_reader(http))
         rows = session.run(SEARCH if as_dm else SEARCH_PLAYER, {
             "slug": campaign, "q": q.strip(), "label": label,
             "limit": max(1, min(int(limit), 50)),
@@ -667,8 +662,8 @@ ORDER BY m.name
 @router.get("/maps")
 def list_maps(http: Request, campaign: str) -> dict:
     with read_only_session() as session:
-        if player.audience(session, slug=campaign,
-                           reader=_reader(http)) == player.DM:
+        if access.is_dm_chair(session, slug=campaign,
+                              reader=_reader(http)):
             return {"maps": maps.maps_of(session, slug=campaign)}
         return {"maps": [dict(r) for r in session.run(
             MAPS_PLAYER, {"slug": campaign})]}
@@ -759,8 +754,8 @@ def read_sittings(http: Request, campaign: str) -> dict:
     """
     reader = _reader(http)
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=campaign, reader=reader) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=campaign, reader=reader)
         rows = scheduling.sittings(session, slug=campaign)
     shaped = []
     for row in rows:
@@ -854,8 +849,8 @@ def read_inventory(http: Request, campaign: str, holder: str = "") -> dict:
     party's items; the full ledger names NPC holders.
     """
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=campaign, reader=_reader(http)) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=campaign, reader=_reader(http))
         if not as_dm:
             return {"held": inventory.party_ledger(session, slug=campaign)}
         if holder:
@@ -873,8 +868,8 @@ def read_provenance(http: Request, campaign: str, item: str) -> dict:
     `PROVENANCE_PLAYER`.
     """
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=campaign, reader=_reader(http)) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=campaign, reader=_reader(http))
         if as_dm:
             return {"held_by": inventory.provenance(session, slug=campaign,
                                                     item=item)}
@@ -912,8 +907,8 @@ def give_item(http: Request, request: GiveRequest) -> dict:
     """
     _may_move(http, request.campaign, request.item, request.holder)
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=request.campaign, reader=_reader(http)) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=request.campaign, reader=_reader(http))
     try:
         with neo4j_session() as session:
             return session.execute_write(lambda tx: inventory.give(
@@ -1028,8 +1023,8 @@ def list_characters(http: Request, campaign: str) -> dict:
     """Every character, by seat; any seat may read (the party knows its HP)."""
     reader = _at_this_table(http, campaign)
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=campaign, reader=reader) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=campaign, reader=reader)
         rows = characters.roster(session, slug=campaign)
     return {"characters": [
         _shaped(r, reader=reader, as_dm=as_dm) for r in rows]}
@@ -1043,8 +1038,8 @@ def read_character(http: Request, campaign: str, pc: str) -> dict:
     """
     reader = _at_this_table(http, campaign)
     with read_only_session() as session:
-        as_dm = player.audience(
-            session, slug=campaign, reader=reader) == player.DM
+        as_dm = access.is_dm_chair(
+            session, slug=campaign, reader=reader)
         row = characters.one(session, slug=campaign, pc=pc)
     if row is None:
         raise HTTPException(status_code=404,
@@ -1342,8 +1337,8 @@ def read_portraits(http: Request, entity_id: str, campaign: str) -> dict:
     entity returns the same empty list as an undrawn one.
     """
     with read_only_session() as session:
-        if not player.may_see(session, slug=campaign, reader=_reader(http),
-                              target=entity_id):
+        if not access.may_read(session, slug=campaign, reader=_reader(http),
+                               target=entity_id):
             return {"portraits": []}
         found = assets.portraits(session, entity=entity_id, campaign=campaign)
     return {"portraits": [

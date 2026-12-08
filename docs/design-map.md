@@ -29,7 +29,7 @@ First match wins. `api` and `scripts` are composition roots: they wire the areas
 
 ```design-map:areas
 scripts: backend/scripts/*
-access: backend/player/* backend/campaign/ownership.py backend/campaign/roles.py backend/campaign/identity.py backend/api/auth.py backend/api/accounts.py
+access: backend/player/* backend/campaign/access.py backend/campaign/ownership.py backend/campaign/roles.py backend/campaign/identity.py backend/api/auth.py backend/api/accounts.py
 api: backend/api/*
 agents: backend/agents/*
 campaign: backend/campaign/*
