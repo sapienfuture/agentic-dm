@@ -3,12 +3,15 @@
 from pathlib import Path
 
 import guard_common as gc
+
+#: Functions a framework calls by decoration: FastAPI routes and pytest fixtures.
+IGNORE_DECORATORS = ["@router.*", "@app.*", "@pytest.fixture*", "@pytest_asyncio.fixture*"]
 import vulture
 
 
 def findings(root):
     root = Path(root)
-    v = vulture.Vulture()
+    v = vulture.Vulture(ignore_decorators=IGNORE_DECORATORS)
     v.scavenge([str(root / f) for f in gc.tracked_py(root)])
     keys = set()
     for item in v.get_unused_code():

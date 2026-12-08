@@ -1,0 +1,14 @@
+{
+  "backend/chat_with_mcp.py": {
+    "empty_except": 1
+  },
+  "backend/graph/operations.py": {
+    "empty_except": 2
+  },
+  "backend/transcript/parser.py": {
+    "empty_except": 1
+  },
+  "tests/test_canon/test_cli.py": {
+    "stub": 1
+  }
+}

@@ -51,5 +51,5 @@ def test_empty_table_with_none_yet_passes():
 
 
 def test_word_budget():
-    assert guard_docs.budget_problems("w " * 676, 676) == []
-    assert guard_docs.budget_problems("w " * 677, 676)
+    assert guard_docs.budget_problems("w " * 685, 685) == []
+    assert guard_docs.budget_problems("w " * 686, 685)

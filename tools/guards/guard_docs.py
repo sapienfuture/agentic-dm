@@ -3,8 +3,9 @@
 import re
 from datetime import date
 
-#: AGENTS.md is read at the start of every session; it holds at today's size.
-AGENTS_WORD_LIMIT = 676
+#: AGENTS.md is read at the start of every session; it holds at today's size, counted
+#: with len(text.split()) (685; `wc -w` says 676 because it counts differently).
+AGENTS_WORD_LIMIT = 685
 COLUMNS = ["What", "Where", "Owner", "Expires", "Reason"]
 
 

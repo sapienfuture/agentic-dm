@@ -28,6 +28,21 @@ def test_vulture_flags_planted_unused_function_and_passes_the_clean_control(repo
 
 
 @pytest.mark.ci_only
+def test_vulture_does_not_flag_routes_or_fixtures_the_framework_calls(repo):
+    repo(
+        {
+            "r.py": (
+                "from fastapi import APIRouter\nimport pytest\n\nrouter = APIRouter()\n\n\n"
+                "@router.get('/x')\ndef route():\n    return 1\n\n\n"
+                "@pytest.fixture\ndef fx():\n    return 1\n\n\n"
+                "def plain_unused():\n    return 1\n"
+            )
+        }
+    )
+    assert guard_vulture.findings(repo.root) == ["r.py::plain_unused::function"]
+
+
+@pytest.mark.ci_only
 def test_vulture_keys_carry_no_line_numbers(repo):
     repo({"mod.py": "def unused_thing():\n    return 2\n"})
     before = guard_vulture.findings(repo.root)

@@ -20,5 +20,14 @@ Never weaken a check to get green. These numbers only shrink. Changing a number,
 - Rules-eval scores in evals/baselines/ do not drop without a stated reason in the PR.
 - CI runs `scripts/check_no_weakening.py` on every pull request. It fails on an added skip or xfail in a test, a `noqa` or `eslint-disable` with no reason on the same line, a deleted test file, or a test file with fewer asserts than its base. It checks the diff, so it does not catch a loosened config: that one is still on the reviewer.
 
+## Exceptions
+
+An exception to a rule above or below needs an owner, an expiry date and a reason. `tests/test_guards` fails on a row with no owner, no ISO date, or a date in the past.
+
+| What | Where | Owner | Expires | Reason |
+|---|---|---|---|---|
+
+None yet.
+
 ## Recounting
 Run the four commands in the table from the repo root and compare. Baselines were last counted on 2026-12-08 on the no-weakening gate PR: skips, `noqa` and `eslint-disable` unchanged from 265508f; ruff went from 223 to 0.
