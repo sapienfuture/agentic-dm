@@ -31,10 +31,10 @@ def _rows(session, check_name: str) -> list[dict]:
 def graph():
     """A session, wiped of this file's nodes either side."""
     def clean(s):
-        s.run(f"MATCH (n) WHERE n.id STARTS WITH '{PREFIX}' DETACH DELETE n")
-        s.run(f"MATCH (n) WHERE n.campaign = '{PREFIX}' DETACH DELETE n")
-        s.run(f"MATCH ()-[r]->() WHERE r.campaign = '{PREFIX}' DELETE r")
-        s.run(f"MATCH (c:Campaign {{slug:'{PREFIX}'}}) DETACH DELETE c")
+        s.run(f"MATCH (n) WHERE n.id STARTS WITH '{PREFIX}' DETACH DELETE n").consume()
+        s.run(f"MATCH (n) WHERE n.campaign = '{PREFIX}' DETACH DELETE n").consume()
+        s.run(f"MATCH ()-[r]->() WHERE r.campaign = '{PREFIX}' DELETE r").consume()
+        s.run(f"MATCH (c:Campaign {{slug:'{PREFIX}'}}) DETACH DELETE c").consume()
 
     with neo4j_session() as session:
         clean(session)
@@ -54,7 +54,7 @@ class TestAMentionIsATriangle:
             f"CREATE (e:Entity {{id:'{PREFIX}:e', plane:'canon'}}) "
             f"CREATE (m:Mention {{id:'{PREFIX}:m', campaign:'{PREFIX}'}}) "
             "CREATE (m)-[:REFERS_TO]->(e)"
-        )
+        ).consume()
         rows = _rows(graph, self.NAME)
         assert any(r["id"] == f"{PREFIX}:m" for r in rows)
         assert any("no section" in (r["why"] or "") for r in rows)
@@ -64,7 +64,7 @@ class TestAMentionIsATriangle:
             f"CREATE (s:Section {{id:'{PREFIX}:s', plane:'campaign'}}) "
             f"CREATE (m:Mention {{id:'{PREFIX}:m2', campaign:'{PREFIX}'}}) "
             "CREATE (m)-[:IN_SECTION]->(s)"
-        )
+        ).consume()
         rows = _rows(graph, self.NAME)
         assert any(r["id"] == f"{PREFIX}:m2" for r in rows)
 
@@ -74,7 +74,7 @@ class TestAMentionIsATriangle:
             f"CREATE (s:Section {{id:'{PREFIX}:s3', plane:'campaign'}}) "
             f"CREATE (m:Mention {{id:'{PREFIX}:e3@{PREFIX}:s3', campaign:'{PREFIX}'}}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)"
-        )
+        ).consume()
         assert not [r for r in _rows(graph, self.NAME) if PREFIX in str(r["id"])]
 
 
@@ -91,16 +91,16 @@ class TestAClaimBelongsToACampaignThatExists:
             f"CREATE (a:Entity {{id:'{PREFIX}:a', plane:'canon'}}) "
             f"CREATE (b:Entity {{id:'{PREFIX}:b', plane:'canon'}}) "
             f"CREATE (a)-[:KNOWS {{campaign:'{PREFIX}', plane:'campaign'}}]->(b)"
-        )
+        ).consume()
         assert any(r["campaign"] == PREFIX for r in _rows(graph, self.NAME))
 
     def test_an_edge_of_a_live_campaign_is_not(self, graph):
-        graph.run(f"CREATE (:Campaign {{slug:'{PREFIX}'}})")
+        graph.run(f"CREATE (:Campaign {{slug:'{PREFIX}'}})").consume()
         graph.run(
             f"CREATE (a:Entity {{id:'{PREFIX}:a2', plane:'canon'}}) "
             f"CREATE (b:Entity {{id:'{PREFIX}:b2', plane:'canon'}}) "
             f"CREATE (a)-[:KNOWS {{campaign:'{PREFIX}', plane:'campaign'}}]->(b)"
-        )
+        ).consume()
         assert not [r for r in _rows(graph, self.NAME) if r["campaign"] == PREFIX]
 
 
@@ -114,13 +114,13 @@ class TestANodeBelongsToACampaignThatExists:
         graph.run(
             f"CREATE (:Section {{id:'{PREFIX}:sec', plane:'campaign', "
             f"campaign:'{PREFIX}'}})"
-        )
+        ).consume()
         assert any(r["id"] == f"{PREFIX}:sec" for r in _rows(graph, self.NAME))
 
     def test_the_campaign_node_does_not_report_itself(self, graph):
         """It carries its own slug in `slug`, not `campaign`, and a check that
         flagged every table as an orphan would be read once and ignored."""
-        graph.run(f"CREATE (:Campaign {{slug:'{PREFIX}'}})")
+        graph.run(f"CREATE (:Campaign {{slug:'{PREFIX}'}})").consume()
         assert not [r for r in _rows(graph, self.NAME) if r["campaign"] == PREFIX]
 
 
@@ -140,7 +140,7 @@ class TestAMentionsIdSpellsItsPair:
             f"CREATE (m:Mention {{id:'{PREFIX}:wrong@{PREFIX}:sec2', "
             f"campaign:'{PREFIX}'}}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)"
-        )
+        ).consume()
         rows = _rows(graph, self.NAME)
         assert any(f"{PREFIX}:wrong@" in str(r["id"]) for r in rows)
 
@@ -151,7 +151,7 @@ class TestAMentionsIdSpellsItsPair:
             f"CREATE (m:Mention {{id:'{PREFIX}:ok@{PREFIX}:sec3', "
             f"campaign:'{PREFIX}'}}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)"
-        )
+        ).consume()
         assert not [r for r in _rows(graph, self.NAME) if PREFIX in str(r["id"])]
 
 
@@ -170,7 +170,7 @@ class TestAMentionIsOnePerPair:
             f"CREATE (m2:Mention {{id:'{PREFIX}:other', campaign:'{PREFIX}'}}) "
             "CREATE (m1)-[:REFERS_TO]->(e) CREATE (m1)-[:IN_SECTION]->(s) "
             "CREATE (m2)-[:REFERS_TO]->(e) CREATE (m2)-[:IN_SECTION]->(s)"
-        )
+        ).consume()
         assert any(r["id"] == f"{PREFIX}:dup" for r in _rows(graph, self.NAME))
 
 
@@ -184,18 +184,18 @@ class TestAClaimOutlivesNoProse:
     NAME = "a claim outlives no prose"
 
     def test_an_edge_whose_section_is_gone_is_caught(self, graph):
-        graph.run(f"CREATE (:Campaign {{slug:'{PREFIX}'}})")
+        graph.run(f"CREATE (:Campaign {{slug:'{PREFIX}'}})").consume()
         graph.run(
             f"CREATE (a:Entity {{id:'{PREFIX}:x', plane:'canon'}}) "
             f"CREATE (b:Entity {{id:'{PREFIX}:y', plane:'canon'}}) "
             f"CREATE (a)-[:KNOWS {{campaign:'{PREFIX}', "
             f"from_section:'{PREFIX}:vanished#0'}}]->(b)"
-        )
+        ).consume()
         rows = _rows(graph, self.NAME)
         assert any(r["id"] == f"{PREFIX}:vanished#0" for r in rows), rows
 
     def test_an_edge_whose_section_is_there_is_not(self, graph):
-        graph.run(f"CREATE (:Campaign {{slug:'{PREFIX}'}})")
+        graph.run(f"CREATE (:Campaign {{slug:'{PREFIX}'}})").consume()
         graph.run(
             f"CREATE (s:Section {{id:'{PREFIX}:live#0', plane:'campaign', "
             f"campaign:'{PREFIX}'}}) "
@@ -203,7 +203,7 @@ class TestAClaimOutlivesNoProse:
             f"CREATE (b:Entity {{id:'{PREFIX}:y2', plane:'canon'}}) "
             f"CREATE (a)-[:KNOWS {{campaign:'{PREFIX}', "
             f"from_section:'{PREFIX}:live#0'}}]->(b)"
-        )
+        ).consume()
         assert not [r for r in _rows(graph, self.NAME) if PREFIX in str(r["id"])]
 
 
@@ -232,7 +232,7 @@ class TestACanonEntitySaysWhetherTheBookNamesIt:
 
     def test_an_entity_no_mention_names_is_caught(self, graph):
         graph.run(f"CREATE (:Entity {{id:'{PREFIX}:invented', plane:'canon', "
-                  "name:'Potion of Far Realm Surprise'})")
+                  "name:'Potion of Far Realm Surprise'})").consume()
         rows = self._scoped(graph)
         assert any(r["id"] == f"{PREFIX}:invented" for r in rows), rows
         assert any("Potion of Far Realm Surprise" in (r["why"] or "") for r in rows)
@@ -243,7 +243,7 @@ class TestACanonEntitySaysWhetherTheBookNamesIt:
             f"CREATE (s:Section {{id:'{PREFIX}:sec9', plane:'canon'}}) "
             f"CREATE (m:Mention {{id:'{PREFIX}:said@{PREFIX}:sec9', plane:'canon'}}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)"
-        )
+        ).consume()
         assert not self._scoped(graph)
 
     def test_a_campaign_entity_is_not(self, graph):
@@ -251,7 +251,7 @@ class TestACanonEntitySaysWhetherTheBookNamesIt:
         campaign plane working; the check is about the canon plane claiming
         the book said something it did not."""
         graph.run(f"CREATE (:Entity {{id:'{PREFIX}:authored', plane:'campaign', "
-                  f"name:'Someone the DM made up', campaign:'{PREFIX}'}})")
+                  f"name:'Someone the DM made up', campaign:'{PREFIX}'}})").consume()
         assert not self._scoped(graph)
 
     def test_the_check_is_wired_in(self, graph):
@@ -274,7 +274,7 @@ class TestACanonEntitySaysWhetherTheBookNamesIt:
             f"CREATE (m:Mention {{id:'{PREFIX}:mm', plane:'campaign', "
             f"campaign:'{PREFIX}'}}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)"
-        )
+        ).consume()
         rows = self._scoped(graph)
         assert any(r["id"] == f"{PREFIX}:mono" for r in rows), (
             "a campaign-plane mention is the DM naming it, not the book"
@@ -284,7 +284,7 @@ class TestACanonEntitySaysWhetherTheBookNamesIt:
         """The whole point of the reshape: a node the DM chose to keep, which
         says on itself that the book does not name it, is not a violation."""
         graph.run(f"CREATE (:Entity {{id:'{PREFIX}:kept', plane:'canon', "
-                  f"name:'Monodrones', {NAMED_BY_BOOK}:false}})")
+                  f"name:'Monodrones', {NAMED_BY_BOOK}:false}})").consume()
         assert not self._scoped(graph)
 
     def test_the_mark_does_not_excuse_a_campaign_entity_of_anything(self, graph):
@@ -292,7 +292,7 @@ class TestACanonEntitySaysWhetherTheBookNamesIt:
         statement about canon, and setting it true is not a way to silence the
         check -- only `false` or absent are states this recognises."""
         graph.run(f"CREATE (:Entity {{id:'{PREFIX}:sneaky', plane:'canon', "
-                  f"name:'Closet 1', {NAMED_BY_BOOK}:true}})")
+                  f"name:'Closet 1', {NAMED_BY_BOOK}:true}})").consume()
         assert not self._scoped(graph), (
             "any non-null value counts as the node having answered; if this "
             "ever needs to be stricter, the query is the place"
@@ -343,7 +343,7 @@ class TestAMentionJoinsOneBook:
             "CREATE (m:Mention {id:$e + '@' + $s, plane:'canon'}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)",
             {"e": entity_id, "s": section_id},
-        )
+        ).consume()
 
     def test_a_mention_across_two_books_is_caught(self, graph):
         self._seed(graph, f"{PREFIX}A:key", f"{PREFIX}B:ch#1")
@@ -365,7 +365,7 @@ class TestAMentionJoinsOneBook:
             f"CREATE (s:Section {{id:'{PREFIX}:hb-scene#0', plane:'campaign'}}) "
             f"CREATE (m:Mention {{id:'{PREFIX}:m', plane:'campaign'}}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)"
-        )
+        ).consume()
         assert not [r for r in _rows(graph, self.NAME) if PREFIX in str(r["id"])]
 
 
@@ -384,7 +384,7 @@ class TestACanonClaimCarriesItsEvidence:
             f"CREATE (a:Entity {{id:'{PREFIX}:from', plane:'canon'}}) "
             f"CREATE (b:Entity {{id:'{PREFIX}:to', plane:'canon'}}) "
             "CREATE (a)-[:KNOWS {plane:'canon', status:'accepted'}]->(b)"
-        )
+        ).consume()
         assert any(r["id"] == f"{PREFIX}:from" for r in _rows(graph, self.NAME))
 
     def test_a_canon_edge_that_cites_a_sentence_is_not(self, graph):
@@ -392,7 +392,7 @@ class TestACanonClaimCarriesItsEvidence:
             f"CREATE (a:Entity {{id:'{PREFIX}:src', plane:'canon'}}) "
             f"CREATE (b:Entity {{id:'{PREFIX}:dst', plane:'canon'}}) "
             "CREATE (a)-[:KNOWS {plane:'canon', evidence:'the book says so'}]->(b)"
-        )
+        ).consume()
         assert not [r for r in _rows(graph, self.NAME) if PREFIX in str(r["id"])]
 
     def test_the_mention_plumbing_is_not_a_claim(self, graph):
@@ -402,7 +402,7 @@ class TestACanonClaimCarriesItsEvidence:
             f"CREATE (a:Entity {{id:'{PREFIX}:m1', plane:'canon'}}) "
             f"CREATE (b:Entity {{id:'{PREFIX}:m2', plane:'canon'}}) "
             "CREATE (a)-[:CO_OCCURS_WITH {plane:'canon'}]->(b)"
-        )
+        ).consume()
         assert not [r for r in _rows(graph, self.NAME) if PREFIX in str(r["id"])]
 
     def test_a_campaign_edge_is_not_a_canon_claim(self, graph):
@@ -411,7 +411,7 @@ class TestACanonClaimCarriesItsEvidence:
             f"CREATE (a:Entity {{id:'{PREFIX}:c1', plane:'canon'}}) "
             f"CREATE (b:Entity {{id:'{PREFIX}:c2', plane:'canon'}}) "
             f"CREATE (a)-[:KNOWS {{plane:'campaign', campaign:'{PREFIX}'}}]->(b)"
-        )
+        ).consume()
         assert not [r for r in _rows(graph, self.NAME) if PREFIX in str(r["id"])]
 
 

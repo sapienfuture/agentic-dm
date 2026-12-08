@@ -14,12 +14,12 @@ Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 impo
 |---|---|---|---|
 | N1 rules lookup | Quote an exact rule from Seth's own books; canon reads books only, a campaign's material is laid over it from campaign (`campaign/overlay.py`) | canon (srd, passage, lookup) | `evals/canon-questions.yaml` (adventure retrieval; a rulings eval is milestone 1) |
 | N2 solo DM | Play a solo game with Claude as DM | agents | `tests/test_agents` |
-| N3 campaign memory | Sessions, characters, what was told | campaign | `tests/test_campaign` |
+| N3 campaign memory | Sessions, characters and each character's sheet change log, what was told | campaign | `tests/test_campaign` |
 | N4 book to canon | Turn a book into searchable canon | canon | `tests/test_canon` |
 | N5 who sees what | Who may see or change what (DM, player, owner) | access | `tests/test_player`, `tests/test_api/test_campaign_ownership.py` (partial) |
 | N6 play screen | Chat, sheet, dice, map | web, through api | web vitest, `web/scripts/design-map.test.mjs` |
 | N7 typed transcript | Read a typed transcript | transcript | `tests/test_transcript` |
-| N8 game system | Game-system rules in one place; a campaign names its system, 13th Age 2e first and 5e second | system (registry `get_system`; `dnd5e`, `thirteenth_age`: rule documents, editions; `dice`: the one roller) | `tests/test_system` |
+| N8 game system | Game-system rules in one place; a campaign names its system: 13th Age 2e and D&D 5e, each with its sheet fields and conditions | system (registry `get_system`; `dnd5e`, `thirteenth_age`: rule documents, editions, sheet fields, conditions; `sheet`: checks and stores sheet values; `dice`: the one roller) | `tests/test_system` |
 | N9 live speech | Hear the table: speech to text on this computer, with speaker labels; the engine is chosen in settings, local first | speech (`backend/speech/`, the only code that imports `whisperlivekit`, `mlx_whisper`, `faster_whisper` or `deepgram`) | `tests/test_speech`, `tests/test_design/test_speech_front_door.py` |
 | Model calls | One place the AI model is called | model (`backend/model/`, the only code that imports `anthropic`, `claude_agent_sdk` or `openai`) | `tests/test_design/test_model_front_door.py`, `tests/test_model` |
 | Frozen | Lab, homebrew generation, player app, maps, portraits, accounts, Discord | where they are | kept, not extended |

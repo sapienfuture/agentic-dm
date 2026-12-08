@@ -19,11 +19,11 @@ SCENE = "hb:pytest-table:sea-battle"
 
 
 def _clean(session):
-    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG})
+    session.run("MATCH (c:Campaign {slug:$s}) DETACH DELETE c", {"s": SLUG}).consume()
     session.run(
         "MATCH (s:Section) WHERE s.id STARTS WITH $p DETACH DELETE s", {"p": f"{BOOK}:"}
-    )
-    session.run("MATCH (s:Section {id:$i}) DETACH DELETE s", {"i": SCENE})
+    ).consume()
+    session.run("MATCH (s:Section {id:$i}) DETACH DELETE s", {"i": SCENE}).consume()
 
 
 @pytest.fixture
@@ -35,9 +35,9 @@ def table(tmp_path):
             session.run(
                 "CREATE (:Section {id:$id, index:$i, plane:'canon', heading:$h})",
                 {"id": section_id, "i": index, "h": f"Section {index}"},
-            )
+            ).consume()
         session.run("CREATE (:Section {id:$id, plane:'campaign', heading:'Sea Battle'})",
-                    {"id": SCENE})
+                    {"id": SCENE}).consume()
 
         campaign = Campaign(slug=SLUG, name="A Test Table")
         plan = seed_plan(SECTIONS)
@@ -220,7 +220,7 @@ class TestReplacingAChainedChapterIsRefused:
         """The five sections put under a real Chapter and chained."""
         table.run(
             "CREATE (c:Chapter {slug:$slug, plane:'canon', index:0})", {"slug": self.CHAPTER}
-        )
+        ).consume()
         for section_id in SECTIONS:
             table.run(
                 """
@@ -230,7 +230,9 @@ class TestReplacingAChainedChapterIsRefused:
                 {"slug": self.CHAPTER, "id": section_id},
             ).consume()
         yield table
-        table.run("MATCH (c:Chapter {slug:$slug}) DETACH DELETE c", {"slug": self.CHAPTER})
+        table.run(
+            "MATCH (c:Chapter {slug:$slug}) DETACH DELETE c", {"slug": self.CHAPTER}
+        ).consume()
 
     def test_the_refusal_names_the_campaign(self, chained):
         from backend.canon.writer import CampaignDataAttached, delete_chapter
@@ -262,18 +264,18 @@ class TestReconcile:
     @pytest.fixture
     def grown(self, table):
         """The seeded five, under a Book/Chapter, plus a sixth arriving late."""
-        table.run("CREATE (b:Book {slug:$b, plane:'canon'})", {"b": BOOK})
+        table.run("CREATE (b:Book {slug:$b, plane:'canon'})", {"b": BOOK}).consume()
         table.run(
             "CREATE (c:Chapter {slug:$slug, plane:'canon', index:0})", {"slug": self.CHAPTER}
-        )
+        ).consume()
         table.run(
             "MATCH (b:Book {slug:$b}), (c:Chapter {slug:$slug}) MERGE (b)-[:HAS_CHAPTER]->(c)",
             {"b": BOOK, "slug": self.CHAPTER},
-        )
+        ).consume()
         table.run(
             "CREATE (:Section {id:$id, index:99, plane:'canon', heading:'Late Arrival'})",
             {"id": self.LATE},
-        )
+        ).consume()
         for section_id in SECTIONS + [self.LATE]:
             table.run(
                 """
@@ -281,7 +283,7 @@ class TestReconcile:
                 MERGE (c)-[:HAS_SECTION]->(s)
                 """,
                 {"slug": self.CHAPTER, "id": section_id},
-            )
+            ).consume()
         table.execute_write(
             lambda tx: tx.run(
                 "MATCH (c:Campaign {slug:$s}), (b:Book {slug:$b}) MERGE (c)-[:DRAWS_ON]->(b)",
@@ -289,9 +291,11 @@ class TestReconcile:
             )
         )
         yield table
-        table.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK})
-        table.run("MATCH (c:Chapter {slug:$slug}) DETACH DELETE c", {"slug": self.CHAPTER})
-        table.run("MATCH (s:Section {id:$id}) DETACH DELETE s", {"id": self.LATE})
+        table.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK}).consume()
+        table.run(
+            "MATCH (c:Chapter {slug:$slug}) DETACH DELETE c", {"slug": self.CHAPTER}
+        ).consume()
+        table.run("MATCH (s:Section {id:$id}) DETACH DELETE s", {"id": self.LATE}).consume()
 
     def test_a_section_added_after_seeding_is_reported(self, grown):
         from backend.scripts.reconcile_chain import survey
@@ -347,10 +351,10 @@ class TestCanonAliasesForCollisionScanning:
         constraint. A fixture's teardown runs whether the test passes or not.
         """
         def clean():
-            table.run("MATCH (n) WHERE n.id STARTS WITH 'pytest-alias' DETACH DELETE n")
-            table.run("MATCH (b:Book {slug:'pytest-alias-book'}) DETACH DELETE b")
-            table.run("MATCH (c:Chapter {slug:'pytest-alias-ch'}) DETACH DELETE c")
-            table.run("MATCH (a:Alias {normalized:'pytestvarrin'}) DETACH DELETE a")
+            table.run("MATCH (n) WHERE n.id STARTS WITH 'pytest-alias' DETACH DELETE n").consume()
+            table.run("MATCH (b:Book {slug:'pytest-alias-book'}) DETACH DELETE b").consume()
+            table.run("MATCH (c:Chapter {slug:'pytest-alias-ch'}) DETACH DELETE c").consume()
+            table.run("MATCH (a:Alias {normalized:'pytestvarrin'}) DETACH DELETE a").consume()
 
         clean()
         table.run(

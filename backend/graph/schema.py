@@ -188,7 +188,7 @@ ARTIFACT_LABEL = "Artifact"
 #: Apparatus, not claims, so no `plane` (which says who asserts a thing: book or DM).
 #: Named so plane-scoped reads exclude them knowingly.
 APPARATUS_LABELS = frozenset(
-    {"SessionMemory", "Player", "Session", "Asset", "Map", "Sitting", "Vitals"}
+    {"SessionMemory", "Player", "Session", "Asset", "Map", "Sitting", "Vitals", "SheetChange"}
 )
 
 #: Every label a campaign mints, so every label `delete_campaign` must sweep.
@@ -201,6 +201,7 @@ CAMPAIGN_OWNED_LABELS: tuple[str, ...] = (
     "Map",
     "Sitting",
     "Vitals",
+    "SheetChange",
 )
 
 #: Set False when no section names an entity (it has no mention); absent otherwise.
