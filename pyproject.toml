@@ -58,11 +58,6 @@ select = ["E", "F", "I", "UP"]
 # change behavior or text the app depends on. Remove an entry when its cause is
 # fixed; never add one to hide a new finding (CONSTRAINTS.md).
 [tool.ruff.lint.per-file-ignores]
-# UP042: str+Enum -> StrEnum changes str()/format() output of members, which
-# graph writes and API payloads rely on. Needs its own tested change.
-"backend/agents/conversation.py" = ["UP042"]
-"backend/transcript/models.py" = ["UP042"]
-"backend/graph/schema.py" = ["UP042"]
 # E501: DM system prompt text. Re-wrapping changes the prompt the model reads.
 "backend/agents/prompts/assistant.py" = ["E501"]
 
