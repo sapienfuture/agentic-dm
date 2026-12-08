@@ -117,5 +117,5 @@ Four PRs, each test-first with the red run in the PR. None starts before milesto
 - The sheet fields come from the Heroes' Handbook ch. 2 character creation section. The builder reads the PDF locally for names, and the drafts may change before print.
 - Powers are typed in by Seth, never filled from the book. Auto-building a sheet from a class is parked.
 - One player, one active character per solo campaign. Seth is both its player and its DM, so the existing write rule already lets the GM's tool change his sheet.
-- Open: whether the GM's sheet changes apply straight away or wait for Seth's tap (question in the living doc).
+- Decided (Seth, 2026-12-08, "Right away, except death"): the GM's sheet changes apply straight away, except a change that would drop a character to 0 HP or below or kill it. That one waits as a proposal for Seth's accept, and a reject drops it. Each system module declares which changes need the OK (`needs_ok`). Every change is logged and can be undone once from the log.
 - The live session counts against Seth's Claude plan limits.
