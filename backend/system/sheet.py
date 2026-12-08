@@ -138,7 +138,7 @@ def describe(field: SheetField) -> dict:
         "name": field.name, "label": field.label, "kind": str(field.kind),
         "group": field.group, "default": default_of(field), "min": field.min,
         "max": field.max, "max_len": field.max_len, "in_play": field.in_play,
-        "choices": list(field.choices),
+        "choices": list(field.choices), "vocabulary": field.vocabulary,
         "subfields": [describe(sub) for sub in field.subfields],
     }
 

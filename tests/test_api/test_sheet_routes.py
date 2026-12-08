@@ -61,6 +61,7 @@ def test_the_system_route_names_the_sheet_and_conditions(table):
     usage = {s["name"]: s for s in powers["subfields"]}["usage"]
     assert usage["choices"] == ["at-will", "per battle", "per arc", "daily"]
     assert "dazed" in body["conditions"]
+    assert fields["conditions"]["vocabulary"] == "conditions"
 
 
 @pytest.mark.neo4j

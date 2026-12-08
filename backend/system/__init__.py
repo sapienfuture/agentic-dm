@@ -62,7 +62,6 @@ class SheetField:
     name: str
     label: str
     kind: FieldKind
-    #: Where the screen lays it out.
     group: str
     default: object = None
     min: int | None = None
@@ -75,6 +74,8 @@ class SheetField:
     subfields: tuple[SheetField, ...] = ()
     #: Said instead of the generic message when a number is out of range.
     refusal: str = ""
+    #: A word list's suggestions: "conditions" offers the system's `CONDITIONS`.
+    vocabulary: str = ""
 
 
 @dataclass(frozen=True)

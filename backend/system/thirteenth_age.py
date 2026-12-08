@@ -113,7 +113,7 @@ SHEET_FIELDS: tuple[SheetField, ...] = (
     SheetField("skulls", "Skulls (death saves)", _W, "dying", default=0, min=0, max=6,
                in_play=True),
     SheetField("conditions", "conditions", FieldKind.WORDS, "status", default=(),
-               max_len=24, in_play=True),
+               max_len=24, in_play=True, vocabulary="conditions"),
     SheetField("notes", "notes", _T, "notes", default=""),
 )
 

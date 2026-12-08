@@ -72,7 +72,7 @@ SHEET_FIELDS: tuple[SheetField, ...] = (
     SheetField("saves_fail", "death saves failed", FieldKind.WHOLE, "dying", default=0,
                min=0, max=3, in_play=True, refusal=_DEATH_SAVES.format("saves_fail")),
     SheetField("conditions", "conditions", FieldKind.WORDS, "status", default=(),
-               max_len=24, in_play=True),
+               max_len=24, in_play=True, vocabulary="conditions"),
     SheetField("notes", "notes", FieldKind.TEXT, "notes", default=""),
 )
 
