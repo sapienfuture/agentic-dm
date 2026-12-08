@@ -84,7 +84,7 @@
   "backend/scripts/__init__.py": 1.0,
   "backend/scripts/accept_edges.py": 0.15,
   "backend/scripts/apply_aliases.py": 0.138,
-  "backend/scripts/apply_schema.py": 0.241,
+  "backend/scripts/apply_schema.py": 0.195,
   "backend/scripts/audit_questions.py": 0.184,
   "backend/scripts/audit_scope.py": 0.184,
   "backend/scripts/build_book.py": 0.147,

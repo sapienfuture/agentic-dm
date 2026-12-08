@@ -15,12 +15,26 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from backend.core.database import neo4j_session
-from backend.graph.schema import GRAPH_SCHEMA
+from backend.graph.schema import GRAPH_SCHEMA, SECTION_TEXT_ANALYZER
+
+
+def rebuild_stale_text_index(session) -> bool:
+    """Drop `section_text` if its analyzer is stale, since `IF NOT EXISTS` won't change it."""
+    row = session.run(
+        "SHOW FULLTEXT INDEXES YIELD name, options WHERE name = 'section_text' "
+        "RETURN options.indexConfig['fulltext.analyzer'] AS analyzer"
+    ).single()
+    if row is None or row["analyzer"] == SECTION_TEXT_ANALYZER:
+        return False
+    session.run("DROP INDEX section_text").consume()
+    return True
 
 
 def main() -> int:
     applied, failed = 0, []
     with neo4j_session() as session:
+        if rebuild_stale_text_index(session):
+            print("  rebuilding section_text")
         for kind in ("constraints", "indexes"):
             for statement in GRAPH_SCHEMA.get(kind, []):
                 try:

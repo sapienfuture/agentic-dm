@@ -367,6 +367,9 @@ RESOLVABLE_TYPES: set[RelationshipType] = {RelationshipType.RESOLVES_TO}
 
 
 # Schema definition for Neo4j constraints and indexes
+#: Stemming, so "resistant" finds "Resistance".
+SECTION_TEXT_ANALYZER = "english"
+
 GRAPH_SCHEMA = {
     "constraints": [
         "CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (e:Entity) REQUIRE e.id IS UNIQUE",
@@ -405,7 +408,8 @@ GRAPH_SCHEMA = {
         # Last-resort fallback for questions that describe rather than name. Never
         # blended with alias hits: an alias match is a fact, a Lucene score a guess.
         "CREATE FULLTEXT INDEX section_text IF NOT EXISTS "
-        "FOR (s:Section) ON EACH [s.heading, s.text]",
+        "FOR (s:Section) ON EACH [s.heading, s.text] "
+        f"OPTIONS {{indexConfig: {{`fulltext.analyzer`: '{SECTION_TEXT_ANALYZER}'}}}}",
         "CREATE VECTOR INDEX section_embedding IF NOT EXISTS FOR (s:Section) ON (s.embedding) "
         "OPTIONS {indexConfig: {`vector.dimensions`: "
         f"{settings.local_embedding_dimensions}, `vector.similarity_function`: 'cosine'}}}}",
