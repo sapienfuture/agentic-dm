@@ -240,7 +240,7 @@ def graph():
         session.run(
             "MATCH (n:Entity) WHERE n.id STARTS WITH $p DETACH DELETE n",
             {"p": TEST_ID_PREFIX},
-        )
+        ).consume()
         yield session
         session.run(
             "MATCH (n:Entity) WHERE n.id STARTS WITH $p DETACH DELETE n",
