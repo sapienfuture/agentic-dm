@@ -1,6 +1,5 @@
-"""Knowledge graph operations."""
+"""Knowledge graph schema."""
 
-from backend.graph.operations import CampaignGraphOps
 from backend.graph.schema import EntityType, RelationshipType
 
-__all__ = ["CampaignGraphOps", "EntityType", "RelationshipType"]
+__all__ = ["EntityType", "RelationshipType"]

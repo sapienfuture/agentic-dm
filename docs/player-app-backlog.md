@@ -20,7 +20,7 @@ opening a revealed NPC's *neighbour* renders the true name as visible link
 text, because `ENTITY_PLAYER`'s connections select `far.name` raw. Four more
 sites have the same missed coalesce, and `/table/revealed` hands any player the
 complete alias-to-truth mapping in one response. See
-`.superpowers/audits/alias-leak-surface.md`.
+`docs/audits/alias-leak-surface.md`.
 
 ## The player boundary — closed
 
