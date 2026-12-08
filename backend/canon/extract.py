@@ -7,8 +7,7 @@ keyed by NAME; minting ids and cross-chapter dedup are stage 2b's job.
 import asyncio
 import json
 import logging
-
-from openai import AsyncOpenAI
+from typing import Any
 
 from backend.canon.models import CandidateEdge, CandidateNode, ExtractionUnit
 from backend.core.config import settings
@@ -19,10 +18,11 @@ from backend.graph.schema import (
     Layer,
     RelationshipType,
 )
+from backend.model.chat import chat_client
 
 logger = logging.getLogger(__name__)
 
-EXTRACTION_MODEL = "gpt-4o-mini"
+EXTRACTION_MODEL = settings.model_helper
 
 # Fixed to remove temperature-driven recall swing. It does NOT make edge sets
 # stable (runs still churn ~half their edges); stage 2b should use consensus.
@@ -105,18 +105,16 @@ class CandidateExtractor:
 
     def __init__(
         self,
-        client: AsyncOpenAI | None = None,
+        client: Any | None = None,
         model: str | None = None,
         concurrency: int = 6,
         temperature: float = 0.0,
         seed: int = EXTRACTION_SEED,
         max_retries: int = 6,
     ):
-        # `max_retries` raised from the SDK default of 2: an exhausted retry
-        # fails the sample, and one failure can discard a whole paid chapter.
-        self.client = client or AsyncOpenAI(
-            api_key=settings.openai_api_key, max_retries=max_retries
-        )
+        # Kept for callers; retries now belong to the model front door.
+        del max_retries
+        self.client = client or chat_client()
         self.model = model or EXTRACTION_MODEL
         self.temperature = temperature
         # Consensus draws sample i with EXTRACTION_SEED + i, so samples vote on

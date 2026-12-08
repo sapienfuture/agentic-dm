@@ -48,7 +48,6 @@
   "backend/graph/schema.py::RULE::variable",
   "backend/graph/schema.py::SECTION_LABEL::variable",
   "backend/graph/schema.py::SHOP::variable",
-  "backend/scripts/harvest_ddb.py::complete::variable",
   "backend/scripts/write_canon.py::DEFAULT_GAZETTEER::variable",
   "backend/transcript/models.py::raw_text::variable",
   "backend/transcript/parser.py::parse_file::method",

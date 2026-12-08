@@ -21,6 +21,8 @@ from backend.campaign.overlay import CampaignRetriever
 from backend.canon import books
 from backend.core import pricing
 from backend.core.config import settings
+from backend.model.chat import chat_client
+from backend.model.front import is_claude
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +142,7 @@ def config() -> dict:
     """
     return {
         "models": pricing.models(),
-        "default_model": settings.openai_model,
+        "default_model": settings.model_dm,
         "kinds": list(generator.KINDS),
         "defaults": Depth().model_dump(),
         "books": _books_loaded(),
@@ -191,7 +193,9 @@ async def chat(http: Request, request: ChatRequest) -> dict:
     table was shown (see `homebrew.dm_only`).
     """
     dm_only(http, request.campaign or "", _ASSISTANT_IS_THE_DMS)
-    model = request.model or settings.openai_model
+    # The DM still speaks OpenAI until PR 2, so a Claude name from the page maps back.
+    asked = request.model
+    model = settings.openai_model if not asked or is_claude(asked) else asked
     depth = request.depth.to_domain()
     agent = _agent_for(request.session_id, model, depth, request.book, request.campaign)
     # Set per turn, not per session, so focus follows the DM as they click around.
@@ -225,7 +229,7 @@ async def chat(http: Request, request: ChatRequest) -> dict:
 async def generate(http: Request, request: GenerateRequest) -> dict:
     """A quest, NPC or monster, with canon and invention kept apart."""
     dm_only(http, request.campaign or "", _ASSISTANT_IS_THE_DMS)
-    model = request.model or settings.openai_model
+    model = request.model or settings.model_helper
     depth = request.depth.to_domain()
 
     # A fresh agent every time: generation has no conversation to leak in.
@@ -243,7 +247,7 @@ async def generate(http: Request, request: GenerateRequest) -> dict:
 
     try:
         result = await generator.generate(
-            agent.openai,
+            chat_client(),
             kind=request.kind,
             subject=request.subject,
             retrieval=retrieval,
@@ -259,7 +263,7 @@ async def generate(http: Request, request: GenerateRequest) -> dict:
     # Same placement as the chat card: `place_it` refines `suggest_anchor`, which
     # is often wrong (it files a journey where the party arrives).
     anchor, chapters = canon_context.suggest_anchor(retrieval)
-    anchor = await _placed(agent.openai, request.subject,
+    anchor = await _placed(chat_client(), request.subject,
                            str(result.as_dict().get("body") or ""),
                            retrieval, model) or anchor
     return result.as_dict() | {
@@ -291,7 +295,7 @@ async def find_elements(http: Request, request: FindElementsRequest) -> dict:
     feed the card's review.
     """
     dm_only(http, request.campaign or "", _ASSISTANT_IS_THE_DMS)
-    model = request.model or settings.openai_model
+    model = request.model or settings.model_helper
     depth = request.depth.to_domain()
     if not request.body.strip():
         return {"elements": [], "edges": [], "dropped": {}}
@@ -308,7 +312,7 @@ async def find_elements(http: Request, request: FindElementsRequest) -> dict:
     )
     retrieval = agent._retrieve_canon(request.subject)
     elements, edges, dropped, error = await generator.annotate(
-        agent.openai,
+        chat_client(),
         body=request.body,
         retrieval=retrieval,
         depth=depth,
