@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from backend.canon import ids as canon_ids
+
 #: Everything a campaign writes.
 CAMPAIGN_PLANE = "campaign"
 
@@ -20,8 +22,8 @@ AUTHORED = "authored"
 
 #: Read by the DM and judged wrong. A status, not a deletion, so `derive_edges` does
 #: not re-propose it and "not looked at" stays distinct from "said no". Never surfaced:
-#: read queries exclude it (`split_by_status` would only dim it).
-REJECTED = "rejected"
+#: read queries exclude it. Canon owns the value, since canon's reads filter on it.
+REJECTED = canon_ids.REJECTED
 
 #: The campaign's first section; exists iff the chain is non-empty.
 STARTS_AT = "STARTS_AT"

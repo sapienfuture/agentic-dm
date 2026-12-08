@@ -17,8 +17,8 @@ from pydantic import BaseModel, Field, field_validator
 from backend.agents import canon_context, generator
 from backend.agents.dm_agent import DMAgent, DMResponse
 from backend.api.routes.homebrew import dm_only
+from backend.campaign.overlay import CampaignRetriever
 from backend.canon import books
-from backend.canon.retrieval import CanonRetriever
 from backend.core import pricing
 from backend.core.config import settings
 
@@ -93,7 +93,7 @@ class ChatRequest(BaseModel):
     message: str
     session_id: str = "lab"
     model: str | None = None
-    #: The one book this session runs (see `CanonRetriever`).
+    #: The one book this session runs (see `CanonRetriever`, which `CampaignRetriever` wraps).
     book: str = "cos"
     #: Campaign material alongside canon; None (default) means canon only.
     campaign: str | None = None
@@ -232,7 +232,7 @@ async def generate(http: Request, request: GenerateRequest) -> dict:
     agent = DMAgent(
         model=model,
         depth=depth,
-        canon=CanonRetriever(
+        canon=CampaignRetriever(
             limit=depth.passages,
             passage_width=depth.passage_width,
             book=request.book,
@@ -299,7 +299,7 @@ async def find_elements(http: Request, request: FindElementsRequest) -> dict:
     agent = DMAgent(
         model=model,
         depth=depth,
-        canon=CanonRetriever(
+        canon=CampaignRetriever(
             limit=depth.passages,
             passage_width=depth.passage_width,
             book=request.book,
@@ -408,7 +408,7 @@ def _agent_for(
     rebuilt = DMAgent(
         model=model,
         depth=depth,
-        canon=CanonRetriever(
+        canon=CampaignRetriever(
             limit=depth.passages,
             passage_width=depth.passage_width,
             book=book,

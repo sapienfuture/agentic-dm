@@ -14,6 +14,7 @@ from backend.agents import canon_context
 from backend.campaign import homebrew, store
 from backend.campaign.chain import seed_plan
 from backend.campaign.model import CAMPAIGN_PLANE, Campaign, is_campaign_id
+from backend.campaign.overlay import CampaignRetriever
 from backend.canon.retrieval import PATH_FOCUS, CanonRetriever
 from backend.core.database import neo4j_session
 
@@ -105,7 +106,7 @@ SCENE_SECTION = f"hb:{SLUG}:corsair-boarding#0"
 
 
 def _passages(campaign):
-    return CanonRetriever(book=BOOK, limit=6, campaign=campaign).retrieve(QUESTION).passages
+    return CampaignRetriever(campaign, book=BOOK, limit=6).retrieve(QUESTION).passages
 
 
 class TestTheRideAlong:
@@ -141,12 +142,12 @@ class TestTheCitationsSayWhose:
     def test_the_type_is_read_off_the_passage(self, overlaid):
         """It was the constant "canon" on every citation, which stopped being
         true the moment a DM's own material could be cited beside the book."""
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(QUESTION)
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(QUESTION)
         kinds = {s["type"] for s in canon_context.sources(result)}
         assert kinds == {"canon", "campaign"}
 
     def test_a_rider_says_what_it_rode_with(self, overlaid):
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(QUESTION)
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(QUESTION)
         rider = next(s for s in canon_context.sources(result) if s["type"] == "campaign")
         assert rider["rode_with"] == ANCHOR
 
@@ -185,7 +186,7 @@ class TestContaminationTwo:
 
     def test_and_does_resolve_with_one(self, overlaid):
         """The other half: scoping must SCOPE, not merely exclude everything."""
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "tell me about Corsair Boarding"
         )
         assert any(a.entity_id.startswith("hb:") for a in result.anchors)
@@ -207,7 +208,14 @@ class TestTheEvalHarnessesAreCampaignLess:
             assert "campaign=" not in text, f"{name} constructs a campaign retriever"
 
     def test_the_default_is_no_campaign(self):
-        assert CanonRetriever(book="cos").campaign is None
+        assert CampaignRetriever(book="cos").campaign is None
+
+    def test_the_canon_retriever_has_no_campaign_door_at_all(self):
+        """Canon reads books only; a campaign reaches it through `CampaignRetriever`."""
+        import inspect
+
+        assert "campaign" not in inspect.signature(CanonRetriever).parameters
+        assert not hasattr(CanonRetriever(book="cos"), "campaign")
 
 
 class TestANamedCampaignEntityBringsItsOwnProse:
@@ -223,7 +231,7 @@ class TestANamedCampaignEntityBringsItsOwnProse:
     """
 
     def test_the_scene_comes_back_when_named(self, overlaid):
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "tell me about Corsair Boarding"
         )
         campaign = [p for p in result.passages if p.origin == "campaign"]
@@ -233,7 +241,7 @@ class TestANamedCampaignEntityBringsItsOwnProse:
     def test_it_is_not_a_ride_along(self, overlaid):
         """Distinguished from the positional path: this passage rode with
         nothing, because the question named it outright."""
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "tell me about Corsair Boarding"
         )
         named = [p for p in result.passages if p.origin == "campaign" and not p.rode_with]
@@ -244,7 +252,7 @@ class TestANamedCampaignEntityBringsItsOwnProse:
         inside them, and nothing here is blended. A DM who asks about a thing
         they made should not read eight keyword hits from the book before their
         own write-up of it -- which is where it was landing."""
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "tell me about Corsair Boarding"
         )
         assert result.passages[0].origin == "campaign"
@@ -253,7 +261,7 @@ class TestANamedCampaignEntityBringsItsOwnProse:
         """Only when a CAMPAIGN entity was named. A scene of yours mentioning
         Strahd is not a better answer about Strahd than the chapter he is in,
         so the rule is narrow on purpose."""
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             QUESTION
         )
         assert result.passages[0].origin == "canon"
@@ -280,14 +288,14 @@ class TestAStubDoesNotReadAsAbsent:
     """
 
     def test_the_record_travels_with_the_retrieval(self, overlaid):
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "tell me about Corsair Boarding"
         )
         assert result.campaign_entities
         assert result.campaign_entities[0]["name"] == "Corsair Boarding"
 
     def test_the_model_is_told_it_is_the_dms_own(self, overlaid):
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "tell me about Corsair Boarding"
         )
         block = canon_context.render(result)
@@ -370,7 +378,7 @@ class TestLinkingACanonEntityIntoAScene:
                      {"n": self.CANON_NAME.lower()})
 
     def test_asking_about_the_book_s_npc_surfaces_the_scene(self, linked):
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             f"tell me about {self.CANON_NAME}"
         )
         campaign = [p for p in result.passages if p.origin == "campaign"]
@@ -407,7 +415,7 @@ class TestLinkingACanonEntityIntoAScene:
         ]
         with_campaign = [
             p.section_id
-            for p in CanonRetriever(book=BOOK, limit=6, campaign=SLUG)
+            for p in CampaignRetriever(SLUG, book=BOOK, limit=6)
             .retrieve(question)
             .passages
             if not p.section_id.startswith("hb:")
@@ -425,7 +433,7 @@ class TestYourOwnNamesAreMatchedCaseFolded:
     existed and offered to write one."""
 
     def test_a_lower_case_mention_of_your_own_scene_resolves(self, overlaid):
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "lets revisit the corsair boarding"
         )
         assert any(is_campaign_id(a.entity_id) for a in result.anchors)
@@ -448,7 +456,7 @@ class TestYourOwnNamesAreMatchedCaseFolded:
         # was an uncommitted transaction, not a missing bookmark.
         ).consume()
         try:
-            result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+            result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
                 "what does Pytest Warden Kessel know about the corsair boarding"
             )
             ids = [a.entity_id for a in result.anchors]
@@ -469,7 +477,7 @@ class TestYourOwnNamesAreMatchedCaseFolded:
         have found nothing. Folding case for a campaign name is the normal
         rule now, not a rescue, and labelling it as one would teach a reader to
         distrust an answer that is fine."""
-        result = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        result = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "lets revisit the corsair boarding"
         )
         assert not result.loose
@@ -484,7 +492,7 @@ class TestWhatTheDMHasOpenBiasesRetrieval:
         """"give me a cast of enemies" resolves no name and fell straight to
         Lucene, returning hits from unrelated adventures — and it is exactly
         the question a DM asks with the scene open in front of them."""
-        r = CanonRetriever(book=BOOK, limit=6, campaign=SLUG)
+        r = CampaignRetriever(SLUG, book=BOOK, limit=6)
         blind = r.retrieve("give me a cast of enemies")
         led = r.retrieve("give me a cast of enemies", focus=SCENE_SECTION)
         assert not any(a.path == PATH_FOCUS for a in blind.anchors)
@@ -493,7 +501,7 @@ class TestWhatTheDMHasOpenBiasesRetrieval:
     def test_what_the_question_names_keeps_its_place(self, overlaid):
         """The rule is lexicographic. A focus anchor can only be appended
         after everything the DM actually typed has resolved."""
-        led = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        led = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "tell me about Corsair Boarding", focus=SCENE_SECTION
         )
         typed = [a for a in led.anchors if a.path != PATH_FOCUS]
@@ -504,7 +512,7 @@ class TestWhatTheDMHasOpenBiasesRetrieval:
         """An invisible bias is indistinguishable from the tool quietly
         getting worse. A passage here because of the screen carries its own
         label, exactly as a keyword hit does."""
-        led = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        led = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "give me a cast of enemies", focus=SCENE_SECTION
         )
         assert any(p.path == PATH_FOCUS for p in led.passages)
@@ -512,13 +520,13 @@ class TestWhatTheDMHasOpenBiasesRetrieval:
     def test_the_open_prose_travels_whole_and_apart(self, overlaid):
         """Not among the ranked passages — it is not competing for a slot, it
         is here because they are looking at it."""
-        led = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(
+        led = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(
             "what happens next", focus=SCENE_SECTION
         )
         assert led.focus_prose is not None
         assert led.focus_prose["section_id"] == SCENE_SECTION
 
     def test_no_focus_is_the_behaviour_that_came_before(self, overlaid):
-        blind = CanonRetriever(book=BOOK, limit=6, campaign=SLUG).retrieve(QUESTION)
+        blind = CampaignRetriever(SLUG, book=BOOK, limit=6).retrieve(QUESTION)
         assert blind.focus_prose is None
         assert not any(p.path == PATH_FOCUS for p in blind.passages)

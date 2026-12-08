@@ -1,0 +1,333 @@
+# Rules retrieval evaluation set: the 2024 Basic Rules (SRD 5.2.1).
+#
+# HOW THIS WAS BUILT. Every question was written while reading the SRD 5.2.1
+# text extraction, BEFORE retrieval was run against it and without looking at
+# what the graph holds. Questions authored against the graph would measure
+# nothing. This file is committed on its own, ahead of any scored run, so the
+# history shows the questions were not tuned. After the first scored run the
+# questions and gold are FROZEN: no edits to either (a gold id that names no
+# section at all is the one exception, and is fixed before scoring and said so
+# in the commit).
+#
+# GOLD IS IDS, NEVER PROSE. `sections` is the section a DM would read to answer.
+# Ids are `srd52:<chapter-slug>/<entry-slug>` (written by load_srd.py), so they
+# do not shift when the reader finds one more entry. `note` paraphrases in my
+# own words (nothing scores against it); `anchor_hint` is the name a reader
+# would expect to resolve and is diagnostic only. `needs` is the author's
+# prediction of the answering path (graph = a name, text = words), made before
+# any run and never backfilled.
+#
+# MIX: 10 spells, 9 conditions and glossary terms, 6 actions, 5 magic items,
+# 12 plain-language questions that name no rule, and 2 the SRD cannot answer
+# (`needs: none`, empty `sections`): correct only when nothing comes back.
+# Weapons and armor are tables in the SRD, not entries, so equipment is
+# covered through magic items and the glossary until the reader loads tables.
+
+questions:
+  - id: r01
+    question: "How big is the blast of Fireball, and what saving throw does it call for?"
+    sections: ["srd52:spells/fireball"]
+    anchor_hint: "Fireball"
+    needs: graph
+    note: "Burst radius, Dexterity save, fire damage."
+
+  - id: r02
+    question: "How much does Cure Wounds heal, and what does it need to touch?"
+    sections: ["srd52:spells/cure-wounds"]
+    anchor_hint: "Cure Wounds"
+    needs: graph
+    note: "Touch spell that restores hit points."
+
+  - id: r03
+    question: "How many darts does Magic Missile make and can they miss?"
+    sections: ["srd52:spells/magic-missile"]
+    anchor_hint: "Magic Missile"
+    needs: graph
+    note: "Auto-hitting force darts."
+
+  - id: r04
+    question: "What does Counterspell do and what is its casting time?"
+    sections: ["srd52:spells/counterspell"]
+    anchor_hint: "Counterspell"
+    needs: graph
+    note: "Reaction that interrupts a spell."
+
+  - id: r05
+    question: "How far does Misty Step let me teleport?"
+    sections: ["srd52:spells/misty-step"]
+    anchor_hint: "Misty Step"
+    needs: graph
+    note: "Short teleport as a bonus action."
+
+  - id: r06
+    question: "What does Hold Person do to a humanoid that fails its save?"
+    sections: ["srd52:spells/hold-person"]
+    anchor_hint: "Hold Person"
+    needs: graph
+    note: "Paralyzes a humanoid."
+
+  - id: r07
+    question: "How much damage does Fire Bolt do and how does it scale with level?"
+    sections: ["srd52:spells/fire-bolt"]
+    anchor_hint: "Fire Bolt"
+    needs: graph
+    note: "Cantrip, ranged spell attack."
+
+  - id: r08
+    question: "What does Eldritch Blast do?"
+    sections: ["srd52:spells/eldritch-blast"]
+    anchor_hint: "Eldritch Blast"
+    needs: graph
+    note: "Force cantrip with multiple beams at higher levels."
+
+  - id: r09
+    question: "How long can someone be dead for Revivify to bring them back?"
+    sections: ["srd52:spells/revivify"]
+    anchor_hint: "Revivify"
+    needs: graph
+    note: "Short window after death, costs a diamond component."
+
+  - id: r10
+    question: "What does Detect Magic let me sense, and how far?"
+    sections: ["srd52:spells/detect-magic"]
+    anchor_hint: "Detect Magic"
+    needs: graph
+    note: "Ritual; senses magic nearby."
+
+  - id: r11
+    question: "What does the Blinded condition do to my attacks?"
+    sections: ["srd52:rules-glossary/blinded-condition"]
+    anchor_hint: "Blinded [Condition]"
+    needs: graph
+    note: "Cannot see; attack penalties."
+
+  - id: r12
+    question: "What happens to a creature that is Grappled?"
+    sections: ["srd52:rules-glossary/grappled-condition"]
+    anchor_hint: "Grappled [Condition]"
+    needs: graph
+    note: "Speed 0 and escape rules."
+
+  - id: r13
+    question: "What does it mean to be Prone, and how do I stand up?"
+    sections: ["srd52:rules-glossary/prone-condition"]
+    anchor_hint: "Prone [Condition]"
+    needs: graph
+    note: "Crawling and standing costs."
+
+  - id: r14
+    question: "What can a Paralyzed creature do?"
+    sections: ["srd52:rules-glossary/paralyzed-condition"]
+    anchor_hint: "Paralyzed [Condition]"
+    needs: graph
+    note: "Incapacitated; automatic fails."
+
+  - id: r15
+    question: "What does the Frightened condition stop me from doing?"
+    sections: ["srd52:rules-glossary/frightened-condition"]
+    anchor_hint: "Frightened [Condition]"
+    needs: graph
+    note: "Disadvantage and no approaching the source."
+
+  - id: r16
+    question: "How does Exhaustion work and what happens at level six?"
+    sections: ["srd52:rules-glossary/exhaustion-condition"]
+    anchor_hint: "Exhaustion [Condition]"
+    needs: graph
+    note: "Stacking levels with penalties; death."
+
+  - id: r17
+    question: "What do I have to do to keep Concentration on a spell?"
+    sections: ["srd52:rules-glossary/concentration"]
+    anchor_hint: "Concentration"
+    needs: graph
+    note: "Constitution saves when damaged."
+
+  - id: r18
+    question: "How much does cover add to my armor class?"
+    sections: ["srd52:rules-glossary/cover"]
+    anchor_hint: "Cover"
+    needs: graph
+    note: "Half, three-quarters and total cover."
+
+  - id: r19
+    question: "What is a Critical Hit and how is its damage worked out?"
+    sections: ["srd52:rules-glossary/critical-hit"]
+    anchor_hint: "Critical Hit"
+    needs: graph
+    note: "Natural 20; double the dice."
+
+  - id: r20
+    question: "What does the Dash action give me?"
+    sections: ["srd52:rules-glossary/dash-action"]
+    anchor_hint: "Dash [Action]"
+    needs: graph
+    note: "Extra movement."
+
+  - id: r21
+    question: "What does taking the Disengage action do?"
+    sections: ["srd52:rules-glossary/disengage-action"]
+    anchor_hint: "Disengage [Action]"
+    needs: graph
+    note: "No opportunity attacks this turn."
+
+  - id: r22
+    question: "What does the Dodge action do?"
+    sections: ["srd52:rules-glossary/dodge-action"]
+    anchor_hint: "Dodge [Action]"
+    needs: graph
+    note: "Attacks against me have disadvantage."
+
+  - id: r23
+    question: "How does the Help action work?"
+    sections: ["srd52:rules-glossary/help-action"]
+    anchor_hint: "Help [Action]"
+    needs: graph
+    note: "Advantage for an ally."
+
+  - id: r24
+    question: "What do I need to make a Hide action work?"
+    sections: ["srd52:rules-glossary/hide-action"]
+    anchor_hint: "Hide [Action]"
+    needs: graph
+    note: "Stealth check and cover."
+
+  - id: r25
+    question: "How does the Ready action work?"
+    sections: ["srd52:rules-glossary/ready-action"]
+    anchor_hint: "Ready [Action]"
+    needs: graph
+    note: "Prepare a trigger and a reaction."
+
+  - id: r26
+    question: "What can a Bag of Holding carry?"
+    sections: ["srd52:magic-items/bag-of-holding"]
+    anchor_hint: "Bag of Holding"
+    needs: graph
+    note: "Extradimensional storage."
+
+  - id: r27
+    question: "How much does a Potion of Healing restore?"
+    sections: ["srd52:magic-items/potions-of-healing"]
+    anchor_hint: "Potion of Healing"
+    needs: graph
+    note: "Dice of healing, by potency."
+
+  - id: r28
+    question: "What does a Cloak of Protection give me?"
+    sections: ["srd52:magic-items/cloak-of-protection"]
+    anchor_hint: "Cloak of Protection"
+    needs: graph
+    note: "Bonus to AC and saves."
+
+  - id: r29
+    question: "What does a Ring of Protection give me?"
+    sections: ["srd52:magic-items/ring-of-protection"]
+    anchor_hint: "Ring of Protection"
+    needs: graph
+    note: "Bonus to AC and saves."
+
+  - id: r30
+    question: "How many charges does a Wand of Magic Missiles have?"
+    sections: ["srd52:magic-items/wand-of-magic-missiles"]
+    anchor_hint: "Wand of Magic Missiles"
+    needs: graph
+    note: "Charges and recharge."
+
+  - id: r31
+    question: "Can I attack twice in one turn?"
+    sections: ["srd52:rules-glossary/attack-action"]
+    anchor_hint: "attack action"
+    needs: text
+    note: "The Attack action gives one attack; features add more."
+
+  - id: r32
+    question: "What happens when I start my turn at zero hit points?"
+    sections: ["srd52:rules-glossary/death-saving-throw"]
+    anchor_hint: "death saving throw"
+    needs: text
+    note: "Death saving throws for player characters."
+
+  - id: r33
+    question: "The monsters ambushed us before anyone could react. What does that do to initiative?"
+    sections: ["srd52:rules-glossary/surprise"]
+    anchor_hint: "surprise"
+    needs: text
+    note: "Surprised creatures roll initiative with disadvantage."
+
+  - id: r34
+    question: "How long do I have to sleep to get all my abilities back?"
+    sections: ["srd52:rules-glossary/long-rest"]
+    anchor_hint: "long rest"
+    needs: text
+    note: "Eight hours with at least six asleep."
+
+  - id: r35
+    question: "What happens if the party runs out of water in the desert?"
+    sections: ["srd52:rules-glossary/dehydration-hazard"]
+    anchor_hint: "dehydration hazard"
+    needs: text
+    note: "Daily water and exhaustion."
+
+  - id: r36
+    question: "Can I knock an enemy out instead of killing them?"
+    sections: ["srd52:rules-glossary/knocking-out-a-creature"]
+    anchor_hint: "knocking out a creature"
+    needs: text
+    note: "Drop to one hit point with a melee attack."
+
+  - id: r37
+    question: "How do I stop a dying ally from rolling death saves?"
+    sections: ["srd52:rules-glossary/stable"]
+    anchor_hint: "stable"
+    needs: text
+    note: "A stable creature has zero hit points and no death saves."
+
+  - id: r38
+    question: "What does it mean when a monster is half dead?"
+    sections: ["srd52:rules-glossary/bloodied"]
+    anchor_hint: "bloodied"
+    needs: text
+    note: "Half its hit points or fewer."
+
+  - id: r39
+    question: "If I'm resistant to fire, how much damage do I take from it?"
+    sections: ["srd52:rules-glossary/resistance"]
+    anchor_hint: "resistance"
+    needs: text
+    note: "Damage of that type is halved."
+
+  - id: r40
+    question: "How much weight can my character haul before slowing down?"
+    sections: ["srd52:rules-glossary/carrying-capacity"]
+    anchor_hint: "carrying capacity"
+    needs: text
+    note: "Strength times a size multiplier; dragging limits speed."
+
+  - id: r41
+    question: "How can I talk a hostile guard into letting us pass?"
+    sections: ["srd52:rules-glossary/influence-action"]
+    anchor_hint: "influence action"
+    needs: text
+    note: "Social interaction using the Influence action."
+
+  - id: r42
+    question: "Do I need to bond with a magic item before using it?"
+    sections: ["srd52:rules-glossary/attunement"]
+    anchor_hint: "attunement"
+    needs: text
+    note: "Attunement to at most three items."
+
+  - id: r43
+    question: "What does the Absorb Elements spell do?"
+    sections: []
+    book: srd52
+    needs: none
+    note: "Not in the SRD; nothing confident should come back."
+
+  - id: r44
+    question: "How do an Artificer's infusions work?"
+    sections: []
+    book: srd52
+    needs: none
+    note: "Not in the SRD; nothing confident should come back."

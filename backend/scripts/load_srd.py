@@ -93,6 +93,7 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
     prefix = prefix or doc.prefix
     # Names collide across kinds (`Shield`), so a repeat takes a suffix and is counted.
     seen: Counter[str] = Counter()
+    seen_here: Counter[tuple[str, str]] = Counter()
     totals: dict = {}
     with neo4j_session() as session:
         removed = session.execute_write(
@@ -126,7 +127,11 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
                 slug = f"{slug}-{seen[slug]}"
                 duplicates += 1
             entity_id = f"{prefix}:{slug}"
-            section_id = f"{prefix}:{chapter_slug}#{index}"
+            section_slug = slugify(entry.name)
+            seen_here[(chapter_slug, section_slug)] += 1
+            if seen_here[(chapter_slug, section_slug)] > 1:
+                section_slug += f"-{seen_here[(chapter_slug, section_slug)]}"
+            section_id = f"{prefix}:{chapter_slug}/{section_slug}"
             session.execute_write(lambda tx, e=entry, eid=entity_id,
                                   sid=section_id, cid=chapter_id,
                                   i=index: tx.run(

@@ -193,3 +193,24 @@ def test_planting_canon_to_agents_on_the_real_tree_fails(tmp_path):
         )
         for p in problems
     ), problems
+
+
+def test_planting_canon_to_campaign_on_the_real_tree_fails(tmp_path):
+    """Rules lookup stands apart from campaign data (milestone 1): canon reads books
+    only, and a campaign's material reaches it as data, never as an import."""
+    shutil.copytree(
+        ROOT / "backend", tmp_path / "backend", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    shutil.copytree(ROOT / "docs", tmp_path / "docs")
+    retrieval = tmp_path / "backend" / "canon" / "retrieval.py"
+    retrieval.write_text(
+        retrieval.read_text() + "\n\ndef _planted():\n    from backend.campaign import model\n"
+    )
+    problems = dm.check(tmp_path)
+    assert any(
+        p.startswith(
+            "unlisted link canon -> campaign: backend/canon/retrieval.py imports"
+            " backend/campaign/model.py"
+        )
+        for p in problems
+    ), problems

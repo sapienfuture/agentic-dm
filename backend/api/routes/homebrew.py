@@ -678,7 +678,7 @@ async def draft_expansion(http: Request, request: DraftRequest) -> dict:
     """
     may_touch(http, request.campaign)
     from backend.agents import canon_context, generator
-    from backend.canon.retrieval import CanonRetriever
+    from backend.campaign.overlay import CampaignRetriever
     from backend.core.config import settings
 
     with read_only_session() as session:
@@ -709,7 +709,7 @@ async def draft_expansion(http: Request, request: DraftRequest) -> dict:
         )
 
     book = (campaign.books[0] if campaign and campaign.books else "cos")
-    retriever = CanonRetriever(book=book, campaign=request.campaign)
+    retriever = CampaignRetriever(request.campaign, book=book)
     retrieval = retriever.retrieve(element["name"])
 
     told = [f"{element['name']} is {element['role'] or 'something this table made'}"]

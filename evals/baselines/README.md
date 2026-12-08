@@ -119,3 +119,13 @@ Every current failure is the same shape: **the answer is right and uncited.**
 b03 quotes the Golden Vault's motto verbatim and fails on citation alone. The
 one exception, b06, traces to a retrieval miss the other suite already
 records (k11, same section), which is the two instruments agreeing.
+
+## rules-first-hit.json (the rules eval, `evals/rules-questions.yaml`)
+
+The CI `rules eval` job loads the SRD 5.2.1 into the test graph, scores the 44
+questions, and fails if first-hit, top-3 or any question's first-hit falls
+below this file. Ids and outcomes only, no book text. A rise: re-save it in the
+same PR (`eval_retrieval --questions evals/rules-questions.yaml --save
+evals/baselines/rules-first-hit.json`). The job runs it with embeddings off
+(names and words). The blended score, with embeddings on, has its own file,
+`rules-first-hit-blended.json`, saved the same way with `--embeddings on`.
