@@ -53,3 +53,9 @@ def may_write(tx, *, slug: str, reader: str) -> bool:
 def may_claim(tx, *, slug: str, reader: str) -> bool:
     """An identified reader's first write on an unowned table makes it theirs."""
     return bool(reader) and not ownership.owner_of(tx, slug)
+
+
+def claim(tx, *, slug, reader) -> tuple[bool, str]:
+    """Claim an unowned table: (won, owner). Lost when another reader committed first."""
+    owner = ownership.claim(tx, slug, reader)
+    return ownership.may_write(owner, reader), owner

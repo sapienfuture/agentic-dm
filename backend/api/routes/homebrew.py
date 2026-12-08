@@ -264,16 +264,16 @@ def guard(http: Request, campaign: str) -> str:
                 access.may_claim(tx, slug=campaign, reader=reader),
                 ownership.owner_of(tx, campaign))
 
+    refused = HTTPException(status_code=403, detail=f"{campaign!r} belongs to another reader")
     with neo4j_session() as session:
         allowed, claimable, owner = session.execute_read(ask)
         if not allowed:
-            raise HTTPException(
-                status_code=403,
-                detail=f"{campaign!r} belongs to another reader",
-            )
+            raise refused
         if claimable:
-            owner = session.execute_write(
-                lambda tx: ownership.claim(tx, campaign, reader))
+            won, owner = session.execute_write(
+                lambda tx: access.claim(tx, slug=campaign, reader=reader))
+            if not won:
+                raise refused  # lost a claim race: another reader committed first
     return owner
 
 
