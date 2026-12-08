@@ -18,3 +18,6 @@ Never weaken a check to get green. These numbers only shrink. Changing a number,
 - Tests marked `corpus` skip in CI because the books are local; they are part of the skip count only where they use an explicit skip call.
 - Rules-eval scores in evals/baselines/ do not drop without a stated reason in the PR.
 - The no-weakening CI gate that enforces these counts is planned (PR B); until then they are checked by hand in each PR.
+
+## Recounting
+Run the four commands in the table from the repo root and compare. Baselines were last counted on 2026-12-08 at 265508f plus this PR (docs only, so counts are unchanged).
