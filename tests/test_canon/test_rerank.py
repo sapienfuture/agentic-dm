@@ -13,7 +13,7 @@ from backend.core.config import settings
 from backend.core.database import neo4j_session
 from backend.graph.schema import GRAPH_SCHEMA
 from backend.scripts.embed_sections import embed_book
-from tests.test_canon.test_fused_retrieval import CONCEPTS, DIMS  # noqa: F401
+from tests.test_canon.test_fused_retrieval import CONCEPTS, DIMS
 
 
 def _passage(section_id, text, heading="H"):
