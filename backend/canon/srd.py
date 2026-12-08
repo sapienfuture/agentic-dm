@@ -88,6 +88,8 @@ class DocSpec:
     statblock_size: float = 12.0
     #: The heading face also sets table heads: drop only the page number.
     keep_other_heading_font: bool = False
+    #: Face-name marker of small-caps runs (`A`+`cid` is one word), merged first.
+    small_caps_marker: str = ""
 
 
 #: A table, not a heuristic: guessing "the deepest heading" breaks when a
@@ -139,11 +141,47 @@ def is_heading(span: Span, spec: DocSpec = SRD51) -> int:
     return 0
 
 
+def _is_footer(span: Span, spec: DocSpec) -> bool:
+    # 5.2's footer face name is a prefix of its heading face's, which is never a footer.
+    if spec.heading_font in span.font:
+        return False
+    if not any(f in span.font for f in spec.footer_fonts):
+        return False
+    return spec.footer_size is None or abs(span.size - spec.footer_size) < 0.2
+
+
+def _is_statblock_name(span: Span, chapter_spec: Spec | None, spec: DocSpec) -> bool:
+    return bool(
+        chapter_spec and chapter_spec.statblock and spec.statblock_font in span.font
+        and abs(span.size - spec.statblock_size) < 0.2)
+
+
+def merge_small_caps(spans: list[Span], marker: str) -> list[Span]:
+    """One span per run of small-caps text, a space before each capital after a small letter."""
+    merged: list[Span] = []
+    previous: Span | None = None
+    for span in spans:
+        if marker not in span.font:
+            merged.append(span)
+            previous = None
+        elif previous is not None and previous.page == span.page:
+            gap = " " if span.size > previous.size else ""
+            merged[-1] = Span(f"{merged[-1].text}{gap}{span.text}", span.font,
+                              max(merged[-1].size, span.size), span.page)
+            previous = span
+        else:
+            merged.append(span)
+            previous = span
+    return merged
+
+
 def read_spans(spans: list[Span], spec: DocSpec = SRD51) -> Report:
     """Everything the SRD defines, with the prose that defines it.
 
     A heading wrapped across two lines is one heading.
     """
+    if spec.small_caps_marker:
+        spans = merge_small_caps(spans, spec.small_caps_marker)
     report = Report()
     chapter = ""
     #: The level-2 heading currently open, which is what `Spec.under` names.
@@ -151,16 +189,13 @@ def read_spans(spans: list[Span], spec: DocSpec = SRD51) -> Report:
     current: Entry | None = None
     pending_level = 0
     pending_page = 0
+    pending_statblock = False
 
     for span in spans:
         text = clean(span.text)
         if not text:
             continue
-        # 5.2's footer face name is a prefix of its heading face's.
-        if spec.heading_font not in span.font and any(
-                f in span.font for f in spec.footer_fonts) and (
-                spec.footer_size is None
-                or abs(span.size - spec.footer_size) < 0.2):
+        if _is_footer(span, spec):
             report.dropped_footers += 1
             continue
 
@@ -168,20 +203,24 @@ def read_spans(spans: list[Span], spec: DocSpec = SRD51) -> Report:
 
         # A stat block names itself in its own face: found by font, not level.
         # Before the page number: 5.2 sets both in one face.
-        if (chapter_spec and chapter_spec.statblock
-                and spec.statblock_font in span.font
-                and abs(span.size - spec.statblock_size) < 0.2):
+        if _is_statblock_name(span, chapter_spec, spec):
             if (chapter_spec.under_prefix
                     and not container.startswith(chapter_spec.under_prefix)):
                 report.passed_over += 1
                 continue
             if current is not None and current.name == text:
                 continue
+            if (pending_statblock and current is not None
+                    and current.page == span.page):
+                current.name = f"{current.name} {text}"
+                continue
             current = Entry(name=text, kind=chapter_spec.kind, chapter=chapter,
                             page=span.page)
             report.entries.append(current)
             pending_level = 0
+            pending_statblock = True
             continue
+        pending_statblock = False
 
         level = is_heading(span, spec)
         if level == 0 and spec.heading_font in span.font and (

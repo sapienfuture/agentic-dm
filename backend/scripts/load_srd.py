@@ -73,7 +73,7 @@ RETURN e.id AS id
 """
 
 
-def write_entry_aliases(tx, entity_id: str, name: str) -> None:
+def write_entry_alias(tx, entity_id: str, name: str) -> None:
     from backend.canon.aliases import WriteAlias, write_aliases
 
     write_aliases(tx, [WriteAlias(entity_id, form) for form in _aliases(name)],
@@ -107,9 +107,9 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
         for index, title in enumerate(report.chapters):
             slug = slugify(title)
             chapter_id = f"{prefix}:{slug}"
-            session.execute_write(lambda tx, i=index, t=title, s=slug,
+            session.execute_write(lambda tx, i=index, t=title,
                                   cid=chapter_id: tx.run(CHAPTER, {
-                                      "slug": prefix, "id": cid, "chapter": s,
+                                      "slug": prefix, "id": cid, "chapter": cid,
                                       "title": t, "index": i}).consume())
             chapters[title] = (chapter_id, slug)
 
@@ -127,17 +127,17 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
             section_id = f"{prefix}:{chapter_slug}#{index}"
             session.execute_write(lambda tx, e=entry, eid=entity_id,
                                   sid=section_id, cid=chapter_id,
-                                  cs=chapter_slug, i=index: tx.run(
+                                  i=index: tx.run(
                                       ENTRY_PLAIN % e.kind, {
                                           "chapter_id": cid, "section_id": sid,
                                           "entity_id": eid, "name": e.name,
                                           "text": e.text, "kind": e.kind,
-                                          "index": i, "chapter": cs,
+                                          "index": i, "chapter": cid,
                                           "edition": doc.edition,
                                           "mention_id": f"{eid}@{sid}",
                                       }).consume())
             session.execute_write(lambda tx, eid=entity_id, n=entry.name:
-                                  write_entry_aliases(tx, eid, n))
+                                  write_entry_alias(tx, eid, n))
         totals["duplicate_names"] = duplicates
     return totals
 

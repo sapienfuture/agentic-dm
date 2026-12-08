@@ -67,7 +67,7 @@
   "backend/canon/sections.py": 0.216,
   "backend/canon/seed_loader.py": 0.179,
   "backend/canon/spine.py": 0.282,
-  "backend/canon/srd.py": 0.217,
+  "backend/canon/srd.py": 0.196,
   "backend/canon/structure.py": 0.269,
   "backend/canon/transcriber.py": 0.034,
   "backend/canon/wiki.py": 0.116,

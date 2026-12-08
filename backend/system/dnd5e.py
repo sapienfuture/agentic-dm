@@ -54,6 +54,7 @@ SRD52 = DocSpec(
     statblock_font="GillSans-SemiBold",
     statblock_size=14.8,
     keep_other_heading_font=True,
+    small_caps_marker="-SC",
     entries={
         "Spells": Spec("SPELL", under=("Spell Descriptions",), level=4),
         "Rules Glossary": Spec("RULE", under=("Rules Definitions",), level=4),

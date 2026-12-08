@@ -95,3 +95,29 @@ class TestEntries:
                      span("AC 10"))
         assert [e.name for e in found.entries] == ["Animate Objects"]
         assert "AC 10" in found.entries[0].text
+
+
+class TestHeadingsTypesetInSmallCaps:
+    def test_a_small_caps_spell_name_is_one_entry(self):
+        """`Acid Splash` is set as `A` 12pt, `cid` 8.4pt, `S` 12pt, `plash` 8.4pt."""
+        sc = "GillSans-SemiBold-SC700"
+        found = read(
+            h("Spells", 1), h("Spell Descriptions", 2),
+            span("A", sc, 12.0), span("cid", sc, 8.4),
+            span("S", sc, 12.0), span("plash", sc, 8.4),
+            span("You hurl a bubble."))
+        assert [e.name for e in found.entries] == ["Acid Splash"]
+        assert found.entries[0].text == "You hurl a bubble."
+
+
+class TestStatBlockNamesWrap:
+    def test_a_stat_block_name_wrapped_onto_two_lines_is_one_monster(self):
+        found = read(h("Monsters A-Z", 1), h("Gray Ooze", 2),
+                     span("Gray", HEAD, 14.8), span("Ooze", HEAD, 14.8),
+                     span("AC 8"))
+        assert [e.name for e in found.entries] == ["Gray Ooze"]
+
+    def test_the_same_name_twice_in_a_row_is_still_one_monster(self):
+        found = read(h("Monsters A-Z", 1), span("Ape", HEAD, 14.8),
+                     span("Ape", HEAD, 14.8), span("AC 12"))
+        assert [e.name for e in found.entries] == ["Ape"]

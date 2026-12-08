@@ -68,7 +68,7 @@ def test_a_condition_answers_to_its_bare_name_too(session):
     assert {"Blinded [Condition]", "Blinded", "Fireball"} <= names
 
 
-def test_reloading_one_document_leaves_the_other_alone(session):
+def test_two_documents_with_the_same_chapter_titles_load_side_by_side_and_reload_alone(session):
     write(_report(), DOCUMENTS["srd51"], prefix=f"{PREFIX}-a")
     write(_report(), DOCUMENTS["srd52"], prefix=f"{PREFIX}-b")
     write(_report(), DOCUMENTS["srd52"], prefix=f"{PREFIX}-b")

@@ -52,6 +52,6 @@ def test_every_entry_has_prose(report):
 
 
 def test_the_page_number_and_footer_are_what_is_dropped(report):
-    # 364 pages: one footer and one number per page, a few pages without.
-    assert 300 <= report.dropped_footers <= 400
-    assert 300 <= report.dropped_page_numbers <= 400
+    # 364 pages: one page number each, and a footer on each plus a few same-face spans.
+    assert 364 <= report.dropped_footers <= 450
+    assert report.dropped_page_numbers == 364
