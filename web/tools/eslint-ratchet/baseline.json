@@ -1,0 +1,19 @@
+[
+  "src/app/c/[campaign]/party/page.tsx::max-lines",
+  "src/app/c/[campaign]/party/page.tsx::max-lines-per-function::DmParty",
+  "src/app/c/[campaign]/play/page.tsx::max-lines-per-function::PlayPage",
+  "src/app/c/[campaign]/s/[id]/page.tsx::max-lines-per-function::SectionPage",
+  "src/components/ChatPane.tsx::max-lines-per-function::ChatPane",
+  "src/components/ClusterReview.tsx::max-lines-per-function::ClusterReview",
+  "src/components/GenerationCard.tsx::complexity::GenerationCard",
+  "src/components/GenerationCard.tsx::max-lines-per-function::GenerationCard",
+  "src/components/Meters.tsx::complexity::RetrievalPanel",
+  "src/components/RunningOrder.tsx::max-lines-per-function::RunningOrder",
+  "src/components/SectionReader.tsx::complexity::SectionReader",
+  "src/components/SectionReader.tsx::max-lines",
+  "src/components/SectionReader.tsx::max-lines-per-function::SectionReader",
+  "src/components/SubgraphPanel.tsx::complexity::SubgraphPanel",
+  "src/components/product/EntityProfile.tsx::complexity::EntityProfile",
+  "src/components/product/EntityProfile.tsx::max-lines-per-function::EntityProfile",
+  "src/lib/api.ts::max-lines"
+]

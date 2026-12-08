@@ -1,0 +1,8 @@
+{
+  "name": "knip-tool",
+  "private": true,
+  "description": "Dead-code check. Kept apart from the app's package.json on purpose: the app's dependencies do not change for a guard.",
+  "devDependencies": {
+    "knip": "6.53.0"
+  }
+}

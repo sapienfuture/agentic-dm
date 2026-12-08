@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/app/**/{page,layout,loading,error,global-error,not-found,template,default,route,middleware}.{ts,tsx}",
+    "src/middleware.ts",
+    "src/proxy.ts",
+    "src/instrumentation.ts",
+    "next.config.ts",
+    "vitest.config.ts",
+    "vitest.setup.ts",
+    "eslint.config.mjs",
+    "eslint.ratchet.config.mjs",
+    "postcss.config.mjs",
+    "src/**/*.test.{ts,tsx}",
+    "scripts/**/*.{mjs,js,cjs,ts}"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{mjs,js,cjs,ts}"]
+}

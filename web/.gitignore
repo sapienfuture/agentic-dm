@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Knip tool install (web/tools/knip)
+/tools/knip/node_modules
