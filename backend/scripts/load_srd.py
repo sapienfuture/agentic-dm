@@ -61,12 +61,10 @@ MERGE (b)-[:HAS_CHAPTER]->(c)
 RETURN c.id AS id
 """
 
-#: Labels can't be Cypher parameters, so the kind is interpolated only after a
-#: check against this tuple.
+#: Labels can't be Cypher parameters: a kind is interpolated only if it is in here.
 KINDS = ("SPELL", "ITEM", "MONSTER", "RULE")
 
-#: One entry becomes a `:Section`, an `:Entity` and the `:Mention` joining them;
-#: without the mention `player/retrieval.py` can't reach the passage.
+#: Section, entity and the mention joining them, or `player/retrieval.py` can't reach it.
 
 ENTRY_PLAIN = """
 MATCH (c:Chapter {id:$chapter_id})
@@ -85,17 +83,14 @@ CREATE (s)-[:DESCRIBES]->(e)
 RETURN e.id AS id
 """
 
-ALIAS = """
-MATCH (e:Entity {id:$entity_id})
-MERGE (a:Alias {name:$name})
-ON CREATE SET a.normalized = $normalized, a.plane = 'canon'
-MERGE (a)-[:ALIAS_OF]->(e)
-"""
+
+def write_entry_alias(tx, entity_id: str, name: str) -> None:
+    from backend.canon.aliases import WriteAlias, write_aliases
+
+    write_aliases(tx, [WriteAlias(entity_id, name)], plane="canon")
 
 
 def load(pdf: Path, apply: bool) -> dict:
-    from backend.canon.aliases import normalize
-
     report = read(pdf)
     counts = Counter(e.kind for e in report.entries)
     totals = {
@@ -153,9 +148,7 @@ def load(pdf: Path, apply: bool) -> dict:
                                           "mention_id": f"{eid}@{sid}",
                                       }).consume())
             session.execute_write(lambda tx, eid=entity_id, n=entry.name:
-                                  tx.run(ALIAS, {
-                                      "entity_id": eid, "name": n,
-                                      "normalized": normalize(n)}).consume())
+                                  write_entry_alias(tx, eid, n))
         totals["duplicate_names"] = duplicates
     return totals
 

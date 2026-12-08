@@ -1574,10 +1574,10 @@ class TestAliases:
         assert self._resolve(graph, named("Stray")) == {stray}
 
     def test_the_backfills_cypher_normalisation_agrees_with_the_python_one(self, graph):
-        """`_BACKFILL_ALIASES` restates `normalize` in Cypher, because a Cypher
-        MERGE cannot call Python. That is two implementations of one rule, and
-        the only thing stopping them drifting is this test: the name below is
-        padded, mixed-case AND curly, so all three operations have to agree.
+        """The own-name backfill must fold exactly as `normalize` does. It once
+        restated the rule in Cypher; now it calls the one alias writer, and this
+        keeps it that way: the name below is padded, mixed-case AND curly, so all
+        three operations have to agree.
         """
         from backend.canon.aliases import normalize
 
@@ -1818,12 +1818,12 @@ class TestAliases:
     def test_an_alias_of_an_entity_that_is_not_there_raises(self, graph):
         """A `MATCH ... MERGE` that matches nothing writes nothing and says
         nothing, which is how an entity silently loses its own name."""
-        from backend.canon.writer import _write_alias
+        from backend.canon.writer import write_chapter_aliases
 
         write(graph, CHAPTER_A, [node("Church")], [])
         with pytest.raises(ValueError, match="alias endpoint missing"):
             graph.execute_write(
-                _write_alias, WriteAlias(f"{TEST_ID_PREFIX}nobody", named("Nobody"))
+                write_chapter_aliases, [WriteAlias(f"{TEST_ID_PREFIX}nobody", named("Nobody"))]
             )
 
     def test_resolving_a_name_never_reads_the_entitys_own_name_property(self, graph):

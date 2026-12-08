@@ -25,9 +25,8 @@ from backend.campaign.model import (
     campaign_prefix,
     mint_id,
 )
-from backend.canon.aliases import normalize
+from backend.canon.aliases import WriteAlias, write_aliases
 from backend.graph.schema import (
-    ALIAS_OF,
     DESCRIBES,
     IN_SECTION,
     LAYER_MAP,
@@ -188,24 +187,8 @@ def write(
             "kind": kind,
         },
     )
-    # `normalized` is required: `BY_ALIAS` matches on it, not `name`.
-    # MERGE on `name` alone (globally unique) and SET only ON CREATE, so an
-    # existing canon alias keeps its plane and just gains a second `ALIAS_OF`:
-    # canon stays unmutated, and deleting the entity leaves the alias standing.
-    tx.run(
-        f"""
-        MATCH (e:Entity {{id:$id}})
-        MERGE (a:Alias {{name:$name}})
-        ON CREATE SET a.normalized = $normalized, a.plane = $plane
-        MERGE (a)-[:{ALIAS_OF}]->(e)
-        """,
-        {
-            "id": entity_id,
-            "name": name,
-            "plane": CAMPAIGN_PLANE,
-            "normalized": normalize(name),
-        },
-    )
+    # A canon alias keeps its plane and gains a second `ALIAS_OF`.
+    write_aliases(tx, [WriteAlias(entity_id, name)], plane=CAMPAIGN_PLANE)
 
     # `generated_body` is kept beside `body` so "what did the DM change" is answerable.
     tx.run(
@@ -322,8 +305,7 @@ def delete(tx, *, slug: str, entity_id: str, log_path: Path | None = None) -> di
             )
             spliced = result["changed"]
 
-    # `:Alias` nodes are shared (one per spelling, across planes, campaigns and
-    # canon): delete the edge, and the node only if nothing else uses it.
+    # `:Alias` nodes are shared across planes: drop the edge, the node only if unused.
     orphaned = [
         r["name"]
         for r in tx.run(
@@ -466,20 +448,7 @@ def write_cluster(
                 "section": root.section_id,
             },
         )
-        tx.run(
-            f"""
-            MATCH (e:Entity {{id:$id}})
-            MERGE (a:Alias {{name:$name}})
-            ON CREATE SET a.normalized = $normalized, a.plane = $plane
-            MERGE (a)-[:{ALIAS_OF}]->(e)
-            """,
-            {
-                "id": element.entity_id,
-                "name": element.name,
-                "normalized": normalize(element.name),
-                "plane": CAMPAIGN_PLANE,
-            },
-        )
+        write_aliases(tx, [WriteAlias(element.entity_id, element.name)], plane=CAMPAIGN_PLANE)
         tx.run(
             f"""
             MATCH (e:Entity {{id:$e}}), (s:Section {{id:$s}})
