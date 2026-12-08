@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend import player
 from backend.api import auth
-from backend.api.routes.homebrew import dm_only, guard
+from backend.api.routes.homebrew import dm_only, guard, may_touch
 from backend.campaign import (
     assets,
     characters,
@@ -1169,7 +1169,7 @@ async def imagine_portrait(http: Request, request: ImagineRequest) -> dict:
     and nothing reaches the graph or disk until the DM presses keep. Drafts
     are not server state.
     """
-    guard(http, request.campaign)
+    may_touch(http, request.campaign)
     import base64
 
     from openai import AsyncOpenAI

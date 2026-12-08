@@ -36,6 +36,11 @@ WHERE (e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book))
 RETURN DISTINCT a.name AS name, e.id AS entity_id
 """
 
+def book_prefix(book: str | None) -> str | None:
+    """One book's id prefix: `cos:`, so a query never reaches `cosx`."""
+    return None if book is None else f"{book}:"
+
+
 #: Which entities a surface form names. Several is legitimate; the ambiguity travels.
 BY_ALIAS = """
 MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity)
@@ -1014,7 +1019,7 @@ class CanonRetriever:
         # Injected once, so no query can forget it.
         merged = {
             "plane": CANON_PLANE,
-            "book": f"{self.book}:",
+            "book": book_prefix(self.book),
             "book_slug": self.book,
             # None by default, making every campaign clause a no-op: evaluation
             # harnesses cannot be contaminated by campaign data.
