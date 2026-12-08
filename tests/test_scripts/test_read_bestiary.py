@@ -4,8 +4,7 @@ CI cannot have the books, so `layout_pdf` draws a small PDF of made-up monsters 
 book's shapes: a two-column page, 16 pt names, an italic level line, bold attack lines,
 indented trigger lines, a "Nastier Special" heading and the AC/PD/MD/HP bar with the
 baseline in small type beside the printed value. The real book is read only by the
-last test, which skips when the PDF isn't on the machine (so it skips in CI). It carries no
-`corpus` marker: that marker's skip asks Neo4j for canon, which a PDF test doesn't need.
+last test, a `corpus` test, which the suite skips where there is no canon (as in CI).
 """
 
 import json
@@ -267,17 +266,23 @@ def test_the_cache_path_is_gitignored_and_outside_the_diff():
     )
 
 
-GM_GUIDE = os.environ.get("GM_GUIDE_PDF") or next(
-    iter(sorted(Path("/mnt/project-files").glob("*Gamemaster-s-Guide*.pdf"))), None
-)
+def _guide() -> Path | None:
+    path = os.environ.get("GM_GUIDE_PDF")
+    found = (
+        [Path(path)]
+        if path
+        else sorted(Path("/mnt/project-files").glob("*Gamemaster-s-Guide*.pdf"))
+    )
+    return next((p for p in found if p.is_file()), None)
 
 
-@pytest.mark.skipif(
-    not GM_GUIDE or not Path(str(GM_GUIDE)).is_file(),
-    reason="needs the GM's Guide PDF (GM_GUIDE_PDF)",
-)
+@pytest.mark.corpus
 def test_real_chapter_coverage(tmp_path):
-    report = rb.run(Path(str(GM_GUIDE)), tmp_path / "monsters.json")
+    """Reads the real book, so it is a `corpus` test: the suite skips those where there is no
+    canon (CI). Set GM_GUIDE_PDF to the GM's Guide; it fails, not skips, if the PDF is missing."""
+    guide = _guide()
+    assert guide, "set GM_GUIDE_PDF to the GM's Guide 05-22 draft PDF"
+    report = rb.run(guide, tmp_path / "monsters.json")
     assert report["found"] >= 120
     assert report["read"] >= 0.9 * report["found"]
     # every block read has a baseline row, so it is either within or on the check list
