@@ -26,7 +26,8 @@ If handed the author's conclusion ("this is safe because…"), ignore it and jud
    - **access:** a change to sign-in or who can read a campaign
    - **protected actions:** a paid run over a book or corpus with no estimate first, a deploy, a delete of campaign or canon data, a push to main
    - **public repo hygiene:** book text, D&D Beyond harvests, anything under `data/`, transcripts, keys or `.env` content in the diff or in an eval baseline (baselines hold section ids and counts only)
-   - **game-system leaks:** 5e specifics outside the single system module
+   - **game-system leaks:** game-system specifics outside their system's module
+   - a rules-lookup change with no speed numbers, or one that slows lookup
    - a weakened check: skip, xfail, `noqa`, `eslint-disable`, a deleted or loosened test (`CONSTRAINTS.md`)
    - tests pointed at the development Neo4j (7687) instead of the test one (7688)
    - errors caught and swallowed with no record
