@@ -39,6 +39,7 @@
   "backend/campaign/roles.py": 0.606,
   "backend/campaign/scheduling.py": 0.354,
   "backend/campaign/sessions.py": 0.368,
+  "backend/campaign/setup.py": 0.372,
   "backend/campaign/store.py": 0.314,
   "backend/campaign/transcripts.py": 0.423,
   "backend/canon/__init__.py": 0.333,
