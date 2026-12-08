@@ -35,3 +35,21 @@ class TestTheRuleDocuments:
 
     def test_srd_51_keeps_the_id_prefix_it_has_always_had(self):
         assert dnd5e.DOCUMENTS["srd51"].prefix == "srd"
+
+
+class TestThePhraseTable:
+    def test_it_is_small_lowercase_and_one_to_a_term(self):
+        table = dnd5e.RULE_PHRASES
+        assert 0 < len(table) <= 40
+        for term, phrases in table.items():
+            assert term == term.lower() and phrases
+            assert all(p == p.lower() and len(p.split()) >= 1 for p in phrases)
+
+    def test_no_phrase_is_a_whole_eval_question(self):
+        import yaml
+
+        phrases = {p for ps in dnd5e.RULE_PHRASES.values() for p in ps}
+        for name in ("rules-questions.yaml", "rules-practice.yaml"):
+            questions = yaml.safe_load(open(f"evals/{name}"))["questions"]
+            folded = {q["question"].lower().rstrip("?. ") for q in questions}
+            assert not phrases & folded

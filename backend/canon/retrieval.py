@@ -10,6 +10,7 @@ that opted in, a local embedding model's ranking is merged with word search by r
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -25,7 +26,7 @@ from backend.canon.lookup import (
     type_labels,
 )
 from backend.canon.passage import derive_passage, derive_section
-from backend.canon.questions import content_terms, lucene_query, terms_present
+from backend.canon.questions import content_terms, lucene_query, phrase_terms, terms_present
 from backend.canon.spine import mention_pattern
 from backend.core.config import settings
 
@@ -38,6 +39,15 @@ MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity)
 WHERE e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book)
 RETURN DISTINCT a.name AS name, e.id AS entity_id
 """
+
+def _with_terms(question: str, terms: Sequence[str]) -> str:
+    """The question for the meaning search, with the rule terms its phrases named."""
+    return " ".join([question, *terms])
+
+
+def _joined(terms: list[str], more: Sequence[str]) -> list[str]:
+    return [*terms, *(t for t in more if t not in terms)]
+
 
 def book_prefix(book: str | None) -> str | None:
     """One book's id prefix: `cos:`, so a query never reaches `cosx`."""
@@ -75,6 +85,9 @@ RETURN s.id AS section_id, s.heading AS section, s.index AS section_index,
 ORDER BY score DESC
 LIMIT $limit
 """
+
+#: The game system's phrase table, written onto the book at load time (like its edition).
+BOOK_PHRASES = "MATCH (b:Book {slug:$book_slug}) RETURN b.rule_phrases AS table"
 
 BOOK_EMBEDDED = "MATCH (b:Book {slug:$book_slug}) RETURN b.embedded = true AS embedded"
 
@@ -695,7 +708,8 @@ class CanonRetriever:
         ids = sorted({a.entity_id for a in anchors})
         # Minus the anchors' own words, so a name is not counted twice in ranking.
         anchor_words = {word for a in anchors for word in a.surface.lower().split()}
-        terms = [t for t in content_terms(question) if t not in anchor_words]
+        found = self._phrased(session, question)
+        terms = _joined([t for t in content_terms(question) if t not in anchor_words], found)
         passages = self._passages(
             session,
             ids,
@@ -706,7 +720,7 @@ class CanonRetriever:
         # The text path runs even though a name resolved: anchoring on the wrong
         # entity needs a way back. Searched on the full question terms, since Lucene
         # never sees the graph's occurrence counts.
-        text_terms = content_terms(question)
+        text_terms = _joined(content_terms(question), found)
         text_passages = self._text_passages(session, text_terms, limit)
         # In an anthology, a keyword hit in another adventure is noise and risks a
         # false citation, so text hits are narrowed to the anchors' home chapters.
@@ -720,7 +734,7 @@ class CanonRetriever:
         kept = combine_passages(passages, text_passages, limit)
         # Not in an anthology: a nearest section may sit in another adventure.
         if in_lower_case and not self._anthology() and (
-            meaning := self._by_meaning(session, question, limit)
+            meaning := self._by_meaning(session, _with_terms(question, found), limit)
         ):
             kept = lead_with(meaning, kept, limit)
 
@@ -744,6 +758,12 @@ class CanonRetriever:
             terms=tuple(text_terms),
             miss_reason="" if kept else "anchored, but no section mentions the anchors",
         )
+
+    def _phrased(self, session, question: str) -> list[str]:
+        """Rule terms for the players' phrases in the question: search words, never anchors."""
+        rows = self._rows(session, BOOK_PHRASES)
+        stored = rows[0]["table"] if rows else None
+        return phrase_terms(question, json.loads(stored)) if stored else []
 
     def _anthology(self) -> bool:
         """Does this book say its chapters are unrelated? Read from its scheme, cached."""
@@ -849,8 +869,10 @@ class CanonRetriever:
         Reports `path='text'` with no anchors, but still carries the graph's edges for the
         entities those sections name. Passages anchor at offset 0, as in `_text_passages`.
         """
-        terms = content_terms(question)
-        passages, top_meaning, top_words = self._fused(session, question, terms, limit)
+        found = self._phrased(session, question)
+        terms = _joined(content_terms(question), found)
+        passages, top_meaning, top_words = self._fused(
+            session, _with_terms(question, found), terms, limit)
         scores = {"top_meaning": top_meaning, "top_words": top_words}
         if (
             passages and top_meaning is not None

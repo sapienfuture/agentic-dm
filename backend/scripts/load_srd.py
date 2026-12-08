@@ -11,6 +11,7 @@ No model runs. Re-runs replace everything under the document's prefix only.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from collections import Counter
@@ -23,7 +24,7 @@ from backend.canon.srd import Report, read
 from backend.core.config import settings
 from backend.core.database import neo4j_session
 from backend.scripts.embed_sections import embed_book
-from backend.system.dnd5e import DOCUMENTS, RuleDocument, edition_label
+from backend.system.dnd5e import DOCUMENTS, RULE_PHRASES, RuleDocument, edition_label
 
 CLEAR = """
 MATCH (n) WHERE n.id STARTS WITH $prefix DETACH DELETE n
@@ -38,7 +39,7 @@ SET b.id = $slug, b.title = $title, b.display_name = $title,
     b.plane = 'canon',
     // THE MARK THAT MAKES IT PUBLIC, and the reason it is allowed.
     b.reference = true, b.licence = $licence, b.attribution = $attribution,
-    b.edition = $edition
+    b.edition = $edition, b.rule_phrases = $rule_phrases
 RETURN b.slug AS slug
 """
 
@@ -107,7 +108,8 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
 
         session.execute_write(lambda tx: tx.run(BOOK, {
             "slug": prefix, "title": doc.title, "licence": doc.licence,
-            "attribution": doc.attribution, "edition": doc.edition}).consume())
+            "attribution": doc.attribution, "edition": doc.edition,
+            "rule_phrases": json.dumps(RULE_PHRASES)}).consume())
 
         chapters = {}
         for index, title in enumerate(report.chapters):

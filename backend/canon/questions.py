@@ -84,3 +84,21 @@ def _escape(term: str) -> str:
     for char in _RESERVED:
         term = term.replace(char, "\\" + char)
     return term
+
+
+def _fold(word: str) -> str:
+    """"runs" and "run" agree; nothing deeper."""
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def _folded_words(text: str) -> set[str]:
+    return {_fold(m.group(0).strip("'\u2019")) for m in _WORD.finditer(text.lower())}
+
+
+def phrase_terms(question: str, table: dict[str, list[str]]) -> list[str]:
+    """Rule terms whose phrase has every word in the question, any order. Never an anchor."""
+    have = _folded_words(question)
+    return [
+        term for term, phrases in table.items()
+        if any(words and words <= have for words in map(_folded_words, phrases))
+    ]
