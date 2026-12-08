@@ -6,7 +6,7 @@ README.md and PLAN.md lag the code. Before relying on a feature, find it in the 
 ## Commands
 Backend: `uv sync --all-extras --dev` · `docker compose up -d neo4j-test` · `uv run python -m backend.scripts.apply_schema` · `uv run pytest -q` · `uv run python -m backend.scripts.check_invariants` · `uv run ruff check`.
 Web (in web/): `npm ci` · `npx tsc --noEmit` · `npx eslint src --max-warnings 0` · `npx vitest run` · `npx next build`.
-Run ruff, tsc and lint on what you changed before calling anything done. [stop, planned]
+Locally run ruff, tsc, lint and your tests; CI's full suite gates. [stop, CI]
 
 ## Tests
 - Test-first: a behavior test that fails before the change. A bug fix shows the red run in the PR. [rule]
