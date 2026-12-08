@@ -1,0 +1,50 @@
+---
+name: work-issue
+description: The whole agent loop on one GitHub issue. Seth runs /work-issue [#n]: restate the spec, build it test-first, get a skeptic review, pass the checks, and open a draft PR.
+disable-model-invocation: true
+---
+
+# /work-issue [#n]
+
+One issue, one draft PR. Protected actions are never taken here, only listed under "Waiting on a go" (AGENTS.md › Protected actions).
+
+Adapted from the work-issue skill in Seth's recovery-outreach repo, rewritten for agentic-dm. The repo's other skills carry MIT attribution to addyosmani/agent-skills (see `../LICENSE-agent-skills.txt`).
+
+**Model.** Opus plans, Sonnet builds. A build bigger than a one-line fix goes to an Opus-planned brief first; the builder runs on Sonnet.
+
+Use `gh api` (REST) for GitHub in a cloud session; `gh pr` porcelain and GraphQL are refused.
+
+## 1. Pick
+
+- **With `#n`:** use that issue. If it needs a decision from Seth, stop and say what.
+- **Without:** take the oldest open issue with a stated "Done when" that has no open PR referencing it. Name it and why, in one line.
+
+## 2. Spec
+
+Restate the issue's **Done when** and **Verify by**; if missing, work them out and add them to the issue. Note any step that would be a protected action. If the change is bigger than a one-line fix and has no approved plan (`docs/plans/`), offer `/dm-office-hours` in one line first.
+
+## 3. Build
+
+- Branch `claude/<n>-<short-slug>` cut from the latest `origin/main`, or this session's designated branch.
+- Behavior change or bug: `test-driven-development`, failing test first.
+- Broken and unexplained: `debugging-and-error-recovery`.
+- Keep to the issue. Note anything else as a follow-up; don't fix it here.
+
+## 4. Review
+
+If the change touches rules quoting, the DM agent, `backend/player/`, access or protected actions, use `doubt-driven-development` (the `skeptic` agent). Otherwise run it if unsure.
+
+## 5. Check
+
+- Backend: `docker compose up -d neo4j-test`, `uv run pytest -q`, `uv run python -m backend.scripts.check_invariants`, `uv run ruff check`.
+- Web (in `web/`): `npx next typegen && npx tsc --noEmit`, `npx eslint src --max-warnings 0`, `npx vitest run`.
+- Retrieval, rules or DM agent changed: `rules-eval-check`.
+- Then check the diff with `constraint-driven-development`.
+
+## 6. Draft PR
+
+- Push, open a **draft** PR whose body has: What changed, How it was verified (commands and output, the red and green test runs, the eval before and after), the local test run summary and commit sha, "Waiting on a go", Follow-ups. Start with the project's PR attribution lines.
+- If CI is not running on the fork, say so; the local run is the check. Mark ready only with that run green.
+- Never merge, auto-merge, add labels or push to main. Merges happen only on Seth's typed "merge" or merge-card tap for that PR at its current head, with CI green.
+- Sort follow-ups: bugs, roadmap items and decisions go to Seth; the rest go on the Parked list.
+- End with one short plain-English message to Seth, no code: the PR link, any decision cards needed, and what's waiting on him.
