@@ -117,7 +117,7 @@ PDFs (D&D Rulebooks, Modules) → Parser → Chunker → Embedder → Vector DB
 
 This was never implemented. D&D Beyond access is instead handled out-of-process by the
 `ddb-mcp` MCP server, which reads owned sourcebooks directly; the `dm-screen` plugin in
-`claude-plugins/` consumes it. Nothing in `backend/ingestion/` scrapes D&D Beyond, and
+`claude-plugins/` consumes it. Nothing in the backend scrapes D&D Beyond, and
 the `data/cache/` directory in the file structure below was never created. The original
 design is retained here for reference only.
 
@@ -326,7 +326,7 @@ relationships:
 ```
 
 **Campaign scoping**: `BELONGS_TO` is what makes multi-campaign support work. Graph
-queries in `backend/graph/operations.py` take an optional `campaign_id` and filter on
+queries (formerly in `backend/graph/operations.py`, since removed) take an optional `campaign_id` and filter on
 `(e)-[:BELONGS_TO]->(:Entity {id: $campaign_id})`. Reference entities (SPELL, CLASS,
 RACE, RULE) are *not* campaign-scoped — they are shared across all campaigns, which is
 why the filter is written as "belongs to this campaign OR is not a scoped type".
@@ -448,7 +448,7 @@ Tools are split across two surfaces, which was not the original intent:
   directly. Dice, NPC generation, encounter generation, and the full combat state
   machine (initiative, HP, conditions, grid movement, mid-combat add/remove). Also
   exposed over REST at `/api/chat/tools/*` and `/api/combat/*`.
-- **MCP server** (`backend/mcp-server/server.py`) — exposes *only* graph access:
+- **MCP server** (`backend/mcp-server/server.py`, since removed) — exposed *only* graph access:
   `schema_describe`, `graph_get_node`, `graph_neighbors`, `graph_search`. This is for
   external MCP clients reading the campaign graph.
 
@@ -598,12 +598,12 @@ the user-facing mode toggle does not.
 **Goal**: Track real players separately from their characters; let AI voice NPCs at the table
 
 - [x] `PLAYER` entity type and `PLAYS_AS` / `ATTENDED` relationships
-- [x] Player management API and UI (`/api/players`, `PlayerManager.tsx`)
-- [x] Discord bot manager with per-NPC bot identities (`backend/discord/`)
+- [x] Player management API and UI (`/api/players`; removed since)
+- [x] Discord bot manager with per-NPC bot identities (`backend/discord/`, removed since)
 - [x] Message router — decides when an NPC should respond (direct mention, name
       reference, DM command)
 - [x] NPC agent with personality-driven dialogue, backed by campaign graph context
-- [x] TTS voice output (`backend/discord/voice/tts_service.py`)
+- [x] TTS voice output (`backend/discord/voice/tts_service.py`, removed since)
 - [x] Automated NPC combat turns
 
 > `discord.py` is an **optional** runtime dependency and is not in `pyproject.toml`.
@@ -617,7 +617,7 @@ the user-facing mode toggle does not.
 - [x] Grid battlemap with draggable tokens and auto-placement
 - [x] HP, damage, healing (with max-HP cap), and conditions
 - [x] Mid-combat add/remove of combatants
-- [x] D&D 5e SRD battle mechanics and weapon tables (`srd_weapons.py`)
+- [x] D&D 5e SRD battle mechanics and weapon tables (`srd_weapons.py`, removed since)
 - [x] Step-by-step turns with movement stage directions
 - [x] Combat log
 
@@ -719,58 +719,26 @@ As built. Deviations from the original picks are noted in the rationale column.
 agentic-dm/
 ├── backend/
 │   ├── api/
-│   │   ├── main.py              # FastAPI app, mounts 10 routers
-│   │   └── routes/
-│   │       ├── chat.py          # Chat + dice/NPC/encounter tools + WebSocket
-│   │       ├── search.py        # RAG search endpoints
-│   │       ├── campaign.py      # Entity CRUD + campaign CRUD
-│   │       ├── ingest.py        # PDF upload and job status
-│   │       ├── transcript.py    # Transcript upload/processing
-│   │       ├── players.py       # Player management
-│   │       ├── npc_discord.py   # Discord NPC config
-│   │       ├── combat.py        # Combat state and battlemap
-│   │       ├── shop.py          # Shops, inventory, shopkeeper chat
-│   │       └── audio.py         # Upload, transcribe, map speakers, confirm
-│   │
-│   ├── core/                    # config.py, database.py  (no security.py — no auth)
-│   │
-│   ├── ner/
-│   │   ├── pipeline.py          # Orchestrates the three extractors
-│   │   ├── config.py, models.py
-│   │   ├── extractors/          # spacy_extractor, gazetteer_extractor, llm_extractor
-│   │   ├── gazetteers/          # loader.py, matcher.py  (data in data/gazetteers/)
-│   │   └── resolution/          # resolver.py, linker.py
-│   │
-│   ├── rag/
-│   │   ├── pipeline.py          # Vector-only pipeline
-│   │   ├── hybrid_pipeline.py   # Vector + graph
-│   │   ├── retriever.py, enhanced_retriever.py
-│   │   ├── query_planner.py, reranker.py
-│   │
+│   │   ├── main.py              # FastAPI app, mounts the lab, homebrew and table routers
+│   │   ├── auth.py, accounts.py
+│   │   └── routes/              # access.py, homebrew.py, lab.py, table.py
+│   ├── core/                    # config.py, database.py, pricing.py
+│   ├── canon/                   # book reading, sections, verbatim passages, retrieval
+│   ├── campaign/                # campaign model, characters, sessions, store
+│   ├── player/                  # what a player may see (reader.py, retrieval.py)
 │   ├── graph/                   # schema.py (entity/rel enums)
-│   ├── transcript/              # models.py, parser.py, processor.py
-│   ├── audio/                   # transcriber.py (Deepgram), converter.py, models.py
-│   │
+│   ├── transcript/              # models.py, parser.py
 │   ├── agents/
 │   │   ├── dm_agent.py          # Unified DMAgent
 │   │   ├── tools.py             # DMTools: dice, NPC, encounter, combat state machine
 │   │   ├── conversation.py      # Session memory
-│   │   └── prompts/assistant.py # Single system prompt (autonomous.py removed)
-│   │
-│   ├── discord/                 # bot_manager, message_router, npc_agent, npc_registry,
-│   │   └── voice/               # combat_manager/controller/models, srd_weapons, tts
-│   │
-│   ├── shop/                    # generator.py, registry.py, models.py, srd_items.py
-│   └── scripts/                 # ingest_pdf.py, process_transcript.py
+│   │   └── prompts/assistant.py # Single system prompt
+│   └── scripts/                 # ingest_canon, eval_retrieval, harvest_ddb, ...
 │
-├── sessions/                    # Generated DM screens and adventure assets
-│
+├── web/                         # Next.js app
 ├── data/                        # Gitignored
-│   ├── pdfs/  transcripts/  chromadb/  audio/  gazetteers/  graph/
-│
-├── tests/                       # test_agents, test_api, test_discord, test_ner,
-│                                # test_rag, test_transcript
-├── scripts/
+├── tests/                       # test_agents, test_api, test_campaign, test_canon, ...
+├── scripts/                     # check_no_weakening.py
 ├── pyproject.toml
 ├── docker-compose.yml           # Neo4j
 ├── README.md
@@ -845,14 +813,14 @@ As of 2026-08-05, picking back up after a pause since the last commit (2026-02-1
 1. Verify the Phase 10 multi-campaign work end-to-end (create → select → scope → chat),
    then commit it — roughly 1,850 uncommitted lines across 28 files
 2. Re-populate Neo4j. The database is currently empty (0 nodes); source data for a
-   reload sits in `data/graph/` (`nodes/`, `edges/`, `csvs/`) with `backend/load_graph.py`
+   reload sits in `data/graph/` (`nodes/`, `edges/`, `csvs/`) with `backend/load_graph.py` (removed since)
 3. Add the campaign `DELETE` endpoint — the only missing verb in campaign CRUD
 
 **Known gaps worth scheduling**
 4. **Authentication** — there is none, and CORS is wide open (`allow_origins=["*"]`).
    Blocks any deployment beyond localhost.
 5. **Campaign export/import** — still unbuilt, and now more valuable with multi-campaign
-6. **Test isolation** — `tests/test_discord/test_combat_manager.py` requires a live Neo4j
+6. **Test isolation** — `tests/test_discord/test_combat_manager.py` (removed since) required a live Neo4j
    and fails without it. Should use a fixture or a mocked driver.
 7. **Fix the docker-compose healthcheck** — it shells out to `curl`, which no longer
    ships in the `neo4j:5-community` image, so the container reports `unhealthy` forever
