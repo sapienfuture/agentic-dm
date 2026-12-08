@@ -733,7 +733,6 @@ agentic-dm/
 │   │       └── audio.py         # Upload, transcribe, map speakers, confirm
 │   │
 │   ├── core/                    # config.py, database.py  (no security.py — no auth)
-│   ├── ingestion/               # pdf_processor.py, embeddings.py
 │   │
 │   ├── ner/
 │   │   ├── pipeline.py          # Orchestrates the three extractors
@@ -748,7 +747,7 @@ agentic-dm/
 │   │   ├── retriever.py, enhanced_retriever.py
 │   │   ├── query_planner.py, reranker.py
 │   │
-│   ├── graph/                   # schema.py (entity/rel enums), operations.py
+│   ├── graph/                   # schema.py (entity/rel enums)
 │   ├── transcript/              # models.py, parser.py, processor.py
 │   ├── audio/                   # transcriber.py (Deepgram), converter.py, models.py
 │   │
@@ -762,31 +761,15 @@ agentic-dm/
 │   │   └── voice/               # combat_manager/controller/models, srd_weapons, tts
 │   │
 │   ├── shop/                    # generator.py, registry.py, models.py, srd_items.py
-│   ├── mcp-server/server.py     # MCP: graph access only
 │   └── scripts/                 # ingest_pdf.py, process_transcript.py
 │
-├── frontend/src/
-│   ├── App.tsx, main.tsx
-│   ├── api/client.ts            # Typed API client
-│   ├── hooks/                   # useChat.ts, useCampaign.ts
-│   ├── types/index.ts
-│   └── components/
-│       ├── CampaignLanding.tsx, CampaignDashboard.tsx, Sidebar.tsx
-│       ├── ChatPanel.tsx, ChatInput.tsx, ChatMessage.tsx
-│       ├── KnowledgeGraph.tsx, EntityDetail.tsx, PlayerManager.tsx
-│       ├── combat/              # CombatDashboard, BattleMap, InitiativePanel, ...
-│       ├── shop/                # ShopDashboard, InventoryTable, ShopkeeperCard, ...
-│       └── audio/               # AudioTranscriber, TranscriptEditor,
-│                                # EntityPreviewGraph, SpeakerMapper, ...
-│
-├── claude-plugins/dm-screen/    # Claude Code plugin: /dm-screen → printable PDF
 ├── sessions/                    # Generated DM screens and adventure assets
 │
 ├── data/                        # Gitignored
 │   ├── pdfs/  transcripts/  chromadb/  audio/  gazetteers/  graph/
 │
 ├── tests/                       # test_agents, test_api, test_discord, test_ner,
-│                                # test_rag, test_transcript, test_pdf_processor
+│                                # test_rag, test_transcript
 ├── scripts/
 ├── pyproject.toml
 ├── docker-compose.yml           # Neo4j

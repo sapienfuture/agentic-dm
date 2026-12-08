@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI (sync handlers, blocking Neo4j driver), Neo4j 5 Cypher, pytest; Next.js + vitest + `@testing-library/react` on the frontend.
 
-**Spec:** `docs/superpowers/specs/2026-09-08-player-app-design.md` — plus the two verified audits this plan implements: `.superpowers/audits/player-boundary.md` (route-by-route) and `.superpowers/audits/alias-leak-surface.md` (channel-by-channel).
+**Spec:** `docs/superpowers/specs/2026-09-08-player-app-design.md` — plus the two verified audits this plan implements: `docs/audits/player-boundary.md` (route-by-route) and `docs/audits/alias-leak-surface.md` (channel-by-channel).
 
 ## Global Constraints
 

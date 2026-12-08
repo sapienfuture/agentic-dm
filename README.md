@@ -1,92 +1,60 @@
 # D&D Dungeon Master Assistant
 
-AI-powered tool that can both assist and replace a Dungeon Master in D&D 5e campaigns.
+A FastAPI + Neo4j backend and a Next.js app (`web/`) that run a D&D 5e game from your own
+books. The first goal is a solo game with Claude as the DM, with rules quoted word for word
+from your own D&D Beyond books. The plan is in [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-It ingests your rulebooks and PDFs into a Neo4j knowledge graph of
-your campaign from session transcripts, and exposes both through a single DM agent — plus
-a web UI for combat, shops, players, and live session recording.
+This repo is public. Books, D&D Beyond harvests, transcripts and keys stay out of git:
+everything under `data/` and every `.env` is gitignored.
 
-## Features
+## What works today
 
-**Knowledge & retrieval**
-- **Graph retrieval** — the mention triangle and typed edges over
-  campaign state, with query planning and reranking
-- **PDF ingestion** — D&D-aware chunking that respects stat blocks, spells, and tables
-- **Campaign knowledge graph** — Neo4j tracking of PCs, NPCs, locations, items, factions,
-  quests, events, and sessions
+- **Canon retrieval** (`backend/canon/`): sourcebook pages become sections in a Neo4j graph;
+  rules passages are verbatim slices of section text, never model prose. The SRD PDF is read
+  directly (`backend/canon/srd.py`).
+- **DM agent** (`backend/agents/`): one agent for rules lookup, scene description, NPC dialogue
+  and generation, driven by OpenAI today. Moving it to Claude is roadmap milestone 2.
+- **Campaigns and homebrew** (`backend/campaign/`, `backend/api/routes/homebrew.py`): campaigns
+  scoped in the graph, with campaign-owned entities kept apart from book canon.
+- **Table and lab routes** (`backend/api/routes/table.py`, `lab.py`): the three routers that
+  are mounted, plus the access routes (`access.py`).
+- **Typed transcripts** (`backend/transcript/parser.py`): a Discord or "Name: text" transcript
+  parsed into speaker turns.
+- **Web app** (`web/`): Next.js 16, React 19, Tailwind 4.
+- **Sourcebook ingestion by vision** (`backend/scripts/ingest_canon.py`): scanned page images
+  transcribed to markdown, cached per page by image hash. Run it with `--estimate` first.
+- **D&D Beyond harvest** (`backend/scripts/harvest_ddb.py`): reads books you own, through your
+  own account, into the local `data/ddb/` cache.
 
-**Running a session**
-- **Unified DM agent** — rules lookup, scene description, NPC dialogue, encounter and NPC
-  generation, dice, and session recap from one prompt
-- **Combat dashboard** — initiative tracking, grid battlemap with draggable tokens, HP and
-  conditions, step-by-step turns with movement stage directions, SRD weapon tables
-- **Shop system** — AI shopkeepers with personality, SRD item catalogue, working buy/sell
-  transactions against live inventory
-- **Discord NPCs** — AI-controlled NPCs with their own bot identities, TTS voice, and
-  automated combat turns
+## Frozen
 
-**Capturing a session**
-- **Live audio transcription** — mic recording or file upload, transcribed by Deepgram
-  with word-level speaker diarization
-- **Transcript → graph loop** — NER extraction from transcripts, reviewed in the UI before
-  anything is written to Neo4j
-
-**Ingesting sourcebooks**
-- **Vision transcription** — scanned page images (no text layer) transcribed to markdown by
-  GPT-4o, preserving stat blocks, tables, and boxed read-aloud text
-- **Content-hash caching** — transcription is ~90% of ingestion cost and is cached per
-  page, so re-runs of downstream stages are free
-- **Chapter assembly** — pages grouped into chapters by heading, tolerant of the
-  running-header variants real books produce
-
-**Multi-campaign** — each campaign carries its own setting, premise, story arc, house
-rules, and DM notes; campaign-owned entities are scoped, reference data is shared.
-
-## Status
-
-| Phase | Status | Description |
-|-------|--------|-------------|
-| 1. Foundation | ✅ Complete | Project structure, PDF ingestion |
-| 2. Knowledge Graph | ✅ Complete | NER pipeline, transcript processing, entity resolution |
-| 3. Graph retrieval | ✅ Complete | Anchored retrieval, provenance-first passages |
-| 4. DM Agent | ✅ Complete | Unified agent (the Assistant/Autonomous split was removed) |
-| 5. Frontend | ✅ Complete | Chat, campaign dashboard, graph visualization |
-| 6. Players & Discord NPCs | ✅ Complete | Player tracking, AI NPCs in Discord with voice |
-| 7. Combat & Battlemap | ✅ Complete | Initiative, grid map, SRD mechanics |
-| 8. Shops | ✅ Complete | AI shopkeeper, inventory, transactions |
-| 9. Audio Capture | ✅ Complete | Deepgram transcription with diarization |
-| 10. Multi-Campaign | 🚧 Unverified | Built but uncommitted; not yet tested end-to-end |
-| 11. Canon Ingestion | ✅ Complete | Curse of Strahd transcribed from page images into the graph |
-
-**Not built**: authentication (there is none — CORS is wide open), campaign export/import,
-campaign deletion, dynamic difficulty adjustment. See [PLAN.md](PLAN.md) for the full
-architecture, design decisions, and next steps.
+Built earlier or planned, not being worked on, and not claimed as working:
+**Discord NPCs, shops, the battlemap and the player app** (`backend/player/` holds only the
+reader and retrieval code for it). Live audio, Deepgram transcription and speaker
+identification are not in this tree; they come after solo play (see the roadmap).
 
 ## Quick Start
 
 ### Prerequisites
 
-- Python 3.12+
+- Python 3.12+ and [uv](https://docs.astral.sh/uv/)
 - Docker & Docker Compose (for Neo4j)
-- OpenAI API key
-- Deepgram API key (optional — only for audio transcription)
-- Node.js `^20.19` or `>=22.12` (required by Vite 7)
+- OpenAI API key (until the DM agent moves to Claude)
+- Node.js `^20.19` or `>=22.12`
 
 ### Installation
 
 ```bash
-git clone https://github.com/PythonAlchemist/agentic-dm.git
+git clone https://github.com/sapienfuture/agentic-dm.git
 cd agentic-dm
 
-# Install dependencies (using uv)
-uv sync
+uv sync --all-extras --dev
 
-# Copy environment template
+# Copy environment template, then edit .env with your keys (see Configuration)
 cp .env.example .env
-# Edit .env with your API keys — see Configuration below
 
 # Start Neo4j
-docker-compose up -d
+docker compose up -d
 ```
 
 > **Neo4j password**: `NEO4J_PASSWORD` in `.env` must match the credential the database
@@ -102,34 +70,23 @@ docker-compose up -d
 ### Running
 
 ```bash
-# Backend — port 8000 is what the frontend expects by default
+# Backend
 uvicorn backend.api.main:app --reload --host 0.0.0.0 --port 8000
 
-# Frontend (separate terminal)
+# Web app (separate terminal)
 cd web && npm install && npm run dev
 ```
 
 - API: `http://localhost:8000` · Swagger: `/docs` · Health: `/health`
-- Frontend: `http://localhost:3000`
+- Web app: `http://localhost:3000`
 
-> The frontend derives its API base from the host you loaded it on, so opening it
-> at `192.168.x.x:3000` talks to `192.168.x.x:8000` and the app works from a phone
-> on the same network. Override with `NEXT_PUBLIC_API_BASE`. Note that
-> `backend/core/config.py` has `api_port: int = 8001`, which the uvicorn command
-> above does not read — pass `--port 8000` and they agree.
+> The web app derives its API base from the host you loaded it on. Override with
+> `NEXT_PUBLIC_API_BASE`. `backend/core/config.py` has `api_port: int = 8001`, which the
+> uvicorn command above does not read, so pass `--port 8000`.
 
 ### Ingesting content
 
 ```bash
-# Ingest a single PDF
-uv run python -m backend.scripts.ingest_pdf /path/to/rulebook.pdf -v
-
-# Ingest all PDFs in data/pdfs/
-uv run python -m backend.scripts.ingest_pdf -v --stats
-
-# Process a session transcript into the graph
-uv run python -m backend.scripts.process_transcript /path/to/transcript.txt -s 1 -v
-
 # Ingest a scanned sourcebook (no text layer) via vision transcription
 uv run python -m backend.scripts.ingest_canon data/cos.pdf --estimate   # cost first
 uv run python -m backend.scripts.ingest_canon data/cos.pdf --pages 60-64 --skip-embed
@@ -139,90 +96,45 @@ uv run python -m backend.scripts.ingest_canon data/cos.pdf
 > Canon ingestion caches each page by image hash, so only the first run is billed. A full
 > 509-page run of Curse of Strahd cost $5.62; every re-run since has billed $0.00.
 
-> `pyproject.toml` declares `ingest-pdf` and `process-transcript` console scripts, but
-> they are **not currently present in `.venv/bin`** — reinstall the project
-> (`uv pip install -e .`) if you want the short forms. The module invocations above work
-> as-is.
-
 ## API
 
-Ten routers are mounted. Highlights:
-
-**Chat** — `/api/chat`
-```bash
-curl -X POST http://localhost:8000/api/chat/ \
-  -H "Content-Type: application/json" \
-  -d '{"message": "How does grappling work in 5e?"}'
-```
-Also: `POST /tools/roll` · `POST /tools/npc` · `POST /tools/encounter` ·
-session history at `/sessions/{id}` · WebSocket at `/ws/{session_id}`
-
-**Search** — `GET /api/search/?q=fireball&k=5` · `GET /api/search/sources`
-
-**Campaign graph** — `/api/campaign`
-```bash
-curl http://localhost:8000/api/campaign/entities
-curl "http://localhost:8000/api/campaign/search?q=wizard"
-curl http://localhost:8000/api/campaign/graph
-```
-Also: `POST /entities` · `GET /entities/{id}/neighbors` · `POST /relationships`.
-Most accept an optional `campaign_id` query parameter for scoping.
-
-**Campaigns, players, sessions** — `/api/campaigns`, `/api/players`,
-`/api/sessions/{id}/attendance` (campaign CRUD lives in `routes/players.py`)
-
-**Ingestion** — `POST /api/ingest/pdf` · `GET /api/ingest/status/{job_id}`
-
-**Transcripts** — `POST /api/transcript/process` · `/process/async` · `/upload` ·
-`GET /status/{job_id}`
-
-**Audio** — `POST /api/audio/upload` · `GET /status/{job_id}` ·
-`POST /{job_id}/map-speakers` · `POST /{job_id}/confirm` · `GET /transcripts`
-
-**Combat** — `POST /api/combat/start` · `/turn/advance` · `/damage` · `/heal` ·
-`/condition/add` · `/end` · `GET /combat/status`
-
-**Shops** — `POST /api/shop/generate` · `GET /api/shops` · `POST /shop/{id}/chat` ·
-inventory CRUD at `/shop/{id}/inventory`
-
-**Discord NPCs** — `POST /api/npcs/{id}/discord` · `/bot/start` · `/bot/stop` ·
-`GET /npcs/bots`
+Three routers are mounted, plus the access routes: `/api/lab` (agent lab: chat, generate),
+`/api/homebrew`, and `/api/table` (asking the books, the cast, seats and sessions). Swagger at
+`/docs` lists every route.
 
 ## Project Structure
 
 ```
 agentic-dm/
 ├── backend/
-│   ├── api/routes/       # 10 routers (chat, campaign, combat, shop, audio, ...)
-│   ├── core/             # Configuration & database
-│   ├── ingestion/        # PDF processing & embeddings
-│   ├── graph/            # Neo4j schema & operations
-│   ├── ner/              # SpaCy + gazetteer + LLM extraction, entity resolution
-│   ├── transcript/       # Transcript parsing & processing
-│   ├── audio/            # Deepgram transcription & diarization
-│   ├── canon/            # Sourcebook ingestion: page images → markdown → graph
-│   ├── agents/           # DMAgent, DMTools, prompts
-│   ├── discord/          # NPC bots, combat manager, TTS voice
-│   ├── shop/             # Shop generation, registry, SRD items
-│   ├── mcp-server/       # MCP server (graph access)
+│   ├── api/routes/       # lab, homebrew, table, access
+│   ├── agents/           # DM agent, tools, prompts
+│   ├── campaign/         # campaigns, characters, sessions, homebrew, maps
+│   ├── canon/            # sourcebooks: page images or PDF -> sections -> graph
+│   ├── core/             # configuration & database
+│   ├── graph/            # Neo4j schema
+│   ├── player/           # player-side reader and retrieval (app frozen)
+│   ├── transcript/       # typed transcript parsing
 │   └── scripts/          # CLI tools
 ├── web/src/              # Next.js 16 + React 19 + Tailwind 4
-├── claude-plugins/       # dm-screen: printable DM screen PDFs from D&D Beyond
-├── sessions/             # Generated DM screens and adventure assets
-├── data/                 # PDFs, transcripts, audio (gitignored)
-├── tests/                # Test suite
+├── docs/                 # roadmap, plans, audits
+├── evals/                # retrieval eval questions and baselines (section ids only)
+├── data/                 # PDFs, books, caches (gitignored)
+├── tests/                # test suite
 ├── docker-compose.yml    # Neo4j service
-└── PLAN.md               # Full architecture plan
+└── PLAN.md               # architecture plan (lags the code)
 ```
 
 ## Testing
 
 ```bash
+docker compose up -d neo4j-test
+uv run python -m backend.scripts.apply_schema
 uv run pytest -q
 ```
 
-Requires a running Neo4j — `tests/test_discord/test_combat_manager.py` connects to the
-live database rather than mocking it, so those 11 tests fail with the DB down.
+The backend suite runs against a real Neo4j on the test instance (`bolt://localhost:7688`),
+never the development database. Tests marked `corpus` need the harvested books and skip in CI.
 
 ## Configuration
 
@@ -233,20 +145,13 @@ Environment variables (set in `.env`):
 | `OPENAI_API_KEY` | OpenAI API key | Required |
 | `OPENAI_MODEL` | Chat model | `gpt-4o-mini` |
 | `OPENAI_EMBEDDING_MODEL` | Embedding model | `text-embedding-3-small` |
-| `DEEPGRAM_API_KEY` | Deepgram key, for audio transcription | Optional |
 | `NEO4J_URI` | Neo4j connection | `bolt://localhost:7687` |
 | `NEO4J_USER` | Neo4j username | `neo4j` |
 | `NEO4J_PASSWORD` | Neo4j password | `testpassword` |
-| `CHUNK_SIZE` | Tokens per chunk | `1000` |
-| `CHUNK_OVERLAP` | Overlap tokens | `200` |
 | `RETRIEVAL_TOP_K` | Chunks retrieved | `5` |
 | `RERANK_TOP_K` | Chunks after reranking | `3` |
 | `API_PORT` | API port (unused when passing `--port`) | `8001` |
-| `NEXT_PUBLIC_API_BASE` | Frontend → API base URL (`web/.env`) | derived from the page's own host |
-
-**Optional dependency**: Discord NPC features need `discord.py`, which is *not* in
-`pyproject.toml`. Without it the bot manager logs a warning and those features are
-unavailable; everything else runs normally.
+| `NEXT_PUBLIC_API_BASE` | Web app -> API base URL (`web/.env`) | derived from the page's own host |
 
 ## License
 

@@ -21,9 +21,8 @@ class Settings(BaseSettings):
     pdf_dir: Path = data_dir / "pdfs"
     transcript_dir: Path = data_dir / "transcripts"
     audio_dir: Path = data_dir / "audio"
-    #: Portraits and maps, keyed by content hash. Under , which is
-    #: gitignored -- an uploaded map of somebody's homebrew dungeon is theirs,
-    #: and the book's plates are the book's.
+    #: Portraits and maps, keyed by content hash. Gitignored with the rest of
+    #: `data/`: an uploaded map is the user's, and the book's plates are the book's.
     asset_dir: Path = data_dir / "assets"
     canon_dir: Path = data_dir / "canon"
     # The harvested D&D Beyond markdown cache. Gitignored like everything under
@@ -47,10 +46,6 @@ class Settings(BaseSettings):
     neo4j_user: str = "neo4j"
     neo4j_password: str = "testpassword"
 
-
-    # PDF Processing
-    chunk_size: int = 1000  # tokens
-    chunk_overlap: int = 200  # tokens
 
     # RAG
     retrieval_top_k: int = 5

@@ -433,7 +433,7 @@ class Subgraph:
         return "\n".join(lines)
 
 
-def seed(graph: Subgraph, retrieval, *, status_of=None) -> None:
+def seed(graph: Subgraph, retrieval) -> None:
     """Fold one turn's deterministic retrieval into the subgraph.
 
     Kept a module function rather than a method so `Subgraph` itself imports
