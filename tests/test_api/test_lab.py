@@ -84,6 +84,11 @@ def client(monkeypatch):
         real_init(self, *a, **kw)
 
     monkeypatch.setattr(lab.DMAgent, "__init__", patched)
+    # Helper jobs (generate, expand) ask the front door; here it answers with the same fake.
+    monkeypatch.setattr(
+        lab, "chat_client",
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=completions)),
+    )
 
     from backend.api.main import app
 
@@ -97,6 +102,17 @@ class TestConfig:
         body = client.get("/api/lab/config").json()
         assert body["models"]
         assert {"id", "label", "input_per_1m", "last_verified"} <= set(body["models"][0])
+
+    def test_the_default_model_is_the_claude_one_the_web_will_send_back(self, client):
+        from backend.core.config import settings
+
+        assert client.get("/api/lab/config").json()["default_model"] == settings.model_dm
+
+    def test_a_claude_model_name_still_reaches_the_dm_on_its_own_provider(self, client):
+        from backend.core.config import settings
+
+        client.post("/api/lab/chat", json={"message": "hi", "model": settings.model_dm})
+        assert client.completions.calls[-1]["model"] == settings.openai_model
 
     def test_it_offers_the_generation_kinds(self, client):
         assert set(client.get("/api/lab/config").json()["kinds"]) == {

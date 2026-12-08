@@ -4,12 +4,12 @@ import asyncio
 import base64
 import logging
 from collections.abc import Iterable
-
-from openai import AsyncOpenAI
+from typing import Any
 
 from backend.canon.cache import TranscriptCache
 from backend.canon.models import PageImage, PageTranscript
 from backend.core.config import settings
+from backend.model.media import vision_client
 
 logger = logging.getLogger(__name__)
 
@@ -35,12 +35,12 @@ class PageTranscriber:
     def __init__(
         self,
         cache: TranscriptCache,
-        client: AsyncOpenAI | None = None,
+        client: Any | None = None,
         model: str | None = None,
         concurrency: int = 8,
     ):
         self.cache = cache
-        self.client = client or AsyncOpenAI(api_key=settings.openai_api_key)
+        self.client = client or vision_client()
         self.model = model or settings.openai_vision_model
         self._semaphore = asyncio.Semaphore(concurrency)
 

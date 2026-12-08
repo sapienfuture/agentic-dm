@@ -18,13 +18,11 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from openai import AsyncOpenAI
-
 from backend.canon.edge_check import PROMPT, parse, precision, render
 from backend.core.config import settings
 from backend.core.database import read_only_session
+from backend.model.chat import chat_client
 
-MODEL = "gpt-4o-mini"
 SEED = 20260824
 CONCURRENCY = 8
 #: Edges per call: small enough to read each, large enough to amortise instructions.
@@ -49,7 +47,7 @@ async def _judge(client, batch):
     keys = [e["key"] for e in batch]
     try:
         response = await client.chat.completions.create(
-            model=MODEL,
+            model=settings.model_helper,
             messages=[{"role": "user", "content": PROMPT.format(items=render(batch))}],
             response_format={"type": "json_object"},
             temperature=0.0,
@@ -61,7 +59,7 @@ async def _judge(client, batch):
 
 
 async def run(sample: list[dict]):
-    client = AsyncOpenAI(api_key=settings.openai_api_key)
+    client = chat_client()
     semaphore = asyncio.Semaphore(CONCURRENCY)
     batches = [sample[i : i + BATCH] for i in range(0, len(sample), BATCH)]
 

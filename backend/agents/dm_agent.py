@@ -2,8 +2,8 @@
 
 import logging
 from dataclasses import replace
+from typing import Any
 
-from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 from backend.agents import canon_context, graph_tools, homebrew_tool
@@ -25,6 +25,8 @@ from backend.canon.retrieval import (
 from backend.core.config import settings
 from backend.core.database import neo4j_session, read_only_session
 from backend.core.pricing import Usage, estimate
+from backend.model.chat import chat_client
+from backend.model.media import openai_client
 
 logger = logging.getLogger(__name__)
 
@@ -76,13 +78,15 @@ class DMAgent:
         depth: canon_context.Depth | None = None,
         temperature: float = _TEMPERATURE,
         seed: int | None = None,
-        client: AsyncOpenAI | None = None,
+        client: Any | None = None,
     ):
         """Set up the agent; `canon` and `client` are injectable for tests."""
         self.campaign_id = campaign_id
         self.campaign_context = campaign_context
 
-        self.openai = client or AsyncOpenAI(api_key=settings.openai_api_key)
+        self.openai = client or openai_client()
+        #: Homebrew cards and anchor placement are helper jobs, not the DM's voice.
+        self.helper = chat_client()
         self.model = model or settings.openai_model
         # Injected, not from settings: only the eval harness pins these, and a global
         # would change sampling for every DM.
@@ -444,12 +448,12 @@ class DMAgent:
                         ).single()
                         previous = (dict(row)["text"] if row else "") or ""
                 drafted = await generator.generate(
-                    self.openai,
+                    self.helper,
                     kind=request.kind,
                     subject=request.subject,
                     retrieval=own,
                     depth=self.depth,
-                    model=self.model,
+                    model=settings.model_helper,
                     context=context,
                     previous=previous,
                     note=request.note if request.revises else "",
@@ -463,11 +467,11 @@ class DMAgent:
                 # type-table rules than inventing and classifying at once.
                 if request.kind in CLUSTER_KINDS and not drafted.error:
                     elements, edges, dropped, annotate_error = await generator.annotate(
-                        self.openai,
+                        self.helper,
                         body=drafted.body,
                         retrieval=own,
                         depth=self.depth,
-                        model=self.model,
+                        model=settings.model_helper,
                         subject=drafted.title or request.subject,
                         kind=request.kind,
                     )
@@ -491,11 +495,11 @@ class DMAgent:
             # answer. Read off `card`, not `drafted`, which is unbound when generation raised.
             if not request.insert_after and not card.get("error"):
                 placed = await canon_context.place_it(
-                    self.openai,
+                    self.helper,
                     subject=request.subject,
                     body=str(card.get("body") or ""),
                     shown=canon_context.sources(own),
-                    model=self.model,
+                    model=settings.model_helper,
                 )
                 suggested = placed or suggested
             card["anchor"] = request.insert_after or suggested
