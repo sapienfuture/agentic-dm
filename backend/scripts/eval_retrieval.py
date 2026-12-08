@@ -96,8 +96,9 @@ def summarize(rows: list[dict]) -> dict:
         },
         # Answering path, never merged, so the text fallback can't pass as a graph win.
         "by_answer": {
-            path: sum(1 for r in rows if r["hit_path"] == path)
+            path: n
             for path in ("graph", "text", "fused")
+            if (n := sum(1 for r in rows if r["hit_path"] == path)) or path != "fused"
         },
         # Prediction (`needs: graph|text`) against outcome; disagreements are listed.
         "by_needs": {
