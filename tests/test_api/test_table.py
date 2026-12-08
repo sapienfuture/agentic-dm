@@ -545,7 +545,8 @@ class TestADraftPortraitClaimsNothing:
         return session.run("MATCH (c:Campaign {slug:$s}) RETURN c.owner AS o",
                            {"s": SLUG}).single()["o"]
 
-    def test_a_draft_leaves_an_unowned_table_unowned(self, table, alice, no_model):
+    @pytest.mark.usefixtures("no_model")
+    def test_a_draft_leaves_an_unowned_table_unowned(self, table, alice):
         got = client.post("/api/table/portrait/draft", headers=alice,
                           json={"campaign": SLUG, "entity_id": NPC})
         assert got.status_code == 200
