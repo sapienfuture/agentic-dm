@@ -18,7 +18,7 @@ PREFIX = "pytest-card"
 @pytest.fixture
 def graph():
     def clean(s):
-        s.run(f"MATCH (n) WHERE n.id STARTS WITH '{PREFIX}' DETACH DELETE n")
+        s.run(f"MATCH (n) WHERE n.id STARTS WITH '{PREFIX}' DETACH DELETE n").consume()
 
     with neo4j_session() as session:
         clean(session)
@@ -66,7 +66,7 @@ class TestTheCardIsToldWhetherTheBookNamesIt:
             "offsets:[0]}) "
             "CREATE (m)-[:REFERS_TO]->(e) CREATE (m)-[:IN_SECTION]->(s)",
             {"id": eid},
-        )
+        ).consume()
         assert _read(eid)["named_by_book"] is True
 
     def test_an_entity_marked_unnamed_reports_false(self, graph):

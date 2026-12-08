@@ -79,7 +79,7 @@ class TestReadingItFromTheGraph:
                 "plane": CANON_PLANE,
                 "status": status,
             },
-        )
+        ).consume()
 
     def test_an_accepted_type_is_derived(self, graph):
         self._two_entities(graph, "PYTEST_DERIVED", "accepted")

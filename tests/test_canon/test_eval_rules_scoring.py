@@ -170,3 +170,78 @@ def test_missing_gold_reads_the_graph():
     finally:
         with neo4j_session() as session:
             session.run("MATCH (s:Section {id:'pytest-gold:a/b'}) DETACH DELETE s").consume()
+
+
+def test_every_lookup_is_timed_and_the_summary_gives_median_and_slowest(monkeypatch):
+    from backend.scripts import eval_retrieval
+
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", _Retriever)
+    questions = [{"id": f"r{n}", "question": "?", "sections": ["srd52:spells/fireball"]}
+                 for n in range(3)]
+    rows = eval_retrieval._run(questions, 8, None)
+    assert all(row["seconds"] >= 0 for row in rows)
+    rows[0]["seconds"], rows[1]["seconds"], rows[2]["seconds"] = 0.1, 0.5, 0.2
+    summary = summarize(rows)
+    assert summary["median_seconds"] == 0.2 and summary["slowest_seconds"] == 0.5
+
+
+def test_the_speed_budget_fails_a_slow_median_or_a_slow_lookup(capsys):
+    from backend.scripts.eval_retrieval import check_speed
+
+    def rows(*seconds):
+        return [{"id": f"r{n}", "seconds": s} for n, s in enumerate(seconds)]
+
+    assert check_speed(rows(0.1, 0.2, 0.9), median_max=0.3, slowest_max=1.0) == 0
+    assert check_speed(rows(0.4, 0.4, 0.4), median_max=0.3, slowest_max=1.0) == 1
+    assert check_speed(rows(0.1, 0.1, 1.2), median_max=0.3, slowest_max=1.0) == 1
+    assert "r2" in capsys.readouterr().out
+
+
+def test_the_command_saves_the_timing_and_enforces_the_budget(tmp_path, monkeypatch):
+    import sys
+
+    from backend.scripts import eval_retrieval
+
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", _Retriever)
+    questions, saved = _write_questions(tmp_path), tmp_path / "run.json"
+    monkeypatch.setattr(sys, "argv", ["x", "--questions", str(questions),
+                                      "--save", str(saved), "--max-median", "5",
+                                      "--max-slowest", "5"])
+    assert eval_retrieval.main() == 0
+    run = json.loads(saved.read_text())
+    assert {"median_seconds", "slowest_seconds"} <= set(run)
+    monkeypatch.setattr(sys, "argv", ["x", "--questions", str(questions),
+                                      "--max-median", "-1"])
+    assert eval_retrieval.main() == 1
+
+
+def test_a_question_with_no_gold_counts_as_a_hit_when_nothing_comes_back():
+    question = _q([], qid="r43")
+    empty, full = score(question, _result([])), score(question, _result(["a"]))
+    assert empty["hit"] is True and full["hit"] is False
+    assert summarize([empty])["recall_overall"] == 1.0
+
+
+def test_the_one_time_warm_up_is_not_counted_as_a_lookup(monkeypatch):
+    """Loading the embedding model and planning the first queries happen once per run.
+
+    A running DM pays that at startup, not on every question, so the eval warms each
+    retriever with one untimed lookup and times only the questions themselves.
+    """
+    import time
+
+    from backend.scripts import eval_retrieval
+
+    class Cold(_Retriever):
+        warmed = False
+
+        def retrieve(self, question):
+            if not Cold.warmed:
+                Cold.warmed = True
+                time.sleep(0.3)
+            return super().retrieve(question)
+
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", Cold)
+    questions = [{"id": "r01", "question": "?", "sections": ["srd52:spells/fireball"]}]
+    rows = eval_retrieval._run(questions, limit=8, embeddings="on")
+    assert len(rows) == 1 and rows[0]["seconds"] < 0.1

@@ -6,7 +6,12 @@ download or a checksum, and their text never enters git. The readers come later.
 
 from __future__ import annotations
 
+import random
+from collections.abc import Mapping
+from typing import Any
+
 from backend.system import Escalation, FieldKind, RuleDocument, SheetField, sheet
+from backend.system.thirteenth_age_monsters import AttackResult, Monster, resolve_attack
 
 KEY = "13th-age-2e"
 NAME = "13th Age 2nd Edition"
@@ -121,6 +126,14 @@ CONDITIONS: tuple[str, ...] = (
     "confused", "dazed", "fear", "helpless", "hindered", "shocked", "stuck",
     "stunned", "vulnerable", "weakened",
 )
+
+
+def resolve_foe_attack(
+    foe: Mapping[str, Any], attack: str, target_defense: int, *, rng: random.Random | None = None
+) -> AttackResult:
+    """Resolve one named attack of a foe given as plain stat-block data."""
+    block = foe if isinstance(foe, Monster) else Monster.from_dict(foe)
+    return resolve_attack(block, block.attack(attack), target_defense, rng=rng)
 
 
 #: Heroes' Handbook, combat chapter: 0 in round one, +1 a round from round two, at most 6.

@@ -125,15 +125,15 @@ class TestTheStatusSplit:
 def _clean(session) -> None:
     session.run(
         "MATCH (n:Entity) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": ID_PREFIX}
-    )
+    ).consume()
     session.run(
         "MATCH (n:Entity) WHERE n.id STARTS WITH $p DETACH DELETE n", {"p": KEYED_PREFIX}
-    )
-    session.run("MATCH (m:Mention {chapter_slug:$c}) DETACH DELETE m", {"c": CHAPTER})
-    session.run("MATCH (s:Section {chapter_slug:$c}) DETACH DELETE s", {"c": CHAPTER})
-    session.run("MATCH (c:Chapter {slug:$c}) DETACH DELETE c", {"c": CHAPTER})
-    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK})
-    session.run("MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a")
+    ).consume()
+    session.run("MATCH (m:Mention {chapter_slug:$c}) DETACH DELETE m", {"c": CHAPTER}).consume()
+    session.run("MATCH (s:Section {chapter_slug:$c}) DETACH DELETE s", {"c": CHAPTER}).consume()
+    session.run("MATCH (c:Chapter {slug:$c}) DETACH DELETE c", {"c": CHAPTER}).consume()
+    session.run("MATCH (b:Book {slug:$b}) DETACH DELETE b", {"b": BOOK}).consume()
+    session.run("MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a").consume()
 
 
 def named(name: str) -> str:
@@ -412,7 +412,7 @@ class TestWhereIs:
                 MERGE (p)-[r:CONTAINS]->(o) SET r.status = $status, r.plane = 'canon'
                 """,
                 {"p": CHURCH.id, "o": ORPHAN.id, "status": ACCEPTED},
-            )
+            ).consume()
         result = canon.where_is(ORPHAN.name)
         assert [(p["relationship"], p["place"]) for p in result["accepted"]] == [
             ("CONTAINS", CHURCH.name)
@@ -646,7 +646,7 @@ class TestNameResolution:
                     "name": "ZzDonavich’s ZzChurch",
                     "normalized": "zzdonavich's zzchurch",
                 },
-            )
+            ).consume()
         assert canon.lookup("ZzDonavich's ZzChurch")["found"] is True
 
     def test_a_near_miss_spelling_resolves_to_nothing(self, graph, canon):
@@ -735,7 +735,7 @@ class TestTheProposedLayerIsNeverLaundered:
                 MERGE (o)-[r:LOCATED_IN]->(p) SET r.status = $status, r.plane = 'canon'
                 """,
                 {"o": ORPHAN.id, "p": CHURCH.id, "status": PROPOSED},
-            )
+            ).consume()
         result = canon.where_is(ORPHAN.name)
 
         assert result["accepted"] == []
@@ -750,7 +750,7 @@ class TestTheProposedLayerIsNeverLaundered:
                 MERGE (p)-[r:CONTAINS]->(o) SET r.status = $status, r.plane = 'canon'
                 """,
                 {"p": VILLAGE.id, "o": STRAHD.id, "status": PROPOSED},
-            )
+            ).consume()
         result = canon.whats_here(VILLAGE.name)
 
         assert STRAHD.name not in {row["name"] for row in result["accepted"]}
