@@ -144,6 +144,7 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
         label = {
             "graph": "on a name",
             "text": "on nothing",
+            "fused": "on meaning and words",
             "-": "no answer at all",
         }[path]
         out.append(f"    {label:<18} {stat['hits']}/{stat['n']} hit")
@@ -151,6 +152,8 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
     out.append("  hits, by the passage that answered")
     out.append(f"    {'a resolved name':<18} {summary['by_answer']['graph']}")
     out.append(f"    {'a Lucene score':<18} {summary['by_answer']['text']}")
+    if "fused" in summary["by_answer"]:
+        out.append(f"    {'meaning and words':<18} {summary['by_answer']['fused']}")
     if summary["by_needs"]:
         out.append("  the prediction against the outcome")
         out.append(
