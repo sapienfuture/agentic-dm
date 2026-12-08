@@ -5,7 +5,7 @@ description: The merge desk's procedure for agentic-dm. Use only in the standing
 
 # dm-land (the merge desk)
 
-Adapted from the `land` skill in Seth's recovery-outreach repo (read only, never edited from here). Plan: `docs/plans/merge-desk.md` (Seth, 2026-12-08). The mechanical steps are `tools/merge_desk.py`; this file is when and why.
+Adapted from the `land` skill in Seth's recovery-outreach repo (read only, never edited from here). Plan: the merge desk plan from draft PR 55 (Seth, 2026-12-08). The mechanical steps are `tools/merge_desk.py`; this file is when and why.
 
 Why: on 2026-12-08 PR 44 passed its own CI at 21:27, PR 38 landed a new design test at 21:34, and PR 44 landed at 22:31 untested against it, so main went red. The two PRs shared no file. A trial branch tests exactly what lands.
 
@@ -44,4 +44,4 @@ The next desk session rebuilds the queue from its own cards and GitHub, and trus
 
 ## Left out from recovery-outreach
 
-The hot-file update dance (the trial replaces it), the label exception (the desk never adds labels), phone checks, and the trunk trial.
+The hot-file update dance (the trial replaces it), the label exception (the desk never adds labels), the app-release checks, and the trunk trial.
