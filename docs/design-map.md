@@ -20,7 +20,7 @@ Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 impo
 | N6 play screen | Chat, sheet, dice, map | web, through api | web vitest, `web/scripts/design-map.test.mjs` |
 | N7 typed transcript | Read a typed transcript | transcript | `tests/test_transcript` |
 | N8 game system | Game-system rules in one place; D&D 5e only for now | system (`dnd5e`: rule documents, editions, default edition) | `tests/test_system` |
-| Model calls | One place the AI model is called | none yet (milestone 2) | none yet |
+| Model calls | One place the AI model is called | model (`backend/model/`, the only code that imports `anthropic`, `claude_agent_sdk` or `openai`) | `tests/test_design/test_model_front_door.py`, `tests/test_model` |
 | Frozen | Lab, homebrew generation, player app, maps, portraits, accounts, Discord | where they are | kept, not extended |
 
 ## Areas
@@ -32,6 +32,7 @@ scripts: backend/scripts/*
 access: backend/player/* backend/campaign/access.py backend/campaign/ownership.py backend/campaign/roles.py backend/campaign/identity.py backend/api/auth.py backend/api/accounts.py
 api: backend/api/*
 agents: backend/agents/*
+model: backend/model/*
 campaign: backend/campaign/*
 canon: backend/canon/*
 transcript: backend/transcript/*
@@ -45,9 +46,10 @@ cap shared 1
 ## Links
 
 ```design-map:links
-agents -> campaign, canon, core
+agents -> campaign, canon, core, model
 campaign -> access, canon, core
-canon -> core
+canon -> core, model
+model -> core
 access -> campaign, canon, core
 system -> canon
 ```

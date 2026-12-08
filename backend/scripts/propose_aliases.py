@@ -16,14 +16,13 @@ import sys
 from pathlib import Path
 
 import yaml
-from openai import AsyncOpenAI
 
 from backend.canon.coreference import PROMPT, blocks, merge_overlapping, parse
 from backend.core.config import settings
 from backend.core.database import read_only_session
+from backend.model.chat import chat_client
 
 #: The extraction model: a bounded reading task, not a reasoning one.
-MODEL = "gpt-4o-mini"
 
 #: Pinned, so an unchanged book gets the same proposals.
 SEED = 20260824
@@ -35,11 +34,11 @@ RETURN e.name AS name, [l IN labels(e) WHERE l <> 'Entity'] AS labels
 """
 
 
-async def _ask(client: AsyncOpenAI, word: str, names: tuple[str, ...]):
+async def _ask(client, word: str, names: tuple[str, ...]):
     """One block. Never raises: a failed block is reported and the run goes on."""
     try:
         response = await client.chat.completions.create(
-            model=MODEL,
+            model=settings.model_helper,
             messages=[{"role": "user", "content": PROMPT.format(names="\n".join(names))}],
             response_format={"type": "json_object"},
             temperature=0.0,
@@ -53,7 +52,7 @@ async def _ask(client: AsyncOpenAI, word: str, names: tuple[str, ...]):
 async def propose(names, cap: int, kinds, family_cap: int):
     """Returns `(groups, refusals, blocks_asked)`."""
     work = blocks(names, cap=cap, kinds=kinds)
-    client = AsyncOpenAI(api_key=settings.openai_api_key)
+    client = chat_client()
     semaphore = asyncio.Semaphore(CONCURRENCY)
 
     async def one(word, group):

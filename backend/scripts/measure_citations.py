@@ -21,13 +21,12 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from openai import AsyncOpenAI
-
 from backend.agents import canon_context, generator
 from backend.campaign.homebrew import split_by_origin
 from backend.canon.retrieval import CanonRetriever
 from backend.core.config import settings
 from backend.core.pricing import Usage, estimate
+from backend.model.chat import chat_client
 
 DEFAULT_REPORT = Path("evals/baselines/citation-measurement.json")
 
@@ -147,7 +146,7 @@ async def main() -> None:
     parser.add_argument("--apply", action="store_true", help="Actually spend money.")
     parser.add_argument("--dry-run", action="store_true", default=True)
     parser.add_argument("--cap-usd", type=float, default=DEFAULT_CAP_USD)
-    parser.add_argument("--model", default=settings.openai_model)
+    parser.add_argument("--model", default=settings.model_helper)
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
     args = parser.parse_args()
 
@@ -159,7 +158,7 @@ async def main() -> None:
         print("\nNothing spent. Re-run with --apply to measure.")
         return
 
-    client = AsyncOpenAI(api_key=settings.openai_api_key)
+    client = chat_client()
     retrievers = {book: CanonRetriever(book=book) for book, _, _ in SUBJECTS}
     spent, rows = 0.0, []
 

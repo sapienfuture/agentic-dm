@@ -14,19 +14,18 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass
-
-from openai import AsyncOpenAI
+from typing import Any
 
 from backend.canon.constraints import fold_name, types_by_name
 from backend.canon.extract import EXTRACTION_MODEL, EXTRACTION_SEED
 from backend.canon.models import CandidateEdge, CandidateNode
-from backend.core.config import settings
 from backend.graph.schema import (
     RELATIONSHIP_DOMAIN_RANGE,
     RELATIONSHIP_GLOSS,
     EntityType,
     RelationshipType,
 )
+from backend.model.chat import chat_client
 
 logger = logging.getLogger(__name__)
 
@@ -239,14 +238,14 @@ class RelationClassifier:
 
     def __init__(
         self,
-        client: AsyncOpenAI | None = None,
+        client: Any | None = None,
         model: str | None = None,
         concurrency: int = 8,
         temperature: float = 0.0,
         seed: int = EXTRACTION_SEED,
         batch_size: int = BATCH_SIZE,
     ):
-        self.client = client or AsyncOpenAI(api_key=settings.openai_api_key)
+        self.client = client or chat_client()
         self.model = model or EXTRACTION_MODEL
         self.temperature = temperature
         self.seed = seed

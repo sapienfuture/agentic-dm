@@ -720,7 +720,7 @@ async def draft_expansion(http: Request, request: DraftRequest) -> dict:
     if request.note.strip():
         told.append(request.note.strip())
 
-    model = request.model or settings.openai_model
+    model = request.model or settings.model_helper
     drafted = await generator.generate(
         _client(),
         kind=element["kind"] or "lore",
@@ -752,11 +752,9 @@ async def draft_expansion(http: Request, request: DraftRequest) -> dict:
 
 
 def _client():
-    from openai import AsyncOpenAI
+    from backend.model.chat import chat_client
 
-    from backend.core.config import settings
-
-    return AsyncOpenAI(api_key=settings.openai_api_key)
+    return chat_client()
 
 
 @router.post("/expand")
@@ -926,11 +924,10 @@ async def derive_edges(http: Request, request: DeriveRequest) -> dict:
     from the DM's own assertions.
     """
     guard(http, request.campaign)
-    from openai import AsyncOpenAI
-
     from backend.agents import generator
     from backend.campaign.homebrew import SCANNED
     from backend.graph.schema import IN_SECTION, REFERS_TO
+    from backend.model.chat import chat_client
 
     with read_only_session() as session:
         row = session.run(
@@ -958,10 +955,10 @@ async def derive_edges(http: Request, request: DeriveRequest) -> dict:
     if not body.strip():
         return {"written": 0, "dropped": {}, "note": "nothing written yet to read"}
 
-    model = request.model or settings.openai_model
+    model = request.model or settings.model_helper
     # `read_back` itself refuses fewer than two names.
     edges, error = await generator.read_back(
-        AsyncOpenAI(api_key=settings.openai_api_key),
+        chat_client(),
         body=body,
         names=names,
         model=model,
