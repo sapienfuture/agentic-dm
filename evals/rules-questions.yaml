@@ -321,11 +321,13 @@ questions:
   - id: r43
     question: "What does the Absorb Elements spell do?"
     sections: []
+    book: srd52
     needs: none
     note: "Not in the SRD; nothing confident should come back."
 
   - id: r44
     question: "How do an Artificer's infusions work?"
     sections: []
+    book: srd52
     needs: none
     note: "Not in the SRD; nothing confident should come back."
