@@ -100,8 +100,9 @@ def _write(tx, args, grouped: dict, edges: list[dict]) -> tuple[int, int, int]:
             """
             MATCH (a:Alias {name:$alias})-[r:ALIAS_OF]->(:Entity {id:$source})
             MATCH (e:Entity {id:$new})
+            MERGE (a)-[moved:ALIAS_OF]->(e)
+            SET moved.plane = coalesce(moved.plane, r.plane)
             DELETE r
-            MERGE (a)-[:ALIAS_OF]->(e)
             """,
             {"alias": alias, "source": args.source, "new": args.new_id},
         )

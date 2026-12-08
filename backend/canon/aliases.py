@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from backend.canon.assembler import slugify
 from backend.canon.spine import fold_apostrophe, strip_soft_hyphens
+from backend.graph.schema import ALIAS_LABEL, ALIAS_OF
 
 
 def normalize(name: str) -> str:
@@ -106,3 +107,47 @@ def resolve_name(session, name: str, plane: str = "canon") -> list[str]:
             RESOLVE_BY_NAME, {"normalized": normalize(name), "plane": plane}
         )
     ]
+
+
+#: The one statement that writes an alias. `normalized` and `display_name` follow from
+#: `name`, so they are set every time. `a.plane` is set only when the node is new: the
+#: first writer owns it, so a canon alias a campaign reuses stays canon and campaign
+#: delete's orphan sweep (by `a.plane`) never takes it. The edge carries the writer's
+#: plane. A missing entity is counted short and raises below.
+WRITE_ALIASES = f"""
+UNWIND $rows AS row
+MATCH (e:Entity {{id: row.entity_id}})
+MERGE (a:{ALIAS_LABEL} {{name: row.name}})
+SET a.normalized = row.normalized,
+    a.display_name = row.name,
+    a.plane = coalesce(a.plane, $plane)
+MERGE (a)-[r:{ALIAS_OF}]->(e)
+SET r.plane = $plane
+RETURN count(a) AS c
+"""
+
+
+def write_aliases(tx, aliases: Iterable[WriteAlias], *, plane: str) -> int:
+    """Write each surface form and its `ALIAS_OF` edge, in one statement.
+
+    The only place an `:Alias` node is created. Raises if any entity is missing:
+    a silent MATCH miss would leave an entity unreachable by name.
+    """
+    rows = [
+        {"entity_id": a.entity_id, "name": a.name, "normalized": a.normalized}
+        for a in aliases
+    ]
+    if not rows:
+        return 0
+    written = tx.run(WRITE_ALIASES, {"rows": rows, "plane": plane}).single()["c"]
+    if written != len(rows):
+        found = {
+            r["id"]
+            for r in tx.run(
+                "MATCH (e:Entity) WHERE e.id IN $ids RETURN e.id AS id",
+                {"ids": [row["entity_id"] for row in rows]},
+            )
+        }
+        missing = [(r["name"], r["entity_id"]) for r in rows if r["entity_id"] not in found]
+        raise ValueError(f"alias endpoint missing: {missing!r}")
+    return written
