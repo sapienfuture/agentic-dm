@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from backend import player
 from backend.agents.generator import KINDS, SHAPES
 from backend.api import auth
-from backend.campaign import homebrew, ontology, reader, store
+from backend.campaign import access, homebrew, ontology, reader, store
 from backend.campaign.chain import move_plan, position_for, remove_plan, walk
 from backend.campaign.model import PART_OF
 from backend.core.config import settings
@@ -260,17 +260,17 @@ def guard(http: Request, campaign: str) -> str:
 
     reader = auth.reader_of(http)
     with neo4j_session() as session:
-        owner = session.execute_read(
-            lambda tx: ownership.owner_of(tx, campaign))
-        if not ownership.may_write(owner, reader):
+        if not session.execute_read(
+                lambda tx: access.may_write(tx, slug=campaign, reader=reader)):
             raise HTTPException(
                 status_code=403,
                 detail=f"{campaign!r} belongs to another reader",
             )
-        if not owner and reader:
-            owner = session.execute_write(
+        if session.execute_read(
+                lambda tx: access.may_claim(tx, slug=campaign, reader=reader)):
+            return session.execute_write(
                 lambda tx: ownership.claim(tx, campaign, reader))
-    return owner
+        return session.execute_read(lambda tx: ownership.owner_of(tx, campaign))
 
 
 def may_touch(http: Request, campaign: str) -> None:
@@ -279,12 +279,10 @@ def may_touch(http: Request, campaign: str) -> None:
     `guard` without the claim: dry runs leak names (collisions, aliases), so they
     need the same ownership rule, but must never claim a typo'd or unclaimed slug.
     """
-    from backend.campaign import ownership
-
     reader = auth.reader_of(http)
     with read_only_session() as session:
-        owner = ownership.owner_of(session, campaign)
-    if not ownership.may_write(owner, reader):
+        allowed = access.may_write(session, slug=campaign, reader=reader)
+    if not allowed:
         raise HTTPException(
             status_code=403,
             detail=f"{campaign!r} belongs to another reader",
@@ -331,7 +329,7 @@ def dm_only(http: Request, campaign: str, why: str = WHY_DM_ONLY) -> None:
             detail = why if roles.tables_for(session, reader=who) else WHY_NO_TABLE
         raise HTTPException(status_code=403, detail=detail)
     with read_only_session() as session:
-        if player.audience(session, slug=campaign, reader=who) != player.DM:
+        if not access.is_dm_chair(session, slug=campaign, reader=who):
             raise HTTPException(status_code=403, detail=why)
 
 
@@ -848,9 +846,7 @@ def read_entity(http: Request, entity_id: str,
     dm_params = {
         "id": entity_id, "campaign": campaign,
         # Structural edges, not world facts a DM curates.
-        "plumbing": ["REFERS_TO", "IN_SECTION", "ALIAS_OF",
-                     "CO_OCCURS_WITH", "USES_ALIAS", "DESCRIBES",
-                     "HAS_SECTION", "HAS_CHAPTER", "NEXT", "REVEALED"],
+        "plumbing": access.PLUMBING,
     }
     with read_only_session() as session:
         row = player.entity_for(

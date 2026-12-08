@@ -12,22 +12,10 @@ separate. Anything from a `:Book {reference: true}` rulebook is public; set true
 from __future__ import annotations
 
 from backend.campaign import roles
+from backend.campaign.access import PLUMBING, is_dm_chair, may_read, public_clause
 
 DM = roles.DM
 PLAYER = roles.PLAYER
-
-#: Public because it comes from a rulebook. Derived in the query, never passed in:
-#: a caller-supplied prefix like `''` would make the whole graph public.
-PUBLIC = """
-  EXISTS {
-    MATCH (b:Book) WHERE b.reference = true AND %s STARTS WITH b.slug + ':'
-  }
-"""
-
-
-def public_clause(alias: str) -> str:
-    """The rulebook test for one bound variable."""
-    return PUBLIC % f"{alias}.id"
 
 
 GRANT = """
@@ -197,14 +185,6 @@ MATCH (:Campaign {slug:$slug})-[:REVEALED]->(t)
 RETURN collect(t.id) AS ids
 """
 
-#: Join edges that assert nothing about the world. Keep identical to the DM query's
-#: list so both views agree on what counts as a connection.
-PLUMBING = [
-    "REFERS_TO", "IN_SECTION", "ALIAS_OF", "CO_OCCURS_WITH", "USES_ALIAS",
-    "DESCRIBES", "HAS_SECTION", "HAS_CHAPTER", "NEXT", "REVEALED",
-]
-
-
 def audience(tx, *, slug: str, reader: str) -> str:
     """Which chair this reader is in, defaulting to the narrow one.
 
@@ -212,9 +192,7 @@ def audience(tx, *, slug: str, reader: str) -> str:
     one-person case. Every other unknown falls to the player view, so a seating
     bug is a closed door rather than a spoiler.
     """
-    if not reader:
-        return DM
-    return DM if roles.role_of(tx, slug=slug, reader=reader) == DM else PLAYER
+    return DM if is_dm_chair(tx, slug=slug, reader=reader) else PLAYER
 
 
 def reveal(tx, *, slug: str, target: str, at_session: str = "",
@@ -280,18 +258,9 @@ def visible_ids(tx, *, slug: str) -> list[str]:
     return list(row["ids"]) if row else []
 
 
-MAY_SEE = """
-MATCH (c:Campaign {slug:$slug}), (t) WHERE t.id = $target
-RETURN ((c)-[:REVEALED]->(t) OR """ + PUBLIC % "t.id" + """) AS ok
-"""
-
-
 def may_see(tx, *, slug: str, reader: str, target: str) -> bool:
-    """The single question, asked in one place, of the graph (grant or rulebook)."""
-    if audience(tx, slug=slug, reader=reader) == DM:
-        return True
-    row = tx.run(MAY_SEE, {"slug": slug, "target": target}).single()
-    return bool(row and row["ok"])
+    """The single question, asked in one place (`access.may_read`)."""
+    return may_read(tx, slug=slug, reader=reader, target=target)
 
 
 def entity_for(tx, *, slug: str, reader: str, entity_id: str, dm_query: str,
@@ -301,7 +270,7 @@ def entity_for(tx, *, slug: str, reader: str, entity_id: str, dm_query: str,
     The player's view is its own query, not the DM's plus a filter: the difference
     is which rows exist, and that belongs in the pattern.
     """
-    if audience(tx, slug=slug, reader=reader) == DM:
+    if is_dm_chair(tx, slug=slug, reader=reader):
         row = tx.run(dm_query, dm_params).single()
         return dict(row) if row else None
     row = tx.run(ENTITY_PLAYER, {
@@ -312,7 +281,7 @@ def entity_for(tx, *, slug: str, reader: str, entity_id: str, dm_query: str,
 def section_for(tx, *, slug: str, reader: str, section_id: str,
                 dm_query: str, dm_params: dict) -> dict | None:
     """One section's prose, if this reader has been given it."""
-    if audience(tx, slug=slug, reader=reader) == DM:
+    if is_dm_chair(tx, slug=slug, reader=reader):
         row = tx.run(dm_query, dm_params).single()
         return dict(row) if row else None
     row = tx.run(SECTION_PLAYER, {

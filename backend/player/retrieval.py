@@ -10,6 +10,7 @@ rules): those reach prose by position or score, not permission. Returns the same
 
 from __future__ import annotations
 
+from backend.campaign.access import public_clause
 from backend.canon.retrieval import (
     PATH_GRAPH,
     PATH_NONE,
@@ -19,18 +20,13 @@ from backend.canon.retrieval import (
     Retrieval,
     find_names,
 )
-from backend.player.reader import PUBLIC as _PUBLIC
-
-#: Shared with `player/reader.py` so both agree on what a rulebook is.
-PUBLIC_CLAUSE = _PUBLIC
-
 
 #: Every entity this table may reach: granted, or from a rulebook. A granted alias
 #: replaces the forms rather than joining them, so "Strahd" cannot anchor and confirm
 #: the coachman is him; without an alias, the book's `ALIAS_OF` spellings count.
 GRANTED_ENTITIES = """
 MATCH (c:Campaign {slug:$slug}), (e:Entity)
-WHERE (c)-[:REVEALED]->(e) OR """ + PUBLIC_CLAUSE % "e.id" + """
+WHERE (c)-[:REVEALED]->(e) OR """ + public_clause("e") + """
 WITH c, e, [(c)-[r:REVEALED]->(e) | r][0] AS g
 OPTIONAL MATCH (a:Alias)-[:ALIAS_OF]->(e)
 WITH e, g, [x IN collect(a.name) WHERE x IS NOT NULL] AS aliases
@@ -48,10 +44,10 @@ ORDER BY name
 #: must be granted, so neither can be reached through the other.
 GRANTED_PASSAGES = """
 MATCH (c:Campaign {slug:$slug}), (s:Section)
-WHERE (c)-[:REVEALED]->(s) OR """ + PUBLIC_CLAUSE % "s.id" + """
+WHERE (c)-[:REVEALED]->(s) OR """ + public_clause("s") + """
 MATCH (e:Entity)<-[:REFERS_TO]-(m:Mention)-[:IN_SECTION]->(s)
 WHERE e.id IN $ids
-  AND ((c)-[:REVEALED]->(e) OR """ + PUBLIC_CLAUSE % "e.id" + """)
+  AND ((c)-[:REVEALED]->(e) OR """ + public_clause("e") + """)
 WITH s, collect(DISTINCT e.id) AS entity_ids, sum(m.occurrences) AS hits
 RETURN s.id AS section_id, s.heading AS heading, s.text AS text,
        s.plane AS plane, entity_ids, hits
@@ -63,9 +59,7 @@ LIMIT $limit
 #: of what the table was shown, for questions that name nothing the graph can anchor.
 GRANTED_TEXT = """
 MATCH (c:Campaign {slug:$slug}), (s:Section)
-WHERE (c)-[:REVEALED]->(s) OR EXISTS {
-    MATCH (b:Book) WHERE b.reference = true AND s.id STARTS WITH b.slug + ':'
-  }
+WHERE (c)-[:REVEALED]->(s) OR """ + public_clause("s") + """
 WITH c, s, toLower(coalesce(s.heading, '') + ' ' + coalesce(s.text, '')) AS prose
 WITH c, s, size([t IN $terms WHERE prose CONTAINS t]) AS hits,
      EXISTS { (c)-[:REVEALED]->(s) } AS ours
