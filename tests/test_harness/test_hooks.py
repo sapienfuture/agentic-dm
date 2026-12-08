@@ -64,6 +64,19 @@ BLOCKED = [
     "curl -X PUT https://api.github.com/repos/a/b/pulls/3/merge",
     "gh api -X PUT repos/a/b/pulls/3/merge -f sha=abc "
     "-f sha=0123456789abcdef0123456789abcdef01234567",
+    "gh api -f 'msg=;' -X PUT repos/o/r/pulls/5/merge",
+    "(gh pr merge 5)",
+    "git status && (gh pr merge 5)",
+    "gh alias set m 'pr merge'",
+    "gh api graphql -F query=@q.graphql",
+    "gh api graphql --input q.json",
+    "gh pr \\\nmerge 5",
+    "gh api -X PUT repos/o/r/pulls/5/merge -f sha=0123456789abcdef0123456789abcdef01234567 "
+    "--input b.json",
+    "wget --method=PUT https://api.github.com/repos/o/r/pulls/5/merge",
+    "gh api -X PUT repos/o/r/pulls/5//merge",
+    "sh -c \"gh api -X PUT repos/o/r/pulls/5/merge\"",
+    "eval gh pr merge 5",
 ]
 
 ALLOWED = [
@@ -84,6 +97,13 @@ ALLOWED = [
     "-f merge_method=squash",
     "gh api repos/a/b/pulls/3/merge",
     "git commit -m 'refuse pulls/3/merge without a sha'",
+    "git commit -m 'tests for gh pr merge pin'",
+    "git commit -m 'mergePullRequest tests'",
+    "gh issue comment 3 --body 'run gh pr merge later'",
+    "echo gh pr merge",
+    "gh api -X PUT repos/o/r/pulls/5/merge -f commit_message='a; b' "
+    "-f sha=0123456789abcdef0123456789abcdef01234567",
+    "gh api graphql -f query='{ viewer { login } }'",
     "uv run python -m backend.scripts.ingest_canon --estimate book.pdf",
     "uv run python -m backend.scripts.eval_retrieval --compare a b",
     "git diff -- data.py",

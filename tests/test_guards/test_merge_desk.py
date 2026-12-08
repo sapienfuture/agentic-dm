@@ -46,6 +46,7 @@ class FakeGitHub:
         self.main_runs = {}
         self.main_default = "success"
         self.refuse = set()
+        self.squash_extra = {}
         self.merge_calls = []
         self.after_merge = None
         self.deleted = []
@@ -68,6 +69,9 @@ class FakeGitHub:
         git(self.scratch, "fetch", "-q", "origin", "main", f"refs/pull/{number}/head")
         git(self.scratch, "checkout", "-q", "-B", "main", "origin/main")
         git(self.scratch, "merge", "-q", "--squash", sha)
+        if self.squash_extra:
+            _write(self.scratch, self.squash_extra)
+            git(self.scratch, "add", "-A")
         git(self.scratch, "commit", "-q", "-m", f"PR {number} (squash)")
         git(self.scratch, "push", "-q", "origin", "main")
         self.prs[number]["state"] = "closed"
@@ -258,14 +262,43 @@ def test_a_head_that_changes_after_the_trial_stops_before_any_merge(world):
 
 def test_a_tree_mismatch_after_landing_stops_and_reports(world):
     a = world.open_pr(1, {"a.py": "a = 1\n"})
+    trial = world.desk.trial([(1, a)])
+    _green(world, trial)
+    world.gh.squash_extra = {"stray.py": "s = 1\n"}  # GitHub's merge differs from git's
+    result = world.desk.land(trial)
+    assert result.tree_matches is False
+    assert "tree" in result.stopped and "stray.py" in result.stopped
+
+
+def test_main_moving_between_merges_stops_before_the_next_merge(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
     b = world.open_pr(2, {"b.py": "b = 1\n"})
     trial = world.desk.trial([(1, a), (2, b)])
     _green(world, trial)
     # Someone pushes to main between the desk's two merges.
     world.gh.after_merge = lambda n: n == 1 and world.push_main({"stray.py": "s = 1\n"})
     result = world.desk.land(trial)
-    assert result.tree_matches is False
-    assert "tree" in result.stopped and "stray.py" in result.stopped
+    assert result.landed == [1]
+    assert "moved between" in result.stopped
+    assert world.gh.merge_calls == [(1, a, "squash")]
+
+
+def test_a_repeated_pr_number_is_refused():
+    sha = "a" * 40
+    with pytest.raises(merge_desk.DeskError, match="twice"):
+        merge_desk.parse_pairs([f"12:{sha}", f"12:{sha}"])
+
+
+def test_a_head_already_on_main_is_dropped(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    world.push_main({"z.py": "z = 1\n"})
+    git(
+        world.author, "push", "-q", "origin", f"{a}:refs/heads/main", "--force"
+    )  # main now holds PR 1
+    b = world.open_pr(2, {"b.py": "b = 1\n"})
+    trial = world.desk.trial([(1, a), (2, b)])
+    assert [e.number for e in trial.entries] == [2]
+    assert trial.dropped[0][0] == 1 and "already" in trial.dropped[0][1]
 
 
 def test_a_red_batch_whose_prs_are_each_green_alone_lands_only_the_first(world):

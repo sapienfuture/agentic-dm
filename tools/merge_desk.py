@@ -87,6 +87,8 @@ def parse_pairs(args):
         number, _, sha = word.partition(":")
         if not number.isdigit() or not SHA.match(sha):
             raise DeskError(f"{word!r} is not <PR number>:<full 40-character commit>")
+        if int(number) in {n for n, _ in pairs}:
+            raise DeskError(f"PR {number} is named twice")
         pairs.append((int(number), sha))
     return pairs
 
@@ -186,6 +188,13 @@ class Desk:
         self.git("fetch", "-q", "origin", "main")
         return self.git("rev-parse", "origin/main").strip()
 
+    def _is_ancestor(self, older, newer):
+        try:
+            self.git("merge-base", "--is-ancestor", older, newer)
+        except DeskError:
+            return False
+        return True
+
     def _fetch_head(self, number):
         self.git("fetch", "-q", "origin", f"refs/pull/{number}/head")
         return self.git("rev-parse", "FETCH_HEAD").strip()
@@ -218,6 +227,9 @@ class Desk:
             return f"PR {number} could not be fetched ({exc})"
         if fetched != sha:
             return f"PR {number} moved while the trial was built; it needs a new tap"
+        before = self.git("rev-parse", "HEAD").strip()
+        if self._is_ancestor(sha, before):
+            return f"PR {number} at {sha[:7]} is already in main or the batch; nothing to land"
         try:
             message = f"{branch}: PR {number} at {sha}"
             self.git("merge", "-q", "--no-ff", "--no-edit", "-m", message, sha)
@@ -328,7 +340,18 @@ class Desk:
         result.stopped = self._blocker(trial, fix) or ""
         if result.stopped:
             return result
+        expected = trial.base
         for e in trial.entries:
+            if result.landed:
+                now = self._main()
+                if self.git("rev-parse", f"{now}^").strip() != expected:
+                    result.stopped = (
+                        f"main moved between the desk's merges (expected one commit on "
+                        f"{expected[:7]}, found {now[:7]}); stop and report. "
+                        "The rest need a new trial."
+                    )
+                    return result
+                expected = now
             try:
                 self.github.merge(e.number, e.sha, MERGE_METHOD)
             except DeskError as exc:
