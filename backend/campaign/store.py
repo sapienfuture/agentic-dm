@@ -202,6 +202,12 @@ def delete_campaign(tx, slug: str) -> dict:
     run("relationships", "MATCH ()-[r]->() WHERE r.campaign = $slug DELETE r RETURN count(r) AS n")
     run("sections",
         "MATCH (s:Section {plane:$plane, campaign:$slug}) DETACH DELETE s RETURN count(s) AS n")
+    # Before entities: the alias sweep below reaches only names they answered to.
+    used = tx.run(
+        "MATCH (a:Alias)-[:ALIAS_OF]->(:Entity {plane:$plane, campaign:$slug}) "
+        "RETURN collect(DISTINCT a.name) AS names",
+        {"slug": slug, "plane": CAMPAIGN_PLANE},
+    ).single()["names"]
     run("entities",
         "MATCH (e:Entity {plane:$plane, campaign:$slug}) DETACH DELETE e RETURN count(e) AS n")
     # Every apparatus label, from the one registry a test also checks, so a
@@ -209,10 +215,12 @@ def delete_campaign(tx, slug: str) -> dict:
     for label in CAMPAIGN_OWNED_LABELS:
         run(label, f"MATCH (n:{label} {{campaign:$slug}}) DETACH DELETE n "
                    "RETURN count(n) AS n")
-    # After entities: a shared `:Alias` goes only when nothing answers to it.
-    run("aliases",
-        "MATCH (a:Alias {plane:$plane}) WHERE NOT (a)-[:ALIAS_OF]->() "
-        "DETACH DELETE a RETURN count(a) AS n")
+    # After entities: one of its aliases goes only when nothing answers to it.
+    counts["aliases"] = tx.run(
+        "MATCH (a:Alias {plane:$plane}) WHERE a.name IN $names AND NOT (a)-[:ALIAS_OF]->() "
+        "DETACH DELETE a RETURN count(a) AS n",
+        {"plane": CAMPAIGN_PLANE, "names": used},
+    ).single()["n"]
     run("campaign", "MATCH (c:Campaign {slug:$slug}) DETACH DELETE c RETURN count(c) AS n")
     return counts
 
