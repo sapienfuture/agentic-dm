@@ -23,5 +23,10 @@
 ## Follow-ups
 <!-- Work found and not done here, each with where it is tracked. -->
 
+## Files deleted
+<!-- Every file this PR deletes, one per line in backticks, e.g. "- `backend/old.py`: why".
+     CI (tools/guards/check_pr_scope.py) fails a deletion not listed here, and fails a file
+     your branch lacks that main has (a stale branch). Write "None" if nothing is deleted. -->
+
 ## Risk and rollback
 <!-- What could break, who would notice, and how to undo it (usually: revert this PR). -->
