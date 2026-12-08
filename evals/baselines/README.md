@@ -128,4 +128,4 @@ below this file. Ids and outcomes only, no book text. A rise: re-save it in the
 same PR (`eval_retrieval --questions evals/rules-questions.yaml --save
 evals/baselines/rules-first-hit.json`). The job runs it with embeddings off
 (names and words). The blended score, with embeddings on, has its own file,
-`rules-first-hit-blended.json`, saved the same way with `--embeddings on`.
+`rules-first-hit-blended.json`, saved the same way with `--embeddings on`. First scores (2026-12-08, before PR D's fixes): names and words 0% first hit, 73% top 3; blended 2% first hit, 73% top 3.
