@@ -1,6 +1,7 @@
 """DM Agent for running games and assisting DMs."""
 
 import logging
+import re
 from dataclasses import replace
 from typing import Any
 
@@ -12,7 +13,7 @@ from backend.agents.conversation import ConversationManager
 from backend.agents.prompts import SYSTEM_PROMPT
 from backend.agents.subgraph import Subgraph, note_named
 from backend.agents.subgraph import seed as seed_subgraph
-from backend.agents.tools import DiceResult, DMTools
+from backend.agents.tools import DMTools
 from backend.campaign.overlay import CampaignRetriever
 from backend.canon import ontology
 from backend.canon.lookup import CANON_PLANE, TOGETHER
@@ -27,6 +28,7 @@ from backend.core.database import neo4j_session, read_only_session
 from backend.core.pricing import Usage, estimate
 from backend.model.chat import chat_client
 from backend.model.media import openai_client
+from backend.system.dice import Roll, roll
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,26 @@ logger = logging.getLogger(__name__)
 #: Graph round-trips a turn may make before answering with what it has; a model
 #: still asking after three is not converging.
 _TOOL_ROUNDS = 3
+
+_DROP_LOWEST = re.compile(r"(\d+)\s*d\s*(\d+)\s+drop\s+lowest", re.IGNORECASE)
+
+
+def _keep_notation(expression: str) -> str:
+    """The old "4d6 drop lowest" wording, as the roller's `4d6kh3`."""
+    return _DROP_LOWEST.sub(lambda m: f"{m[1]}d{m[2]}kh{max(int(m[1]) - 1, 1)}", expression)
+
+
+def _roll_payload(dice: Roll) -> dict:
+    """A roll as the client receives it; `rolls` is what was kept."""
+    return {
+        "expression": dice.expression,
+        "rolls": [d.value for d in dice.dice if d.kept],
+        "dice": [{"sides": d.sides, "value": d.value, "kept": d.kept} for d in dice.dice],
+        "modifier": dice.modifier,
+        "total": dice.total,
+        "critical": dice.critical,
+    }
+
 
 #: Not 0: a DM asking twice wants two readings, not the same sentence back.
 _TEMPERATURE = 0.5
@@ -192,8 +214,10 @@ class DMAgent:
 
         if input_lower.startswith(("roll ", "/roll ", "/r ")):
             expression = user_input.split(" ", 1)[1] if " " in user_input else "1d20"
-            result = self.tools.roll_dice(expression)
-            return {"type": "dice", "result": result}
+            try:
+                return {"type": "dice", "result": roll(_keep_notation(expression))}
+            except ValueError as bad:
+                return {"type": "dice_error", "result": str(bad)}
 
         # No `generate npc` / `generate encounter` shortcuts: those reached random
         # tables with no canon or provenance. Both phrasings go through the grounded
@@ -218,19 +242,18 @@ class DMAgent:
         result = tool_result["result"]
 
         if tool_type == "dice":
-            dice: DiceResult = result
-            message = f"**Rolled {dice.expression}:** {dice.rolls}"
-            if dice.modifier != 0:
-                sign = "+" if dice.modifier > 0 else "-"
-                message += f" {sign} {abs(dice.modifier)}"
-            message += f" = **{dice.total}**"
+            dice: Roll = result
+            message = f"**Rolled {dice.describe()}**"
             if dice.critical:
                 message += " (Critical!)" if dice.total > 10 else " (Critical Fail!)"
 
             return DMResponse(
                 message=message,
-                tool_results=[{"type": "dice", "result": dice.model_dump()}],
+                tool_results=[{"type": "dice", "result": _roll_payload(dice)}],
             )
+
+        elif tool_type == "dice_error":
+            return DMResponse(message=result)
 
         elif tool_type == "combat_next":
             if result:
@@ -792,10 +815,6 @@ class DMAgent:
         keep = 1  # the current question
         return system + rest[-keep:] if keep < len(rest) else system + rest
 
-
-    def roll_dice(self, expression: str) -> DiceResult:
-        """Roll dice in standard notation, like "2d6+3"."""
-        return self.tools.roll_dice(expression)
 
     def get_conversation_history(self) -> list[dict]:
         """Get conversation history."""
