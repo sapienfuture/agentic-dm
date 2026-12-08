@@ -26,7 +26,7 @@ Each is a baseline of today's offenders. A new offender fails, and so does a sta
 
 | Measure | Count | Where | How to update (after cleanup) |
 |---|---|---|---|
-| Python dead code (vulture, CI only) | 126 | `tools/guards/baselines/vulture.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k vulture` |
+| Python dead code (vulture, CI only) | 125 | `tools/guards/baselines/vulture.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k vulture` |
 | Web dead code (Knip, CI only) | 9 | `web/tools/knip/baseline.json` | from `web/`: `KNIP_WRITE_BASELINE=1 node --test scripts/knip.test.mjs` |
 | Python complexity over 15 (ruff C901, set on the command line, not in pyproject) | 7 | `tools/guards/baselines/complexity.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k complexity` |
 | Python files over 500 code lines | 20 | `tools/guards/baselines/size_files.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k size` |
