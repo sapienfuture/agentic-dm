@@ -35,3 +35,27 @@ describe('solo api client', () => {
     expect(calls[0].body).toEqual({ campaign: 'camp', session: 's1', change: 'c7' })
   })
 })
+
+import { escalationNow, mergeEvents, type SoloEvent } from '@/lib/solo'
+
+const change = (seq: number, status: 'proposed' | 'applied'): SoloEvent => ({
+  kind: 'sheet_change', seq, at: '', id: 'c1', status, field: 'f', label: 'F', from: 1, to: 0, reason: '',
+})
+
+describe('merging events', () => {
+  it('a change seen again replaces its old row and order follows seq', () => {
+    const turn: SoloEvent = { kind: 'turn', seq: 1, at: '', player: 'p', gm: 'g', flags: [] }
+    const merged = mergeEvents([turn, change(2, 'proposed')], [change(2, 'applied')])
+    expect(merged).toHaveLength(2)
+    expect(merged[1]).toMatchObject({ status: 'applied' })
+  })
+
+  it('the escalation die is the last battle event, and none after the battle ends', () => {
+    const start: SoloEvent = { kind: 'battle_start', seq: 1, at: '', escalation: 0 }
+    const round: SoloEvent = { kind: 'round', seq: 2, at: '', escalation: 2 }
+    const end: SoloEvent = { kind: 'battle_end', seq: 3, at: '' }
+    expect(escalationNow([start, round])).toBe(2)
+    expect(escalationNow([start, round, end])).toBeNull()
+    expect(escalationNow([])).toBeNull()
+  })
+})

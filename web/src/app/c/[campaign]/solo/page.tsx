@@ -1,0 +1,118 @@
+'use client'
+
+import { useParams } from 'next/navigation'
+import { useCallback, useEffect, useState } from 'react'
+
+import { DiceTray } from '@/components/solo/DiceTray'
+import { LogDrawer } from '@/components/solo/LogDrawer'
+import { SheetPanel } from '@/components/solo/SheetPanel'
+import { SoloChat } from '@/components/solo/SoloChat'
+import { Shell } from '@/components/product/Shell'
+import { describeFailure, tableAPI } from '@/lib/api'
+import {
+  escalationNow, mergeEvents, soloAPI, systemOf, writeSheet,
+  type SheetValues, type SoloEvent, type SystemDeclaration,
+} from '@/lib/solo'
+
+/**
+ * Solo play: chat with the GM on the left, your sheet on the right, the dice
+ * tray and the escalation die below, and a log drawer of everything in order.
+ * The server rolls every die and decides what a change does; this page only
+ * shows it, and sends your edits.
+ */
+export default function SoloPage() {
+  const params = useParams<{ campaign: string }>()
+  const campaign = decodeURIComponent(params.campaign)
+
+  const [system, setSystem] = useState<SystemDeclaration | null>(null)
+  const [pc, setPc] = useState('')
+  const [values, setValues] = useState<SheetValues>({})
+  const [session, setSession] = useState('')
+  const [events, setEvents] = useState<SoloEvent[]>([])
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState('')
+  const [logOpen, setLogOpen] = useState(false)
+
+  const loadSheet = useCallback(
+    (who: string) =>
+      tableAPI.character(campaign, who).then((c) => setValues(c.vitals as unknown as SheetValues)),
+    [campaign],
+  )
+
+  useEffect(() => {
+    let alive = true
+    const open = async () => {
+      const [decl, roster] = await Promise.all([systemOf(campaign), tableAPI.characters(campaign)])
+      const hero = roster.characters.find((c) => c.active) ?? roster.characters[0]
+      if (!hero) throw new Error('There is no character at this table yet. Make one on the Character page.')
+      const [, started] = await Promise.all([loadSheet(hero.id), soloAPI.start(campaign, hero.id)])
+      if (!alive) return
+      setSystem(decl); setPc(hero.id); setSession(started.session); setEvents(started.events)
+    }
+    open().catch((e) => alive && setFailed(describeFailure(e)))
+    return () => { alive = false }
+  }, [campaign, loadSheet])
+
+  // Run one action, fold in what the server says happened, and re-read the sheet.
+  const act = async (go: () => Promise<SoloEvent[]>) => {
+    setBusy(true); setFailed('')
+    try {
+      const fresh = await go()
+      setEvents((old) => mergeEvents(old, fresh))
+      await loadSheet(pc)
+    } catch (e) {
+      setFailed(describeFailure(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const edit = async (fields: SheetValues) => {
+    setFailed('')
+    try {
+      await writeSheet(campaign, pc, fields)
+      await loadSheet(pc)
+    } catch (e) {
+      setFailed(describeFailure(e))
+    }
+  }
+
+  const roll = async (expression: string) => {
+    const event = await soloAPI.roll(campaign, session, expression)
+    setEvents((old) => mergeEvents(old, [event]))
+    return event
+  }
+
+  const die = escalationNow(events)
+
+  return (
+    <Shell campaign={campaign} section="solo">
+      <div className="flex h-full min-h-0 flex-col">
+        {failed && <p role="alert" className="border-b border-line px-3 py-2 text-ui">{failed}</p>}
+        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1fr_22rem]">
+          <section aria-label="Chat" className="min-h-0 border-r border-line">
+            <SoloChat events={events} busy={busy}
+              onSend={(text) => act(async () => (await soloAPI.turn(campaign, session, text)).events)}
+              onAccept={(id) => act(async () => (await soloAPI.accept(campaign, session, id)).events)}
+              onReject={(id) => act(async () => (await soloAPI.reject(campaign, session, id)).events)} />
+          </section>
+          <section aria-label="Sheet" className="min-h-0 overflow-y-auto">
+            {system && <SheetPanel system={system} values={values} onEdit={edit} />}
+          </section>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center border-t border-line">
+          {session && <DiceTray onRoll={roll} />}
+          {die !== null && <p className="px-3 text-ui">Escalation die: {die}</p>}
+          <button type="button" className="ml-auto mr-3 text-ui text-ink-dim"
+            onClick={() => setLogOpen((o) => !o)}>{logOpen ? 'Hide log' : 'Show log'}</button>
+        </div>
+        {logOpen && (
+          <div className="max-h-56 shrink-0 overflow-y-auto border-t border-line">
+            <LogDrawer events={events}
+              onUndo={(id) => act(async () => (await soloAPI.undo(campaign, session, id)).events)} />
+          </div>
+        )}
+      </div>
+    </Shell>
+  )
+}

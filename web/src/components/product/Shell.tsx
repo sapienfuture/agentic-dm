@@ -29,6 +29,7 @@ export function Shell({
     | 'prep'
     | 'library'
     | 'play'
+    | 'solo'
     | 'party'
     | 'settings'
     | 'log'
@@ -99,6 +100,9 @@ export function Shell({
                   </Tab>
                   <Tab href={`/c/${campaign}/play`} on={section === 'play'}>
                     Play
+                  </Tab>
+                  <Tab href={`/c/${campaign}/solo`} on={section === 'solo'}>
+                    Solo
                   </Tab>
                   <Tab href={`/c/${campaign}/told`} on={section === 'told'}>
                     Told

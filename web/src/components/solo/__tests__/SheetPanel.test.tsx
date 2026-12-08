@@ -7,7 +7,7 @@ import { AGE, AGE_VALUES, FIVE } from './fixtures'
 
 describe('the sheet is drawn from the declaration', () => {
   it('shows a 13th Age style declaration: groups, labels, every kind of editor', () => {
-    render(<SheetPanel system={AGE} values={AGE_VALUES} conditions={[]} onEdit={vi.fn()} />)
+    render(<SheetPanel system={AGE} values={AGE_VALUES} onEdit={vi.fn()} />)
     for (const label of ['Core', 'Recovery', 'Story', 'Powers']) {
       expect(screen.getByRole('heading', { name: label })).toBeTruthy()
     }
@@ -19,20 +19,15 @@ describe('the sheet is drawn from the declaration', () => {
     expect(screen.getByRole('checkbox', { name: 'Used this battle 1' })).toBeTruthy()
   })
 
-  it('leaves out fields that are not in play', () => {
-    render(<SheetPanel system={AGE} values={AGE_VALUES} conditions={[]} onEdit={vi.fn()} />)
-    expect(screen.queryByLabelText('Hidden')).toBeNull()
-  })
-
   it('draws a 5e style declaration with the same code', () => {
-    render(<SheetPanel system={FIVE} values={{ health: 9, inspiration: 1 }} conditions={[]} onEdit={vi.fn()} />)
+    render(<SheetPanel system={FIVE} values={{ health: 9, inspiration: 1 }} onEdit={vi.fn()} />)
     expect((screen.getByLabelText('Health') as HTMLInputElement).value).toBe('9')
     expect((screen.getByRole('checkbox', { name: 'Inspiration' }) as HTMLInputElement).checked).toBe(true)
   })
 
   it('sends only the changed field on a manual edit', () => {
     const onEdit = vi.fn()
-    render(<SheetPanel system={AGE} values={AGE_VALUES} conditions={[]} onEdit={onEdit} />)
+    render(<SheetPanel system={AGE} values={AGE_VALUES} onEdit={onEdit} />)
     const hp = screen.getByLabelText('Hit points')
     fireEvent.change(hp, { target: { value: '9' } })
     fireEvent.blur(hp)
@@ -41,16 +36,23 @@ describe('the sheet is drawn from the declaration', () => {
 
   it('ticks a usage box inside a record list as one whole list', () => {
     const onEdit = vi.fn()
-    render(<SheetPanel system={AGE} values={AGE_VALUES} conditions={[]} onEdit={onEdit} />)
+    render(<SheetPanel system={AGE} values={AGE_VALUES} onEdit={onEdit} />)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Used this battle 1' }))
     expect(onEdit).toHaveBeenCalledWith({ moves: [{ title: 'Flame lash', spent: 1 }] })
   })
 
-  it('offers the declaration\'s conditions and reports the toggled list', () => {
-    const onCondition = vi.fn()
-    render(<SheetPanel system={AGE} values={AGE_VALUES} conditions={['Dazed']}
-      onEdit={vi.fn()} onConditions={onCondition} />)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Weakened' }))
-    expect(onCondition).toHaveBeenCalledWith(['Dazed', 'Weakened'])
+  it('suggests the declaration\'s conditions when typing a list of words', () => {
+    const { container } = render(<SheetPanel system={AGE} values={AGE_VALUES} onEdit={vi.fn()} />)
+    const options = Array.from(container.querySelectorAll('datalist option')).map((o) => o.getAttribute('value'))
+    expect(options).toContain('Weakened')
+  })
+
+  it('adds a word to a list', () => {
+    const onEdit = vi.fn()
+    render(<SheetPanel system={AGE} values={AGE_VALUES} onEdit={onEdit} />)
+    const box = screen.getByLabelText('Add to Tags')
+    fireEvent.change(box, { target: { value: 'brave' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onEdit).toHaveBeenCalledWith({ tags: ['sly', 'brave'] })
   })
 })
