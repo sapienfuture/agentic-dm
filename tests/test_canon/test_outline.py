@@ -108,3 +108,46 @@ def test_curly_quotes_are_straightened_so_the_slug_is_stable():
 def test_prose_before_any_heading_belongs_to_no_entry():
     report = read_lines([line("Loose."), big("Rally")], SPEC)
     assert [e.name for e in report.entries] == ["Rally"]
+
+
+def test_a_line_of_only_blank_spans_is_ignored():
+    assert read_lines([line("  "), big("Rally"), line("t")], SPEC).entries[0].text == "t"
+
+
+def _pdf(path):
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Rally", fontname="hebo", fontsize=22)
+    page.insert_text((72, 130), "You rally once.", fontname="helv", fontsize=9)
+    page.insert_text((72, 20), "Running header", fontname="helv", fontsize=9)
+    doc.save(path)
+    doc.close()
+
+
+PDF_SPEC = OutlineSpec(
+    chapters=(ChapterSpan("Combat Rules", 1),),
+    end_page=2,
+    headings=(("Helvetica-Bold", 22.0),),
+)
+
+
+def test_reading_a_pdf_gives_the_same_entries(tmp_path):
+    from backend.canon.outline import read
+
+    _pdf(tmp_path / "book.pdf")
+    report = read(tmp_path / "book.pdf", PDF_SPEC)
+    assert [(e.name, e.text) for e in report.entries] == [("Rally", "You rally once.")]
+    assert report.dropped_footers == 1
+
+
+def test_the_loader_reads_an_outline_book_without_writing(tmp_path):
+    from backend.scripts.load_srd import load
+    from backend.system import RuleDocument
+
+    _pdf(tmp_path / "book.pdf")
+    doc = RuleDocument(key="k", title="t", prefix="pytest-outline", edition="e", licence="l",
+                       attribution="a", spec=PDF_SPEC, filename="book.pdf", public=False)
+    totals = load(tmp_path / "book.pdf", doc, apply=False)
+    assert totals["entries"] == 1 and totals["RULE"] == 1

@@ -73,3 +73,16 @@ def test_one_retriever_reads_every_book_of_a_system_and_a_single_one_stays_scope
 def test_the_eval_scores_a_system_as_its_books_together():
     assert system_books("13th-age-2e") == ("13a2hh", "13a2gmg")
     assert system_questions("13th-age-2e").name == "rules-questions-13th-age.yaml"
+
+
+def test_the_per_book_report_prints_only_when_there_are_several(capsys):
+    from backend.scripts.eval_retrieval import _print_by_book
+
+    row = {"anchored": False, "hit": True, "rr": 1.0, "needs": "", "hit_path": "",
+           "path": "-", "id": "q", "miss_reason": "", "dropped": 0, "first_hit": True,
+           "top3": True}
+    questions = [{"sections": ["a:x/y"]}, {"sections": ["b:x/y"]}]
+    _print_by_book([row], questions[:1], ["a"])
+    assert capsys.readouterr().out == ""
+    _print_by_book([row, row], questions, ["a", "b"])
+    assert "by book" in capsys.readouterr().out

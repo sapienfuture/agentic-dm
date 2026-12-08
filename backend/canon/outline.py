@@ -53,8 +53,8 @@ def _is_heading(span: Span, spec: OutlineSpec) -> bool:
                for font, size in spec.headings)
 
 
-def _chapter_at(page: int, spec: OutlineSpec) -> ChapterSpan | None:
-    found = None
+def _chapter_at(page: int, spec: OutlineSpec) -> ChapterSpan:
+    found = spec.chapters[0]
     for chapter in spec.chapters:
         if chapter.first_page <= page:
             found = chapter
@@ -86,8 +86,6 @@ def read_lines(lines: list[Line], spec: OutlineSpec) -> Report:
             report.dropped_footers += 1
             continue
         chapter = _chapter_at(ln.page, spec)
-        if chapter is None:
-            continue
 
         head = []
         for s in spans:
