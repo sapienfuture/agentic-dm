@@ -1,11 +1,11 @@
 """Data models for transcript processing."""
 
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
 
-class SpeakerRole(str, Enum):
+class SpeakerRole(StrEnum):
     """Role of a speaker in the session."""
 
     DM = "dm"

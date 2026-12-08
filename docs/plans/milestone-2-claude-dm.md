@@ -6,6 +6,30 @@ Goal: the solo DM runs on Claude, through one model module, on Seth's own Claude
 
 Deeper prompt: ran
 
+## Revised 2026-12-08: 13th Age 2e first
+
+Seth chose "13th Age first for solo play" (19:29). The front door (PR 1) is unchanged. Everything after it is re-planned around 13th Age 2e, with 5e still supported but second. Where this section differs from the sections below, this section wins.
+
+**The books.** Seth's two 13th Age 2e books (Heroes' Handbook, 344 pages; Gamemaster's Guide, 248 pages; May 2025 drafts) extract cleanly as text with clear heading fonts (MasonSerifOT-Bold 24/22, WarnockPro-Bold 14/12, body WarnockPro-Regular 9), so the SRD's no-model reader approach works. Their mechanics are Open Game Content, but the books are copyrighted: they stay in project files and on Seth's machine (gitignored `data/`), never in git. CI can't have them, so the 13th Age rules eval runs on Seth's machine and in builder sessions, not in CI.
+
+**Split with milestone 3** (agreed with the M3 planning thread). M2 owns the model front door, the DM tool loop, the rules-lookup tool, the 13th Age book reader, the one dice roller, and "a campaign names its system". M3 owns the sheet fields each system declares, the play log, the DM's one tool for HP, conditions, recoveries and power uses, the escalation die as battle state, and the screen.
+
+**System interface** (shared with M3): `backend/system/__init__.py` holds a `GameSystem` protocol and `get_system(key)`, with keys `dnd5e` and `13th-age-2e`; `campaign.system` holds the key, and existing campaigns default to `dnd5e`. `backend/system/dnd5e.py` and `backend/system/thirteenth_age.py` each set `KEY`, `NAME`, `RULE_DOCUMENTS` and `edition_label()`. `backend/system/dice.py` is the one roller: `roll(expression, *, rng=None) -> Roll(expression, dice: tuple[Die(sides, value, kept)], modifier, total)`, with notation `NdM`, `+/-K`, `kh`/`kl`, and several terms.
+
+**Pieces, in order:**
+
+1. **Front door** (running, unchanged).
+2. **Game systems** (Sonnet, alongside PR 1): the interface, the registry, `dice.py`, 5e behind the interface, a 13th Age 2e module, and `campaign.system`. `roll_dice` in `backend/agents/tools.py` is replaced by `dice.roll`.
+3. **13th Age rules lookup** (Sonnet): a reader for both books (DocSpecs measured from the fonts) that loads classes, powers, spells, monsters and rules as sections with stable ids; about 40 eval questions written from the books before tuning, gold as section ids only; tuned to the bar.
+4. **DM on Claude** (Opus): as below, but system-neutral. The rules-lookup tool searches only the campaign's system books, the roll tool uses `dice.roll`, and the prompt is per system. The citation and roll checks are unchanged.
+5. **Scripted solo scene in 13th Age** (Sonnet): about 20 turns, with rules turns gold as 13th Age section ids, and a few turns outside these two books that should get "not in your books". The live run happens on Seth's go.
+
+**Done when, added:** the 13th Age eval's first passage is right for at least 85% of questions on Seth's machine, recorded as the baseline, and a corpus test blocks any drop locally. 5e's CI eval holds at 84.1%.
+
+**Depends on:** the rules-reader fixes (thread "Improve the rules reader": english analyzer, a "not in your books" cutoff, per-system `RULE_PHRASES`, lookup timing budgets) land before PR 3. PR 3 adds 13th Age's own `RULE_PHRASES` and calibrates the cutoff on its eval. PR 4's "not in your books" rule leans on that cutoff.
+
+**Watch for:** these are drafts. With the final PDFs, the reader is re-measured and the eval re-run, and section ids may shift.
+
 ## Locked decisions (Seth, 2026-12-08)
 
 - Scope: every text-generating AI call moves to Claude through one model module. That covers the DM agent, the homebrew generator, the canon context builder, the Lab routes and the measuring scripts. OpenAI stays only for portraits (frozen, and Claude makes no images) and PDF vision transcription, but even those calls go through the same module.
