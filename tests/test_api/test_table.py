@@ -422,6 +422,28 @@ class TestSetup:
         table.run("MATCH (c:Campaign {slug:$c}) DETACH DELETE c",
                   {"c": self.NEW}).consume()
 
+    def test_a_table_made_without_a_system_plays_5e(self, table):
+        made = client.post("/api/table/create", json={"campaign": self.NEW})
+        table.run("MATCH (c:Campaign {slug:$c}) DETACH DELETE c",
+                  {"c": self.NEW}).consume()
+        assert made.json()["system"] == "dnd5e"
+
+    def test_a_table_can_name_13th_age_and_it_reads_back(self, table):
+        made = client.post("/api/table/create", json={
+            "campaign": self.NEW, "system": "13th-age-2e"})
+        found = client.get("/api/table/settings", params={"campaign": self.NEW})
+        table.run("MATCH (c:Campaign {slug:$c}) DETACH DELETE c",
+                  {"c": self.NEW}).consume()
+        assert made.json()["system"] == "13th-age-2e"
+        assert found.json()["system"] == "13th-age-2e"
+
+    def test_an_unknown_system_is_a_400_and_makes_nothing(self, table):
+        got = client.post("/api/table/create", json={
+            "campaign": self.NEW, "system": "nope"})
+        assert got.status_code == 400 and "nope" in got.json()["detail"]
+        assert client.get("/api/table/settings",
+                          params={"campaign": self.NEW}).status_code == 404
+
     def test_a_table_with_no_slug_is_refused(self, table):
         assert client.post("/api/table/create",
                            json={"campaign": "  "}).status_code == 400

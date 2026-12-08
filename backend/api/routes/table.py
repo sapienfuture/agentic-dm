@@ -196,6 +196,8 @@ class TableRequest(BaseModel):
     name: str = ""
     book: str = ""
     premise: str = ""
+    #: Only read when a table is made; the system is chosen once.
+    system: str = ""
 
 
 @router.get("/books")
@@ -222,7 +224,7 @@ def read_settings(http: Request, campaign: str) -> dict:
                               reader=_reader(http)):
             return found
     return {"slug": found["slug"], "name": found["name"],
-            "books": found["books"]}
+            "books": found["books"], "system": found["system"]}
 
 
 @router.post("/create")
@@ -237,12 +239,16 @@ def create_table(http: Request, request: TableRequest) -> dict:
     slug = request.campaign.strip()
     if not slug:
         raise HTTPException(status_code=400, detail="a table needs a slug")
+    try:
+        campaign = Campaign(slug=slug, name=request.name.strip() or slug,
+                            books=tuple(b for b in [request.book] if b),
+                            **({"system": request.system} if request.system else {}))
+    except ValueError as bad:
+        raise HTTPException(status_code=400, detail=str(bad)) from bad
     owner = guard(http, slug)
     with neo4j_session() as session:
         session.execute_write(lambda tx: create(
-            tx, Campaign(slug=slug, name=request.name.strip() or slug,
-                         books=tuple(b for b in [request.book] if b)),
-            owner=owner or _reader(http)))
+            tx, campaign, owner=owner or _reader(http)))
         return setup.settings(session, slug=slug)
 
 
