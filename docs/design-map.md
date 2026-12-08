@@ -20,6 +20,7 @@ Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 impo
 | N6 play screen | Chat, sheet, dice, map | web, through api | web vitest, `web/scripts/design-map.test.mjs` |
 | N7 typed transcript | Read a typed transcript | transcript | `tests/test_transcript` |
 | N8 game system | Game-system rules in one place; D&D 5e only for now | system (`dnd5e`: rule documents, editions, default edition) | `tests/test_system` |
+| N9 live speech | Hear the table: speech to text on this computer, with speaker labels; the engine is chosen in settings, local first | speech (`backend/speech/`, the only code that imports `whisperlivekit`, `mlx_whisper`, `faster_whisper` or `deepgram`) | `tests/test_speech`, `tests/test_design/test_speech_front_door.py` |
 | Model calls | One place the AI model is called | model (`backend/model/`, the only code that imports `anthropic`, `claude_agent_sdk` or `openai`) | `tests/test_design/test_model_front_door.py`, `tests/test_model` |
 | Frozen | Lab, homebrew generation, player app, maps, portraits, accounts, Discord | where they are | kept, not extended |
 
@@ -36,6 +37,7 @@ model: backend/model/*
 campaign: backend/campaign/*
 canon: backend/canon/*
 transcript: backend/transcript/*
+speech: backend/speech/*
 system: backend/system/*
 core: backend/core/* backend/graph/*
 shared: *
@@ -50,6 +52,7 @@ agents -> campaign, canon, core, model
 campaign -> access, canon, core
 canon -> core, model
 model -> core
+speech -> core
 access -> campaign, canon, core
 system -> canon
 ```

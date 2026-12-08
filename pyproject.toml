@@ -34,6 +34,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Local speech to text on Seth's Apple Silicon Mac (pulls torch; never installed in CI).
+speech = [
+    "whisperlivekit[mlx-whisper]>=0.2.28,<0.3",
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
@@ -66,5 +70,6 @@ markers = [
     "neo4j: test requires a running Neo4j (docker compose up -d); deselect with -m 'not neo4j'",
     "ci_only: guard test that is slow or needs git history; runs in CI, not in the Stop hook's fast tier",
     "srd52: test reads the real SRD 5.2.1 PDF, fetched into data/ (CI fetches it first; locally the first run downloads it).",
+    "speech_local: runs the real local speech model; only on a computer with the `speech` extra, never in CI.",
     "corpus: test reads the ingested book and asserts what it says; skipped when the database holds no canon. These only read, so a populated database is safe to point them at.",
 ]
