@@ -190,6 +190,21 @@ def _mark_the_neo4j_tests(items) -> None:
             item.add_marker(pytest.mark.neo4j)
 
 
+def _skip_private_books(items):
+    """The owner's private PDFs never reach git or CI, so tests that read them skip there."""
+    from pathlib import Path
+
+    from backend.system.thirteenth_age import RULE_DOCUMENTS
+
+    books = Path("data/books/13th-age-2e")
+    if all((books / d.filename).exists() for d in RULE_DOCUMENTS.values()):
+        return
+    skip = pytest.mark.skip(reason=f"the two 13th Age PDFs are not in {books}")
+    for item in items:
+        if item.get_closest_marker("private_books"):
+            item.add_marker(skip)
+
+
 def pytest_collection_modifyitems(config, items):
     """Skip the corpus tests when there is no corpus to read.
 
@@ -209,6 +224,7 @@ def pytest_collection_modifyitems(config, items):
     which is what makes the skip the right shape rather than a loss.
     """
     _mark_the_neo4j_tests(items)
+    _skip_private_books(items)
     if not any(item.get_closest_marker("corpus") for item in items):
         return
     try:

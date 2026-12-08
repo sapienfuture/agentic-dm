@@ -34,14 +34,8 @@ from backend.system.thirteenth_age import KEY, RULE_DOCUMENTS
 BOOKS = Path("data/books/13th-age-2e")
 BASELINE = Path("evals/baselines/13th-age-words-only.json")
 
-pytestmark = [
-    pytest.mark.private_books,
-    pytest.mark.neo4j,
-    pytest.mark.skipif(
-        not all((BOOKS / d.filename).exists() for d in RULE_DOCUMENTS.values()),
-        reason=f"the two 13th Age PDFs are not in {BOOKS}",
-    ),
-]
+#: `private_books` is skipped by tests/conftest.py when the PDFs are not in `data/books/`.
+pytestmark = [pytest.mark.private_books, pytest.mark.neo4j]
 
 
 @pytest.fixture(scope="module")
