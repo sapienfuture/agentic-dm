@@ -501,12 +501,29 @@ class TestTheRandomTableCommandsAreRetired:
         """Retiring the generators must not take the dice roller with them: it
         invents nothing and claims nothing about the book."""
         from backend.agents.dm_agent import DMAgent
-        from backend.agents.tools import DMTools
-
-        agent = self._agent()
-        agent.tools = DMTools()
-        found = DMAgent._check_tool_commands(agent, "/roll 1d20")
+        found = DMAgent._check_tool_commands(self._agent(), "/roll 1d20")
         assert found is not None and found["type"] == "dice"
+
+    def test_the_dice_command_rolls_through_the_one_roller(self):
+        from backend.agents.dm_agent import DMAgent
+        from backend.system.dice import Roll
+
+        found = DMAgent._check_tool_commands(self._agent(), "/roll 2d6+3")
+        assert isinstance(found["result"], Roll)
+        assert found["result"].expression == "2d6+3"
+
+    def test_roll_4d6_drop_lowest_still_means_keep_the_best_three(self):
+        from backend.agents.dm_agent import DMAgent
+
+        found = DMAgent._check_tool_commands(self._agent(), "roll 4d6 drop lowest")
+        assert sum(d.kept for d in found["result"].dice) == 3
+        assert len(found["result"].dice) == 4
+
+    def test_a_bad_dice_command_says_so_instead_of_rolling_zero(self):
+        from backend.agents.dm_agent import DMAgent
+
+        found = DMAgent._check_tool_commands(self._agent(), "/roll banana")
+        assert found["type"] == "dice_error" and "banana" in found["result"]
 
     def test_the_agent_offers_no_random_table_generator(self):
         """`agent.generate_npc()` returned random tables while

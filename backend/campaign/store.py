@@ -24,6 +24,7 @@ from backend.campaign.model import (
 )
 from backend.canon.lookup import CANON_PLANE, write_log_record
 from backend.graph.schema import CAMPAIGN_OWNED_LABELS
+from backend.system import DEFAULT_SYSTEM
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,8 @@ RETURN s.id AS id
 CAMPAIGNS = f"""
 MATCH (c:Campaign)
 OPTIONAL MATCH (c)-[:{DRAWS_ON}]->(b:Book)
-RETURN c.slug AS slug, c.name AS name, collect(b.slug) AS books
+RETURN c.slug AS slug, c.name AS name, coalesce(c.system, $default) AS system,
+       collect(b.slug) AS books
 ORDER BY c.slug
 """
 
@@ -122,8 +124,9 @@ def read_campaigns(session) -> list[Campaign]:
             slug=dict(r)["slug"],
             name=dict(r)["name"] or dict(r)["slug"],
             books=tuple(b for b in dict(r)["books"] if b),
+            system=dict(r)["system"],
         )
-        for r in session.run(CAMPAIGNS)
+        for r in session.run(CAMPAIGNS, {"default": DEFAULT_SYSTEM})
     ]
 
 
@@ -164,15 +167,16 @@ def create(tx, campaign: Campaign, owner: str = "") -> None:
     """The Campaign node and what it draws on. No chain yet.
 
     `owner` is the reader name (empty on an open deployment), set ON CREATE
-    only so re-running cannot transfer ownership.
+    only so re-running cannot transfer ownership. `system` is the same: chosen
+    when the table is made, never flipped by a re-run.
     """
     tx.run(
         """
         MERGE (c:Campaign {slug:$slug})
-        ON CREATE SET c.owner = $owner
+        ON CREATE SET c.owner = $owner, c.system = $system
         SET c.name = $name, c.plane = $plane
         """,
-        {"slug": campaign.slug, "name": campaign.name,
+        {"slug": campaign.slug, "name": campaign.name, "system": campaign.system,
          "plane": CAMPAIGN_PLANE, "owner": owner},
     )
     for book in campaign.books:

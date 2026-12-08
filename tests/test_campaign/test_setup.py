@@ -64,6 +64,44 @@ class TestSettings:
             graph.execute_write(lambda tx: setup.rename(tx, slug=SLUG, name="  "))
 
 
+class TestTheSystemACampaignNames:
+    def test_a_table_made_without_one_plays_5e(self, graph):
+        found = graph.execute_read(lambda tx: setup.settings(tx, slug=SLUG))
+        assert found["system"] == "dnd5e"
+
+    def test_a_table_made_before_the_property_existed_reads_as_5e(self, graph):
+        """Read-time default: no migration touches an existing campaign."""
+        graph.run("MATCH (c:Campaign {slug:$c}) REMOVE c.system", {"c": SLUG}).consume()
+        found = graph.execute_read(lambda tx: setup.settings(tx, slug=SLUG))
+        assert found["system"] == "dnd5e"
+        assert [c.system for c in graph.execute_read(store.read_campaigns)
+                if c.slug == SLUG] == ["dnd5e"]
+
+    def test_a_table_can_name_13th_age_when_made(self, graph):
+        graph.run("MATCH (c:Campaign {slug:$c}) DETACH DELETE c", {"c": SLUG}).consume()
+        graph.execute_write(lambda tx: store.create(
+            tx, Campaign(slug=SLUG, name="Setup", system="13th-age-2e")))
+        found = graph.execute_read(lambda tx: setup.settings(tx, slug=SLUG))
+        assert found["system"] == "13th-age-2e"
+        assert [c.system for c in graph.execute_read(store.read_campaigns)
+                if c.slug == SLUG] == ["13th-age-2e"]
+
+    def test_making_a_table_again_does_not_change_its_system(self, graph):
+        """`create` is a MERGE and is re-run by scripts; it must not flip a system."""
+        graph.run("MATCH (c:Campaign {slug:$c}) DETACH DELETE c", {"c": SLUG}).consume()
+        graph.execute_write(lambda tx: store.create(
+            tx, Campaign(slug=SLUG, name="Setup", system="13th-age-2e")))
+        graph.execute_write(lambda tx: store.create(
+            tx, Campaign(slug=SLUG, name="Setup")))
+        found = graph.execute_read(lambda tx: setup.settings(tx, slug=SLUG))
+        assert found["system"] == "13th-age-2e"
+
+    def test_the_system_is_set_once_and_never_by_rename(self, graph):
+        graph.execute_write(lambda tx: setup.rename(tx, slug=SLUG, name="New"))
+        found = graph.execute_read(lambda tx: setup.settings(tx, slug=SLUG))
+        assert found["system"] == "dnd5e"
+
+
 class TestBooks:
     def test_the_picker_lists_what_the_graph_holds(self, graph):
         found = graph.execute_read(lambda tx: setup.books(tx))

@@ -1,6 +1,6 @@
 """Making a table, and the few things that are true of the whole of it.
 
-Settings (name, books) are properties on `:Campaign`; the premise is prose, stored as
+Settings (name, books, game system) are properties on `:Campaign`; the premise is prose, stored as
 one campaign `:Section` at `hb:<slug>:the-premise` so the mention scan connects it like
 any other writing. Removing a book drops `DRAWS_ON` only, never the DM's prose.
 """
@@ -8,6 +8,7 @@ any other writing. Removing a book drops `DRAWS_ON` only, never the DM's prose.
 from __future__ import annotations
 
 from backend.campaign.model import CAMPAIGN_PLANE, DRAWS_ON
+from backend.system import DEFAULT_SYSTEM
 
 
 def premise_id(slug: str) -> str:
@@ -27,6 +28,7 @@ MATCH (c:Campaign {slug:$slug})
 OPTIONAL MATCH (c)-[:DRAWS_ON]->(b:Book)
 OPTIONAL MATCH (c)-[:HAS_SECTION]->(p:Section {id:$premise})
 RETURN c.slug AS slug, c.name AS name, coalesce(c.owner, '') AS owner,
+       coalesce(c.system, $default) AS system,
        [x IN collect(b.slug) WHERE x IS NOT NULL] AS books,
        coalesce(p.text, '') AS premise
 """
@@ -66,7 +68,8 @@ def books(tx) -> list[dict]:
 
 def settings(tx, *, slug: str) -> dict:
     """What is true of the whole table."""
-    row = tx.run(SETTINGS, {"slug": slug, "premise": premise_id(slug)}).single()
+    row = tx.run(SETTINGS, {"slug": slug, "premise": premise_id(slug),
+                           "default": DEFAULT_SYSTEM}).single()
     if row is None:
         raise ValueError(f"no table {slug!r}")
     return dict(row)
