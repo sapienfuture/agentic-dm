@@ -128,7 +128,7 @@ SAMPLE_SHEET: dict[str, object] = {
     "level": 3, "class": "rogue", "kin": "half-elf",
     "strength": 10, "constitution": 12, "dexterity": 18,
     "intelligence": 14, "wisdom": 11, "charisma": 16,
-    "hp_max": 42, "hp_current": 29, "temp": 4,
+    "hp_max": 42, "hp_current": 19, "temp": 4,
     "ac": 18, "pd": 16, "md": 13, "initiative_bonus": 7,
     "recoveries": 6, "recoveries_max": 8, "recovery_die": "3d8",
     "one_unique_thing": "I was born during an eclipse and my shadow is a half-step late.",
