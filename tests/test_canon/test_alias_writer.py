@@ -249,6 +249,20 @@ class TestCampaignAliases:
         assert set(shape["edges"].values()) == {CAMPAIGN_PLANE}
         assert set(shape["edges"]) <= set(result["elements"])
 
+    def test_a_campaign_never_claims_a_plane_less_canon_alias(self, campaign):
+        """Aliases the old book writer made have no `a.plane` until the backfill
+        runs. A campaign reusing one must leave it plane-less, or a later orphan
+        sweep of any campaign could take the book's name."""
+        _entity(campaign, f"{PREFIX}canon", "Pytest Alias Canon")
+        campaign.run(
+            "MATCH (e:Entity {id:$id}) CREATE (:Alias {name:'Pytest Alias Canon', "
+            "normalized:'pytest alias canon'})-[:ALIAS_OF {plane:'canon'}]->(e)",
+            {"id": f"{PREFIX}canon"},
+        ).consume()
+        campaign.execute_write(lambda tx: homebrew.write(
+            tx, title="Pytest Alias Canon", log_path=campaign.log_path, **SCENE))
+        assert _shape(campaign, "Pytest Alias Canon")["node"].get("plane") is None
+
     def test_campaign_delete_removes_only_its_own_orphan_aliases(self, campaign):
         """The orphan sweep goes by the node's plane: a campaign-made alias goes,
         a canon alias the campaign reused stays, with its canon edge."""
@@ -269,18 +283,43 @@ class TestCampaignAliases:
         assert kept["edges"] == {f"{PREFIX}canon": CANON_PLANE}
 
 
-BACKEND = Path(__file__).resolve().parents[2] / "backend"
-#: A node-creating MERGE on the alias label, spelled literally or through the constant.
-_ALIAS_MERGE = re.compile(r"MERGE\s*\(\s*\w+\s*:\s*(Alias\b|\{+ALIAS_LABEL\}+)")
+ROOT = Path(__file__).resolve().parents[2]
+#: A node-making MERGE or CREATE on the alias label, named or not, literal or constant.
+_ALIAS_NODE = re.compile(
+    r"(MERGE|CREATE)\s*\(\s*\w*\s*:\s*`?(Alias\b|\{+ALIAS_LABEL\}+)|SET\s+\w+\s*:\s*`?Alias\b"
+)
+#: An `ALIAS_OF` edge being made, named or not.
+_ALIAS_EDGE = re.compile(r"(MERGE|CREATE)\s*\(\w*\)\s*-\s*\[\s*\w*\s*:\s*(ALIAS_OF|\{+ALIAS_OF\}+)")
+#: Move-edge code re-points an existing alias and keeps its `r.plane`; nothing else.
+_MOVES_EDGES = {"backend/scripts/merge_duplicates.py", "backend/scripts/split_entity.py"}
+_WRITER = "backend/canon/aliases.py"
+
+
+def _sources():
+    for folder in ("backend", "tools", "scripts"):
+        for path in sorted((ROOT / folder).rglob("*")):
+            if path.suffix in {".py", ".cypher"} and ".venv" not in path.parts:
+                yield str(path.relative_to(ROOT)), path.read_text()
 
 
 def test_only_the_one_writer_creates_alias_nodes():
-    offenders = [
-        str(path.relative_to(BACKEND.parent))
-        for path in sorted(BACKEND.rglob("*.py"))
-        if path.name != "aliases.py" and _ALIAS_MERGE.search(path.read_text())
-    ]
+    offenders = [rel for rel, text in _sources()
+                 if rel != _WRITER and _ALIAS_NODE.search(text)]
     assert offenders == []
+
+
+def test_only_the_writer_and_the_two_movers_make_alias_edges():
+    offenders = [rel for rel, text in _sources()
+                 if rel != _WRITER and rel not in _MOVES_EDGES and _ALIAS_EDGE.search(text)]
+    assert offenders == []
+
+
+def test_the_guard_patterns_match_the_shapes_they_ban():
+    for shape in ("MERGE (a:Alias {name:$n})", "CREATE (:Alias {name:$n})",
+                  "MERGE (a:{ALIAS_LABEL} {{name:$n}})", "SET n:Alias"):
+        assert _ALIAS_NODE.search(shape), shape
+    for shape in ("MERGE (a)-[:ALIAS_OF]->(e)", "CREATE (a)-[r:{ALIAS_OF}]->(e)"):
+        assert _ALIAS_EDGE.search(shape), shape
 
 
 class TestThePlaneBackfill:

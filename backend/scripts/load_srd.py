@@ -84,7 +84,6 @@ RETURN e.id AS id
 """
 
 
-
 def write_entry_alias(tx, entity_id: str, name: str) -> None:
     from backend.canon.aliases import WriteAlias, write_aliases
 

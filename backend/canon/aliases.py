@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from backend.canon.assembler import slugify
 from backend.canon.spine import fold_apostrophe, strip_soft_hyphens
+from backend.canon.writer import CANON_PLANE
 from backend.graph.schema import ALIAS_LABEL, ALIAS_OF
 
 
@@ -110,17 +111,19 @@ def resolve_name(session, name: str, plane: str = "canon") -> list[str]:
 
 
 #: The one statement that writes an alias. `normalized` and `display_name` follow from
-#: `name`, so they are set every time. `a.plane` is set only when the node is new: the
-#: first writer owns it, so a canon alias a campaign reuses stays canon and campaign
-#: delete's orphan sweep (by `a.plane`) never takes it. The edge carries the writer's
-#: plane. A missing entity is counted short and raises below.
+#: `name`, so they are set every time. `a.plane` belongs to the node's first writer, so
+#: a canon alias a campaign reuses stays canon and campaign delete's orphan sweep (by
+#: `a.plane`) never takes it. Only canon fills a missing plane: aliases written before
+#: this writer have none, and a campaign must not claim them. The edge carries the
+#: writer's plane. A missing entity is counted short and raises below.
 WRITE_ALIASES = f"""
 UNWIND $rows AS row
 MATCH (e:Entity {{id: row.entity_id}})
 MERGE (a:{ALIAS_LABEL} {{name: row.name}})
+ON CREATE SET a.plane = $plane
 SET a.normalized = row.normalized,
     a.display_name = row.name,
-    a.plane = coalesce(a.plane, $plane)
+    a.plane = CASE WHEN $plane = $canon THEN coalesce(a.plane, $plane) ELSE a.plane END
 MERGE (a)-[r:{ALIAS_OF}]->(e)
 SET r.plane = $plane
 RETURN count(a) AS c
@@ -139,7 +142,8 @@ def write_aliases(tx, aliases: Iterable[WriteAlias], *, plane: str) -> int:
     ]
     if not rows:
         return 0
-    written = tx.run(WRITE_ALIASES, {"rows": rows, "plane": plane}).single()["c"]
+    params = {"rows": rows, "plane": plane, "canon": CANON_PLANE}
+    written = tx.run(WRITE_ALIASES, params).single()["c"]
     if written != len(rows):
         found = {
             r["id"]
