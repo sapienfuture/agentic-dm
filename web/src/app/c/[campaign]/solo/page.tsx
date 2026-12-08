@@ -28,6 +28,7 @@ export default function SoloPage() {
   const [system, setSystem] = useState<SystemDeclaration | null>(null)
   const [pc, setPc] = useState('')
   const [values, setValues] = useState<SheetValues>({})
+  const [status, setStatus] = useState<string[]>([])
   const [session, setSession] = useState('')
   const [events, setEvents] = useState<SoloEvent[]>([])
   const [battle, setBattle] = useState<Battle | null>(null)
@@ -37,7 +38,10 @@ export default function SoloPage() {
 
   const loadSheet = useCallback(
     (who: string) =>
-      tableAPI.character(campaign, who).then((c) => setValues(c.vitals as unknown as SheetValues)),
+      tableAPI.character(campaign, who).then((c) => {
+        setValues(c.vitals as unknown as SheetValues)
+        setStatus(c.labels ?? [])
+      }),
     [campaign],
   )
 
@@ -104,7 +108,7 @@ export default function SoloPage() {
               onReject={(id) => act(async () => [await soloAPI.reject(campaign, session, id)])} />
           </section>
           <section aria-label="Sheet" className="min-h-0 overflow-y-auto">
-            {system && <SheetPanel system={system} values={values} onEdit={edit} />}
+            {system && <SheetPanel system={system} values={values} labels={status} onEdit={edit} />}
           </section>
         </div>
         <div className="flex shrink-0 flex-wrap items-center border-t border-line">

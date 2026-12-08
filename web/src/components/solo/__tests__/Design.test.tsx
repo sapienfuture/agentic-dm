@@ -160,3 +160,47 @@ describe("the DM's voice (§6)", () => {
     expect(screen.getByText('The goblin flees.').className).toMatch(/\btext-body\b/)
   })
 })
+
+describe('rulings and status, from the server only', () => {
+  const RULING = { ruling: 'Jumping the gap is a hard check (DC 20).', reason: 'no rule covers it' }
+  const ruled = (rulings?: typeof RULING[], reply = 'You gather yourself.'): SoloEvent => ({
+    kind: 'turn', id: 't1', seq: 1, at: 't', player: 'I leap', reply,
+    replied_at: 't', checks: [], rulings,
+  })
+
+  it('a ruling the GM recorded is an invented block: glyph, word, dashed edge, closing line', () => {
+    render(<SoloChat events={[ruled([RULING])]} {...props} />)
+    const words = screen.getByText(RULING.ruling)
+    const block = words.closest('[data-source="invented"]') as HTMLElement
+    expect(block).toBeTruthy()
+    expect(block.className).toMatch(/\bborder-dashed\b/)
+    expect(block.className).toMatch(/\bborder-invented\b/)
+    expect(block.textContent).toMatch(/◇\s+INVENTED/)
+    expect(block.textContent).toMatch(/invented: nothing stands behind this\./)
+    expect(words.className).not.toMatch(/\bfont-serif\b/)
+  })
+
+  it('the story is never inside the ruling', () => {
+    render(<SoloChat events={[ruled([RULING])]} {...props} />)
+    expect(screen.getByText('You gather yourself.').closest('[data-source]')).toBeNull()
+  })
+
+  it('a reply that states a DC with no recorded ruling is not marked', () => {
+    const plain = ruled(undefined, 'That is a DC 20 check.')
+    const { container } = render(<SoloChat events={[plain]} {...props} />)
+    expect(container.querySelector('[data-source]')).toBeNull()
+  })
+
+  it('a status label shows as ⚠ and the word, in ink, never a hue', () => {
+    const { container } = render(
+      <SheetPanel system={AGE} values={AGE_VALUES} labels={['staggered']} onEdit={vi.fn()} />)
+    const label = screen.getByText('⚠ STAGGERED')
+    expect(label.className).toMatch(/\btext-ink\b/)
+    expect(container.innerHTML).not.toMatch(HUE)
+  })
+
+  it('no labels, no warning: the screen does not decide staggered itself', () => {
+    render(<SheetPanel system={AGE} values={{ ...AGE_VALUES }} onEdit={vi.fn()} />)
+    expect(screen.queryByText(/STAGGERED/)).toBeNull()
+  })
+})
