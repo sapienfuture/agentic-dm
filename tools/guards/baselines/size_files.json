@@ -1,0 +1,22 @@
+[
+  "backend/agents/dm_agent.py",
+  "backend/agents/generator.py",
+  "backend/agents/tools.py",
+  "backend/api/routes/homebrew.py",
+  "backend/api/routes/table.py",
+  "backend/campaign/homebrew.py",
+  "backend/canon/retrieval.py",
+  "backend/canon/writer.py",
+  "backend/graph/operations.py",
+  "backend/scripts/write_canon.py",
+  "tests/test_campaign/test_homebrew.py",
+  "tests/test_canon/test_classify.py",
+  "tests/test_canon/test_constraints.py",
+  "tests/test_canon/test_extract_cli.py",
+  "tests/test_canon/test_lookup.py",
+  "tests/test_canon/test_retrieval.py",
+  "tests/test_canon/test_spine.py",
+  "tests/test_canon/test_write_canon_neo4j.py",
+  "tests/test_canon/test_writer.py",
+  "tests/test_player/test_gated_routes.py"
+]

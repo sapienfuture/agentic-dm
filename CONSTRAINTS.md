@@ -20,5 +20,35 @@ Never weaken a check to get green. These numbers only shrink. Changing a number,
 - Rules-eval scores in evals/baselines/ do not drop without a stated reason in the PR.
 - CI runs `scripts/check_no_weakening.py` on every pull request. It fails on an added skip or xfail in a test, a `noqa` or `eslint-disable` with no reason on the same line, a deleted test file, or a test file with fewer asserts than its base. It checks the diff, so it does not catch a loosened config: that one is still on the reviewer.
 
+## Ratchets (shrink-only lists, added 2026-12-08 with the D1 guards PR)
+
+Each is a baseline of today's offenders. A new offender fails, and so does a stale entry (in the baseline but no longer offending), so the number only goes down and a cleanup PR shrinks the file in the same change. A baseline also fails if it holds anything `origin/main`'s copy lacks, or if it is unsorted. Keys carry no line numbers. Python: `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards` rewrites them from a fresh count and refuses while anything is new. Counts below are what `tests/test_guards` measures on the commit that added them; the checks themselves are in `tools/guards/`.
+
+| Measure | Count | Where | How to update (after cleanup) |
+|---|---|---|---|
+| Python dead code (vulture, CI only) | 125 | `tools/guards/baselines/vulture.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k vulture` |
+| Web dead code (Knip, CI only) | 9 | `web/tools/knip/baseline.json` | from `web/`: `KNIP_WRITE_BASELINE=1 node --test scripts/knip.test.mjs` |
+| Python complexity over 15 (ruff C901, set on the command line, not in pyproject) | 7 | `tools/guards/baselines/complexity.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k complexity` |
+| Python files over 500 code lines | 20 | `tools/guards/baselines/size_files.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k size` |
+| Python functions over 80 code lines | 17 | `tools/guards/baselines/size_functions.json` | same |
+| Web size and complexity (500 lines per file, 200 per function, complexity 20) | 17 | `web/tools/eslint-ratchet/baseline.json` | from `web/`: `ESLINT_RATCHET_WRITE_BASELINE=1 node --test scripts/eslint-ratchet.test.mjs` |
+| Comment share per file (backend/ and scripts/), held at today's value | 135 files | `tools/guards/baselines/comment_share.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k comment` |
+| Floor: stubs, bare or empty `except`, `NotImplementedError` outside abstracts, `TODO`, `type: ignore` | 1 stub, 4 empty `except`, 0 bare, 0 NotImplementedError, 0 TODO, 0 type: ignore | `tools/guards/baselines/floor.json` | `GUARDS_WRITE_BASELINE=1 uv run pytest tests/test_guards -k floor` |
+| Known-vulnerable package versions (osv-scanner, CI only) | 19 (71 advisories on 2026-12-08) | `tools/guards/baselines/osv.json` | after an upgrade, delete the fixed lines (the check names them as stale) |
+| `AGENTS.md` words (`len(text.split())`) | 685 | `tools/guards/guard_docs.py` | cut words; the limit only goes down |
+
+"Code lines" leave out blank lines, comment-only lines and docstring lines. Comment share is (comment-only lines + docstring lines) / non-blank lines, to 3 places: a file may not rise above its baseline, a file with no entry may not exceed 0.25, and an entry whose file fell by 0.02 or more, or is gone, is stale.
+
+Also checked in CI: gitleaks over the whole history (`--redact`, no baseline), osv-scanner over `uv.lock` and `web/package-lock.json` (its findings held by the list above), each shown by a self-test to flag a planted violation first; 80% coverage on changed lines (diff-cover); a pull request that deletes a file it does not list under `## Files deleted`, or that a stale branch drops. The Stop hook runs the fast tier (`tests/test_guards`, not `ci_only`) when any file changed.
+
+## Exceptions
+
+An exception to a rule above or below needs an owner, an expiry date and a reason. `tests/test_guards` fails on a row with no owner, no ISO date, or a date in the past.
+
+| What | Where | Owner | Expires | Reason |
+|---|---|---|---|---|
+
+None yet.
+
 ## Recounting
 Run the four commands in the table from the repo root and compare. Baselines were last counted on 2026-12-08 on the no-weakening gate PR: skips, `noqa` and `eslint-disable` unchanged from 265508f; ruff went from 223 to 0.

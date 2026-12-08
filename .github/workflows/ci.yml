@@ -61,6 +61,10 @@ jobs:
       # The build is a test: it type-checks the routes and catches a page that
       # imports something it cannot reach at build time.
       - run: npx next build
+      # Shrink-only baselines for dead code (Knip) and size/complexity (eslint
+      # ratchet): a new offender or a stale entry fails. See CONSTRAINTS.md.
+      - name: Guard tests (Knip dead code, eslint size ratchet)
+        run: node --test scripts/*.test.mjs
 
   backend:
     name: backend — 2,800 tests against a real graph
@@ -83,6 +87,9 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # diff-cover compares with the base branch.
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -94,9 +101,14 @@ jobs:
         run: uv run python -m backend.scripts.apply_schema
         env:
           NEO4J_URI: bolt://localhost:7688
-      - run: uv run pytest -q
+      - run: uv run pytest -q --cov=backend --cov-report=xml
         env:
           NEO4J_URI: bolt://localhost:7688
+      - name: Coverage on changed lines
+        # 80% of the lines this pull request adds or changes must run in the
+        # suite. Measured on the diff only; the whole-repo number is not a target.
+        if: github.event_name == 'pull_request'
+        run: uv run diff-cover coverage.xml --compare-branch=origin/${{ github.base_ref }} --fail-under=80
       - name: The twelve invariants
         # These are the things that must be true of the graph itself. They pass
         # trivially on an empty database, which is the point: if a test leaves
@@ -104,3 +116,76 @@ jobs:
         run: uv run python -m backend.scripts.check_invariants
         env:
           NEO4J_URI: bolt://localhost:7688
+
+  guards:
+    # The shrink-only baselines (vulture, complexity, size, comment share, the
+    # floor), the exceptions table, the AGENTS.md word budget and the checks'
+    # own fixture tests. No Neo4j. The fast subset also runs in the Stop hook.
+    name: guards — baselines, size, floor, scope
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --all-extras --dev
+      - run: uv run pytest -q tests/test_guards
+      - name: No collateral deletions, and every deletion is listed in the PR body
+        if: github.event_name == 'pull_request'
+        # The body is read from the event file, never interpolated into the shell.
+        run: >-
+          uv run python tools/guards/check_pr_scope.py
+          origin/${{ github.base_ref }} ${{ github.event.pull_request.head.sha }}
+          --event-path "$GITHUB_EVENT_PATH"
+
+  security:
+    # gitleaks over the whole history (--redact: a secret is never printed) and
+    # osv-scanner over the lockfiles. Both binaries are pinned by version and
+    # sha256, and a self-test shows they flag a planted violation and pass a
+    # clean control before the real scans are trusted. Not gitleaks-action: it
+    # needs a license on organization accounts.
+    name: security — secrets and known-vulnerable packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+      GITLEAKS_SHA256: a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+      OSV_URL: https://github.com/google/osv-scanner/releases/download/v2.2.2/osv-scanner_linux_amd64
+      OSV_SHA256: c799274b682e0437c802d4714a136ad09b39c65547c460049ba5358d28afa576
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install the pinned scanners
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/scanners"
+          mkdir -p "$bin"
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" "$GITLEAKS_URL"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$bin" gitleaks
+          curl -sSfL -o "$bin/osv-scanner" "$OSV_URL"
+          echo "$OSV_SHA256  $bin/osv-scanner" | sha256sum -c -
+          chmod +x "$bin/gitleaks" "$bin/osv-scanner"
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Self-test (planted secret and vulnerable lockfile)
+        run: python3 tools/guards/security_selftest.py --gitleaks gitleaks --osv osv-scanner
+      - name: gitleaks over the whole history
+        run: gitleaks git --redact --no-banner .
+      - name: osv-scanner over the lockfiles (shrink-only list)
+        # Today's vulnerable package versions are held in
+        # tools/guards/baselines/osv.json: a new one fails, a fixed one is stale
+        # and fails until the list shrinks. Exit 1 is "findings"; anything
+        # higher is a scanner error and fails on its own.
+        run: |
+          set +e
+          osv-scanner scan source --format json --lockfile uv.lock --lockfile web/package-lock.json > "$RUNNER_TEMP/osv.json"
+          rc=$?
+          set -e
+          if [ "$rc" -gt 1 ]; then echo "osv-scanner failed (exit $rc)"; exit "$rc"; fi
+          python3 tools/guards/guard_osv.py "$RUNNER_TEMP/osv.json" --root .

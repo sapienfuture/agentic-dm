@@ -155,3 +155,66 @@ def test_stop_hook_active_does_not_loop(tmp_path):
     (repo / "bad.py").write_text("import os\n")
     r = _run_hook("stop_checks.py", {"stop_hook_active": True}, cwd=repo)
     assert r.returncode == 0
+
+
+def _guard_tests(repo, body, name="test_guard_probe.py"):
+    d = repo / "tests" / "test_guards"
+    d.mkdir(parents=True)
+    (d / name).write_text(body)
+
+
+FAILING = "def test_probe():\n    assert False, 'probe failed on purpose'\n"
+PASSING = "def test_probe():\n    assert True\n"
+CI_ONLY_FAILING = (
+    "import pytest\n\n\n@pytest.mark.ci_only\ndef test_probe():\n    assert False, 'ci only'\n"
+)
+
+
+def test_stop_runs_the_fast_guard_tier_and_blocks_on_failure(tmp_path):
+    repo = _git_repo(tmp_path)
+    _guard_tests(repo, FAILING)
+    (repo / "good.py").write_text("y = 2\n")
+    r = _run_hook("stop_checks.py", {"stop_hook_active": False}, cwd=repo)
+    assert r.returncode == 2
+    assert "guard" in r.stderr.lower() and "probe failed on purpose" in r.stderr
+
+
+def test_stop_guard_tier_passes_when_guards_pass(tmp_path):
+    repo = _git_repo(tmp_path)
+    _guard_tests(repo, PASSING)
+    (repo / "good.py").write_text("y = 2\n")
+    r = _run_hook("stop_checks.py", {"stop_hook_active": False}, cwd=repo)
+    assert r.returncode == 0, r.stderr
+
+
+def test_stop_guard_tier_skips_ci_only_tests(tmp_path):
+    repo = _git_repo(tmp_path)
+    _guard_tests(repo, CI_ONLY_FAILING)
+    (repo / "good.py").write_text("y = 2\n")
+    r = _run_hook("stop_checks.py", {"stop_hook_active": False}, cwd=repo)
+    assert r.returncode == 0, r.stderr
+
+
+def test_stop_guard_tier_runs_when_any_file_changed_not_only_python(tmp_path):
+    repo = _git_repo(tmp_path)
+    _guard_tests(repo, FAILING)
+    (repo / "notes.md").write_text("hello\n")
+    r = _run_hook("stop_checks.py", {"stop_hook_active": False}, cwd=repo)
+    assert r.returncode == 2
+
+
+def test_stop_guard_tier_does_not_run_on_a_clean_tree(tmp_path):
+    repo = _git_repo(tmp_path)
+    _guard_tests(repo, FAILING)
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "tests"], cwd=repo, check=True, capture_output=True)
+    r = _run_hook("stop_checks.py", {"stop_hook_active": False}, cwd=repo)
+    assert r.returncode == 0
+
+
+def test_stop_guard_failure_does_not_loop_when_stop_hook_active(tmp_path):
+    repo = _git_repo(tmp_path)
+    _guard_tests(repo, FAILING)
+    (repo / "good.py").write_text("y = 2\n")
+    r = _run_hook("stop_checks.py", {"stop_hook_active": True}, cwd=repo)
+    assert r.returncode == 0

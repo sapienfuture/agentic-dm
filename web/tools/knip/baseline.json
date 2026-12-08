@@ -1,0 +1,11 @@
+[
+  "export src/components/Meters.tsx SessionMeter",
+  "export src/components/product/Portraits.tsx kindMark",
+  "export src/components/ui.tsx TabBar",
+  "package package.json tailwindcss",
+  "type src/lib/api.ts ClusterCollision",
+  "type src/lib/api.ts ClusterElement",
+  "type src/lib/api.ts PlannedElement",
+  "type src/lib/api.ts Scene",
+  "type src/lib/material.ts SourceClaim"
+]

@@ -1,0 +1,19 @@
+[
+  "backend/agents/dm_agent.py::DMAgent._run_requested_generations",
+  "backend/agents/dm_agent.py::DMAgent._run_tool",
+  "backend/campaign/homebrew.py::derive_edges",
+  "backend/campaign/homebrew.py::expand",
+  "backend/campaign/homebrew.py::rescan",
+  "backend/campaign/homebrew.py::write",
+  "backend/campaign/homebrew.py::write_cluster",
+  "backend/canon/grade.py::_grade",
+  "backend/canon/structure.py::derive_structure",
+  "backend/canon/writer.py::_delete_chapter",
+  "backend/canon/writer.py::plan_write",
+  "backend/scripts/extract_canon.py::run",
+  "backend/scripts/measure_citations.py::main",
+  "backend/scripts/reclassify.py::run",
+  "backend/scripts/split_entity.py::_write",
+  "backend/scripts/write_canon.py::main",
+  "scripts/seed_enemies.py::create_wizard"
+]
