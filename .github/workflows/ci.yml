@@ -86,6 +86,11 @@ jobs:
         run: uv run python -m backend.scripts.apply_schema
         env:
           NEO4J_URI: bolt://localhost:7688
+      - name: Cache the local embedding model (free, public, never committed)
+        uses: actions/cache@v4
+        with:
+          path: data/models
+          key: embedding-model-bge-small-en-v1.5
       - name: Fetch the SRD 5.2.1 PDF (checksum-pinned, never committed)
         # The `srd52` tests read the real PDF; the dry run prints what the reader found.
         run: |

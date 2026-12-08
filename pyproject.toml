@@ -13,6 +13,8 @@ dependencies = [
     # LLM & Embeddings
     "openai>=2.6.1",
     "tiktoken>=0.8.0",
+    # Free local embeddings (ONNX, CPU): ranks rules sections by meaning.
+    "fastembed>=0.8.0",
     # Vector Database
     # Graph Database
     "neo4j>=6.0.2",
