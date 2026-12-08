@@ -18,7 +18,7 @@ Never weaken a check to get green. These numbers only shrink. Changing a number,
 - Never loosen ruff, tsc or eslint configuration (rule selection, ignores, `--max-warnings`) to hide findings.
 - Tests marked `corpus` skip in CI because the books are local; they are part of the skip count only where they use an explicit skip call.
 - Rules-eval scores in evals/baselines/ do not drop without a stated reason in the PR.
-- CI runs `scripts/check_no_weakening.py` on every pull request. It fails on an added skip or xfail in a test, a `noqa` or `eslint-disable` with no reason on the same line, a deleted test file, or a test file with fewer asserts than its base. It checks the diff, so it does not catch a loosened config: that one is still on the reviewer.
+- CI runs `scripts/check_no_weakening.py` on every pull request. It fails on an added skip or xfail in a test, a `noqa` or `eslint-disable` with no reason on the same line, a deleted test file, or a test file with fewer asserts than its base. It checks the diff, so it does not catch a loosened config: that one is still on the reviewer. A deleted test file passes only when Seth's own account (`sapienfuture`) added the `approved-by-seth` label after the PR's latest commit; Claude acts as `sethc333-claude` and never adds labels. The gate runs in `.github/workflows/gate.yml`, so a label change re-runs only the gate.
 
 ## Ratchets (shrink-only lists, added 2026-12-08 with the D1 guards PR)
 

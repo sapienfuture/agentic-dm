@@ -7,11 +7,15 @@ Compares the PR head with its base, file by file, and fails on:
   - a deleted test file,
   - fewer asserts (or expects) in a test file than the base had.
 
+A deleted test file passes only with Seth's label (see approved_at_head).
+
 Usage: python scripts/check_no_weakening.py <base-ref> [<head-ref>]
 """
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import subprocess
 import sys
@@ -30,6 +34,9 @@ ASSERT_TS_RE = re.compile(r"\bexpect\(")
 CODE_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs")
 SKIP_DIRS = ("node_modules/", ".venv/", ".next/", "data/")
 SKIP_SCOPE = ("tests/", "backend/")
+
+APPROVAL_LABEL = "approved-by-seth"
+APPROVER = "sapienfuture"
 
 
 def is_test_file(path: str) -> bool:
@@ -63,12 +70,14 @@ def _assert_count(path: str, text: str) -> int:
     return len(rx.findall(text))
 
 
-def check(base: dict[str, str], head: dict[str, str]) -> list[str]:
+def check(
+    base: dict[str, str], head: dict[str, str], deletions_approved: bool = False
+) -> list[str]:
     """Return a list of human-readable problems; empty means the PR passes."""
     problems: list[str] = []
 
     for path in sorted(base):
-        if path not in head and is_test_file(path):
+        if path not in head and is_test_file(path) and not deletions_approved:
             problems.append(f"{path}: test file deleted. Tests are never deleted to get green.")
 
     for path in sorted(head):
@@ -108,6 +117,42 @@ def check(base: dict[str, str], head: dict[str, str]) -> list[str]:
     return problems
 
 
+def approved_at_head(timeline: list[dict], head_sha: str) -> bool:
+    """APPROVER (Seth's own account, not Claude's) labelled after the head commit."""
+    approved = False
+    for event in timeline:
+        kind = event.get("event")
+        if kind == "committed":
+            approved = False
+            continue
+        if (event.get("label") or {}).get("name") != APPROVAL_LABEL:
+            continue
+        actor = (event.get("actor") or {}).get("login")
+        if kind == "labeled" and actor == APPROVER:
+            approved = True
+        elif kind == "unlabeled":
+            approved = False
+    seen_head = any(e.get("event") == "committed" and e.get("sha") == head_sha for e in timeline)
+    return approved and seen_head
+
+
+def _timeline() -> list[dict]:
+    repo, number = os.environ.get("GH_REPO"), os.environ.get("PR_NUMBER")
+    if not repo or not number:
+        return []
+    events: list[dict] = []
+    for page in range(1, 51):
+        out = subprocess.run(
+            ["gh", "api", f"repos/{repo}/issues/{number}/timeline?per_page=100&page={page}"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        batch = json.loads(out)
+        events.extend(batch)
+        if len(batch) < 100:
+            break
+    return events
+
+
 def _git(*args: str) -> str:
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
 
@@ -140,8 +185,15 @@ def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__)
         return 2
-    base, head = load_changed(argv[1], argv[2] if len(argv) > 2 else "HEAD")
-    problems = check(base, head)
+    head_ref = argv[2] if len(argv) > 2 else "HEAD"
+    base, head = load_changed(argv[1], head_ref)
+    approved = False
+    if any(p not in head and is_test_file(p) for p in base):
+        head_sha = os.environ.get("PR_HEAD_SHA") or _git("rev-parse", head_ref).strip()
+        approved = approved_at_head(_timeline(), head_sha)
+    if approved:
+        print(f"{APPROVAL_LABEL} added by {APPROVER} at this head: test file deletions allowed.")
+    problems = check(base, head, deletions_approved=approved)
     if problems:
         print("The no-weakening gate failed:\n")
         for p in problems:
