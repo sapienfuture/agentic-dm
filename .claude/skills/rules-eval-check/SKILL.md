@@ -20,6 +20,8 @@ Here the proof that a rules or retrieval change works is the retrieval eval.
 
 ## Rules
 
+- Speed beside accuracy: report lookup time before and after (median and slowest; CI budget 0.3 s and 1 s once the rules-reader plan lands; until then, CI log timing). A slowdown blocks ready like a score drop.
+- Evals that need Seth's books (13th Age, his 5e books) run locally or in builder sessions on his machine, never in CI. A cloud session can't run the SRD eval (no PDF, embedding model or tiktoken file): it cites the CI run's numbers instead.
 - Retrieval costs nothing (no model runs). Anything that runs a model over the whole question set (`eval_answers`, a paid eval) first needs its estimate shown to Seth on a card.
 - Saved runs hold pass counts and section ids only, never book prose. Check a baseline before committing it.
 - Gold is section ids in `evals/canon-questions.yaml`, never book text.
