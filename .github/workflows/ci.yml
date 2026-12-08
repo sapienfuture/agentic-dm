@@ -152,7 +152,7 @@ jobs:
       - name: Score names and words only, and fail on any drop from the baseline
         shell: bash
         run: |
-          uv run python -m backend.scripts.eval_retrieval --embeddings off \
+          uv run python -m backend.scripts.eval_retrieval --embeddings off --rerank off \
             --questions evals/rules-questions.yaml --verbose \
             --save rules-run.json --label "ci names-and-words ${GITHUB_SHA}" \
             ${BASELINE:+--check "$BASELINE"} | tee rules-eval.txt
@@ -161,7 +161,7 @@ jobs:
       - name: Score blended with embeddings, and fail on any drop from its own baseline
         shell: bash
         run: |
-          uv run python -m backend.scripts.eval_retrieval --embeddings on \
+          uv run python -m backend.scripts.eval_retrieval --embeddings on --rerank off \
             --questions evals/rules-questions.yaml --verbose \
             --save rules-run-blended.json --label "ci blended ${GITHUB_SHA}" \
             ${BASELINE:+--check "$BASELINE"} | tee rules-eval-blended.txt
