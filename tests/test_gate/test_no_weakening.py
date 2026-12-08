@@ -4,7 +4,7 @@ Each case is a base and a head, as {path: text}. The same head that fails with
 the weakening in it passes once the weakening is gone.
 """
 
-from scripts.check_no_weakening import check
+from scripts.check_no_weakening import APPROVAL_LABEL, APPROVER, approved_at_head, check
 
 # Two halves: keeps the repo-wide count of the word (CONSTRAINTS.md) honest.
 W = "no" + "qa"
@@ -90,3 +90,80 @@ def test_a_skip_added_to_a_test_helper_or_conftest_fails():
         base = {path: "x = 1\n"}
         head = {path: "x = 1\n" + P + "skip('later')\n"}
         assert problems(base, head), path
+
+
+# ---- approved test deletions (approved-by-seth, added by Seth's own account)
+
+HEAD = "abc123"
+
+
+def _commit(sha):
+    return {"event": "committed", "sha": sha}
+
+
+def _label(kind, who, name=APPROVAL_LABEL):
+    return {"event": kind, "actor": {"login": who}, "label": {"name": name}}
+
+
+def test_deleted_test_file_fails_unless_deletions_approved():
+    base = {"tests/test_x.py": BASE_TEST}
+    assert check(base, {})
+    assert check(base, {}, deletions_approved=True) == []
+
+
+def test_approval_does_not_excuse_other_weakening():
+    base = {"tests/test_x.py": BASE_TEST}
+    fewer = {"tests/test_x.py": "def test_a():\n    assert 1 == 1\n"}
+    assert check(base, fewer, deletions_approved=True)
+
+
+def test_label_from_seth_after_head_approves():
+    assert approved_at_head([_commit(HEAD), _label("labeled", APPROVER)], HEAD)
+
+
+def test_label_from_claude_account_does_not_approve():
+    assert not approved_at_head([_commit(HEAD), _label("labeled", "sethc333-claude")], HEAD)
+
+
+def test_commit_after_label_takes_approval_away():
+    timeline = [_commit("old"), _label("labeled", APPROVER), _commit(HEAD)]
+    assert not approved_at_head(timeline, HEAD)
+
+
+def test_removed_label_takes_approval_away():
+    timeline = [_commit(HEAD), _label("labeled", APPROVER), _label("unlabeled", APPROVER)]
+    assert not approved_at_head(timeline, HEAD)
+
+
+def test_other_label_or_unknown_head_does_not_approve():
+    assert not approved_at_head([_commit(HEAD), _label("labeled", APPROVER, "bug")], HEAD)
+    assert not approved_at_head([_commit("other"), _label("labeled", APPROVER)], HEAD)
+
+
+def test_timeline_is_empty_outside_ci(monkeypatch):
+    import scripts.check_no_weakening as gate
+
+    monkeypatch.delenv("GH_REPO", raising=False)
+    monkeypatch.delenv("PR_NUMBER", raising=False)
+    assert gate._timeline() == []
+
+
+def test_timeline_reads_every_page(monkeypatch):
+    import json
+    import subprocess
+
+    import scripts.check_no_weakening as gate
+
+    pages = {1: [_commit("a")] * 100, 2: [_commit(HEAD)]}
+    asked = []
+
+    def fake_run(cmd, **_):
+        page = int(cmd[-1].rsplit("page=", 1)[1])
+        asked.append(page)
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(pages[page]))
+
+    monkeypatch.setenv("GH_REPO", "o/r")
+    monkeypatch.setenv("PR_NUMBER", "9")
+    monkeypatch.setattr(gate.subprocess, "run", fake_run)
+    assert len(gate._timeline()) == 101
+    assert asked == [1, 2]
