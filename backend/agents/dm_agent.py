@@ -91,9 +91,7 @@ class DMResponse(BaseModel):
     generations: list[dict] = Field(default_factory=list)
     #: Post-turn check failures (`checks.py`): shown, never hidden or silently fixed.
     checks: list[dict] = Field(default_factory=list)
-    #: Quotes the checks verified against a section this turn's lookup returned:
-    #: `{cite, quote, slice}`, `slice` the book's own words (`checks.verified_quotes`).
-    #: The only thing a screen may draw as the book.
+    #: The only quotes a screen may draw as the book (`checks.verified_quotes`).
     quotes: list[dict] = Field(default_factory=list)
 
 
