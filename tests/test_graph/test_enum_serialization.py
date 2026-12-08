@@ -1,10 +1,11 @@
 """String enums read as their value everywhere (StrEnum behavior). No Neo4j."""
 
 import json
+import operator
 from enum import Enum
 
 import pytest
-from pydantic import BaseModel
+from pydantic import create_model
 
 from backend.agents.conversation import MessageRole
 from backend.graph.schema import EntityType, Layer, LocationSubtype, RelationshipType
@@ -22,7 +23,8 @@ def _id(param):
 def test_str_and_fstring_give_the_value(cls: type[Enum], member):
     assert str(member) == member.value
     assert f"{member}" == member.value
-    assert "%s" % member == member.value  # noqa: UP031 - pins %-formatting output
+    # %-formatting, via operator.mod so the line needs no lint suppression.
+    assert operator.mod("%s", member) == member.value
 
 
 @pytest.mark.parametrize(("cls", "member"), MEMBERS, ids=lambda p: _id(p))
@@ -32,9 +34,7 @@ def test_json_equality_hash_and_pydantic_unchanged(cls: type[Enum], member):
     assert hash(member) == hash(member.value)
     assert cls(member.value) is member
 
-    class Holder(BaseModel):
-        value: cls  # type: ignore[valid-type]
-
+    Holder = create_model("Holder", value=(cls, ...))
     held = Holder(value=member.value)
     assert held.value is member
     assert json.loads(held.model_dump_json()) == {"value": member.value}
