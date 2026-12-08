@@ -123,6 +123,5 @@
   "tests/test_canon/test_retrieval.py::pytest_neo4j::variable",
   "tests/test_graph/test_operations_params.py::__enter__::attribute",
   "tests/test_graph/test_operations_params.py::__exit__::attribute",
-  "tests/test_harness/test_hooks.py::stop::variable",
-  "tools/guards/guard_common.py::BASELINES::variable"
+  "tests/test_harness/test_hooks.py::stop::variable"
 ]
