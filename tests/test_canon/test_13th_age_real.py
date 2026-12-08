@@ -34,8 +34,8 @@ from backend.system.thirteenth_age import KEY, RULE_DOCUMENTS
 BOOKS = Path("data/books/13th-age-2e")
 BASELINE = Path("evals/baselines/13th-age-words-only.json")
 
-#: `private_books` is skipped by tests/conftest.py when the PDFs are not in `data/books/`.
-pytestmark = [pytest.mark.private_books, pytest.mark.neo4j]
+#: `corpus` skips these in tests/conftest.py when the PDFs are not in `data/books/`.
+pytestmark = [pytest.mark.corpus, pytest.mark.private_books, pytest.mark.neo4j]
 
 
 @pytest.fixture(scope="module")

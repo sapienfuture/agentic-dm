@@ -190,19 +190,16 @@ def _mark_the_neo4j_tests(items) -> None:
             item.add_marker(pytest.mark.neo4j)
 
 
-def _skip_private_books(items):
-    """The owner's private PDFs never reach git or CI, so tests that read them skip there."""
-    from pathlib import Path
+def _has_no_corpus(item, canon_loaded: bool) -> bool:
+    """A `private_books` test loads the owner's PDFs itself, so it needs them, not canon."""
+    if item.get_closest_marker("private_books"):
+        from pathlib import Path
 
-    from backend.system.thirteenth_age import RULE_DOCUMENTS
+        from backend.system.thirteenth_age import RULE_DOCUMENTS
 
-    books = Path("data/books/13th-age-2e")
-    if all((books / d.filename).exists() for d in RULE_DOCUMENTS.values()):
-        return
-    skip = pytest.mark.skip(reason=f"the two 13th Age PDFs are not in {books}")
-    for item in items:
-        if item.get_closest_marker("private_books"):
-            item.add_marker(skip)
+        books = Path("data/books/13th-age-2e")
+        return not all((books / d.filename).exists() for d in RULE_DOCUMENTS.values())
+    return not canon_loaded
 
 
 def pytest_collection_modifyitems(config, items):
@@ -224,7 +221,6 @@ def pytest_collection_modifyitems(config, items):
     which is what makes the skip the right shape rather than a loss.
     """
     _mark_the_neo4j_tests(items)
-    _skip_private_books(items)
     if not any(item.get_closest_marker("corpus") for item in items):
         return
     try:
@@ -234,13 +230,12 @@ def pytest_collection_modifyitems(config, items):
             ).single()["n"]
     except Exception:
         loaded = 0
-    if loaded:
-        return
     skip = pytest.mark.skip(
-        reason=f"no canon in {settings.neo4j_uri}; these read an ingested book"
+        reason=f"no canon in {settings.neo4j_uri}, or the private PDFs are not in "
+        "data/books/; these read an ingested book"
     )
     for item in items:
-        if item.get_closest_marker("corpus"):
+        if item.get_closest_marker("corpus") and _has_no_corpus(item, bool(loaded)):
             item.add_marker(skip)
 
 
