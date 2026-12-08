@@ -1,9 +1,10 @@
 """Game systems. A campaign names one by key; everything specific to a system lives in
 its own module here, so no other package hard-codes a rule set.
 
-Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS`, `DM_PROMPT`, `edition_label()`, and its
-sheet as `SHEET_FIELDS` and `CONDITIONS`. They are loaded by name on first use, so this
-package never imports the modules that import it.
+Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS`, `DM_PROMPT`, `edition_label(edition)`,
+its character sheet as `SHEET_FIELDS` and `CONDITIONS`, and its play rules as
+`ESCALATION` and `needs_ok(field, before, after)`. They are loaded by name on
+first use, so this package never imports the modules that import it.
 """
 
 from __future__ import annotations
@@ -82,6 +83,14 @@ class SheetField:
     vocabulary: str = ""
 
 
+@dataclass(frozen=True)
+class Escalation:
+    """A battle die: its value in round one, its rise a round, its cap."""
+    start: int
+    step: int
+    cap: int
+
+
 @runtime_checkable
 class GameSystem(Protocol):
     KEY: str
@@ -90,8 +99,12 @@ class GameSystem(Protocol):
     SHEET_FIELDS: tuple[SheetField, ...]
     CONDITIONS: tuple[str, ...]
     DM_PROMPT: str
+    ESCALATION: Escalation | None
 
     def edition_label(self, edition: str) -> str: ...
+
+    def needs_ok(self, field: str, before: object, after: object) -> str:
+        """Why a GM change waits for the player's OK (a death), or ""."""
 
 
 @runtime_checkable

@@ -6,7 +6,7 @@ A campaign names its system; this module is where every 5e-specific fact lives.
 from __future__ import annotations
 
 from backend.canon.srd import SRD51, DocSpec, Spec
-from backend.system import FieldKind, RuleDocument, SheetField
+from backend.system import Escalation, FieldKind, RuleDocument, SheetField, sheet
 
 KEY = "dnd5e"
 NAME = "Dungeons & Dragons 5th Edition"
@@ -118,3 +118,21 @@ RULE_DOCUMENTS: dict[str, RuleDocument] = {
         sha256="8974902d109d6e63672d7c490bde9ccf052410503d9cfa768237154fbc5e3d87",
     ),
 }
+
+
+#: 5e has no escalation die.
+ESCALATION: Escalation | None = None
+
+_DEATH_SAVES_FAILED = 3
+_DEATH_WORDS = ("dying", "dead")
+
+
+def needs_ok(field: str, before: object, after: object) -> str:
+    """Why a GM change waits for the player's OK: a drop to 0 HP, or a death."""
+    if field == "hp_current" and sheet.drops_to(before, after, 0):
+        return f"drops the character to {after} HP"
+    if field == "saves_fail" and sheet.reaches(before, after, _DEATH_SAVES_FAILED):
+        return "fails the third death save"
+    if field == "conditions" and (word := sheet.gains(before, after, _DEATH_WORDS)):
+        return f"marks the character {word}"
+    return ""

@@ -1,4 +1,8 @@
-"""Tests for DM tools."""
+"""Tests for DM tools: NPC and encounter generation and the canon questions.
+
+Moved from test_tools.py when milestone 3 deleted the in-memory combat tracker
+(`CombatState` and its HP functions); the sheet is now the only record of HP.
+"""
 
 import pytest
 
@@ -47,11 +51,6 @@ class TestDiceRolling:
         result = roll("4d6kh3")
         assert len(result.dice) == 4
         assert sum(d.kept for d in result.dice) == 3  # One dropped
-
-    def test_combat_initiative_uses_a_d20(self):
-        tools = DMTools()
-        state = tools.start_combat([{"name": "Orc", "initiative_bonus": 2}])
-        assert 3 <= state.initiative_order[0]["initiative"] <= 22
 
 
 class TestNPCGeneration:
@@ -156,80 +155,6 @@ class TestEncounterGeneration:
         assert urban.monsters
 
 
-class TestCombatManagement:
-    """Test combat state management."""
-
-    @pytest.fixture
-    def tools(self):
-        """Create DMTools instance."""
-        return DMTools()
-
-    @pytest.fixture
-    def combatants(self):
-        """Sample combatants for testing."""
-        return [
-            {"name": "Fighter", "initiative_bonus": 2, "hp": 30, "is_player": True},
-            {"name": "Wizard", "initiative_bonus": 1, "hp": 15, "is_player": True},
-            {"name": "Goblin 1", "initiative_bonus": 2, "hp": 7, "is_player": False},
-            {"name": "Goblin 2", "initiative_bonus": 2, "hp": 7, "is_player": False},
-        ]
-
-    def test_start_combat(self, tools, combatants):
-        """Test starting combat."""
-        state = tools.start_combat(combatants)
-        assert state.active is True
-        assert state.round == 1
-        assert len(state.initiative_order) == 4
-
-    def test_initiative_order(self, tools, combatants):
-        """Test initiative is sorted correctly."""
-        state = tools.start_combat(combatants)
-        initiatives = [c["initiative"] for c in state.initiative_order]
-        assert initiatives == sorted(initiatives, reverse=True)
-
-    def test_next_turn(self, tools, combatants):
-        """Test advancing turns."""
-        tools.start_combat(combatants)
-        first = tools.combat_state.initiative_order[0]["name"]
-
-        result = tools.next_turn()
-        assert result["round"] >= 1
-        assert result["current"]["name"] != first or tools.combat_state.round > 1
-
-    def test_apply_damage(self, tools, combatants):
-        """Test applying damage."""
-        tools.start_combat(combatants)
-        result = tools.apply_damage("Goblin 1", 5)
-        assert result["damage_taken"] == 5
-        assert result["current_hp"] == 2
-
-    def test_damage_cannot_go_below_zero(self, tools, combatants):
-        """Test HP doesn't go below zero."""
-        tools.start_combat(combatants)
-        result = tools.apply_damage("Goblin 1", 100)
-        assert result["current_hp"] == 0
-        assert result["status"] == "down"
-
-    def test_end_combat(self, tools, combatants):
-        """Test ending combat."""
-        tools.start_combat(combatants)
-        tools.apply_damage("Goblin 1", 10)
-
-        summary = tools.end_combat()
-        assert summary["rounds"] >= 1
-        assert len(summary["survivors"]) == 3
-        assert len(summary["defeated"]) == 1
-        assert tools.combat_state is None
-
-    def test_no_combat_active(self, tools):
-        """Test handling when no combat is active."""
-        result = tools.next_turn()
-        assert result is None
-
-        result = tools.apply_damage("Someone", 10)
-        assert "error" in result
-
-
 class TestCanonLookupWiring:
     """The three canon questions, delegated and not reimplemented.
 
@@ -278,7 +203,32 @@ class TestCanonLookupWiring:
         assert "accepted" in result and "proposed" in result
 
     def test_constructing_dmtools_opens_no_connection(self):
-        """Dice and combat must not need Neo4j running."""
+        """Generating an NPC must not need Neo4j running."""
         tools = DMTools()
         assert tools.canon is not None
-        assert tools.combat_state is None
+        assert tools.generate_npc("innkeeper").name
+
+
+#: The second HP record, deleted in milestone 3 piece 2.
+GONE = (
+    "CombatState", "Combatant", "start_combat", "start_combat_from_session", "next_turn",
+    "apply_damage", "get_combat_status", "add_condition", "remove_condition",
+    "apply_healing", "end_combat", "_auto_place_combatants", "move_combatant",
+    "add_combatant_mid_combat", "remove_combatant_mid_combat",
+)
+
+
+def test_the_in_memory_combat_tracker_is_gone():
+    from backend.agents import tools
+
+    still_there = [n for n in GONE if hasattr(tools, n) or hasattr(tools.DMTools, n)]
+    assert still_there == []
+    assert not hasattr(DMTools(), "combat_state")
+
+
+def test_the_combat_commands_are_not_commands_any_more():
+    from backend.agents.dm_agent import DMAgent
+
+    agent = DMAgent.__new__(DMAgent)
+    assert agent._check_tool_commands("/combat") is None
+    assert agent._check_tool_commands("/next") is None
