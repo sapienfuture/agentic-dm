@@ -54,6 +54,7 @@ class Trial:
     entries: list = field(default_factory=list)
     dropped: list = field(default_factory=list)
     held: list = field(default_factory=list)
+    landing: str = ""  # "", "partial" (stopped mid-landing) or "landed"
 
     @classmethod
     def load(cls, data):
@@ -118,21 +119,20 @@ class GhClient:
             "base_ref": data["base"]["ref"],
         }
 
-    def run_conclusion(self, sha):
-        """The newest CI push run on this commit: None while running or missing."""
-        runs = self._get(f"actions/workflows/ci.yml/runs?head_sha={sha}&event=push&per_page=5")
+    def _conclusion(self, query):
+        runs = self._get(f"actions/workflows/ci.yml/runs?{query}&event=push&per_page=5")
         runs = runs.get("workflow_runs", [])
         if not runs or runs[0].get("status") != "completed":
             return None
         return runs[0]["conclusion"]
 
-    def newest_main_conclusion(self):
-        """Main's newest finished CI run that was not cancelled."""
-        path = "actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=20"
-        for run in self._get(path).get("workflow_runs", []):
-            if run.get("conclusion") != "cancelled":
-                return run["conclusion"]
-        return None
+    def run_conclusion(self, sha):
+        """The newest CI push run on this commit: None while running or missing."""
+        return self._conclusion(f"head_sha={sha}")
+
+    def main_conclusion(self, sha):
+        """Main's own CI run on exactly this commit: None while running or missing."""
+        return self._conclusion(f"head_sha={sha}&branch=main")
 
     def merge(self, number, sha, method):
         if not SHA.match(sha):
@@ -212,23 +212,37 @@ class Desk:
         return None
 
     def _merge_into_trial(self, branch, number, sha):
-        if self._fetch_head(number) != sha:
+        try:
+            fetched = self._fetch_head(number)
+        except DeskError as exc:
+            return f"PR {number} could not be fetched ({exc})"
+        if fetched != sha:
             return f"PR {number} moved while the trial was built; it needs a new tap"
         try:
-            self.git(
-                "merge", "-q", "--no-ff", "--no-edit", "-m", f"{branch}: PR {number} at {sha}", sha
-            )
-        except DeskError:
-            self.git("merge", "--abort")
-            return f"PR {number} has a conflict with main or an earlier PR in the batch"
+            message = f"{branch}: PR {number} at {sha}"
+            self.git("merge", "-q", "--no-ff", "--no-edit", "-m", message, sha)
+        except DeskError as exc:
+            conflicted = self.git("diff", "--name-only", "--diff-filter=U").split()
+            try:
+                self.git("merge", "--abort")
+            except DeskError:
+                self.git("reset", "-q", "--hard", "HEAD")
+            if conflicted:
+                return (
+                    f"PR {number} has a conflict with main or an earlier PR in the batch "
+                    f"({', '.join(conflicted)})"
+                )
+            return f"PR {number} could not be merged into the trial ({exc})"
         return None
 
     def trial(self, pairs, branch=None):
         """Build and push one trial branch from main holding each tapped head."""
         base = self._main()
         trial = Trial(branch=branch or f"desk/trial-{self.clock()}", base=base)
-        if not TRIAL_BRANCH.match(trial.branch):
+        if not TRIAL_BRANCH.fullmatch(trial.branch):
             raise DeskError(f"{trial.branch} is not a desk/trial-* branch")
+        if self.git("status", "--porcelain").strip():
+            raise DeskError("the desk's clone is not clean; run the desk from a clean clone")
         self.git("checkout", "-q", "--detach", base)
         for number, sha in pairs:
             verdict = self._vet(number, sha)
@@ -259,6 +273,9 @@ class Desk:
 
     def after_red_batch(self, batch, solos):
         """Reds go back; the first PR green alone lands from its own trial; the rest requeue."""
+        batch_run = self.github.run_conclusion(batch.trial_sha)
+        if batch_run in (None, "success"):
+            raise DeskError(f"{batch.branch} is not red ({batch_run or 'still running'})")
         plan = RedBatchPlan(land=None, back_to_thread=[], requeue=[], dropped=[])
         for solo in solos:
             if not solo.entries:
@@ -291,9 +308,14 @@ class Desk:
         if now != trial.base:
             moved = f"{trial.base[:7]} -> {now[:7]}"
             return f"main moved since the trial started ({moved}); build a new trial"
+        main_run = self.github.main_conclusion(now)
+        if main_run is None:
+            return f"main's own check on {now[:7]} is still running; wait for it"
         is_fix = fix is not None and [e.number for e in trial.entries] == [fix]
-        if self.github.newest_main_conclusion() != "success" and not is_fix:
-            return "main is red; nothing lands except the fix, alone, named with --fix"
+        if main_run != "success" and not is_fix:
+            return (
+                f"main is red ({main_run}); nothing lands except the fix, alone, named with --fix"
+            )
         for e in trial.entries:
             verdict = self._vet(e.number, e.sha)
             if verdict:
@@ -315,6 +337,10 @@ class Desk:
                 )
                 return result
             result.landed.append(e.number)
+            trial.landing = "partial"
+            self._record(trial)
+        trial.landing = "landed"
+        self._record(trial)
         self._main()
         main_tree = self.git("rev-parse", "origin/main^{tree}").strip()
         trial_tree = self.git("rev-parse", f"{trial.trial_sha}^{{tree}}").strip()
@@ -330,13 +356,19 @@ class Desk:
     # -- cleanup -----------------------------------------------------------
 
     def cleanup(self, branches=None):
-        """Delete desk/trial-* branches this desk made (optionally only those named)."""
+        """Delete desk/trial-* branches this desk made (optionally only those named).
+
+        A trial stopped part-way through landing is kept unless named: it is the
+        record of what was tested while main holds only some of it."""
         deleted = []
         for b in list(self.state["made"]):
             if branches is not None and b not in branches:
                 continue
+            partial = self.state["trials"].get(b, {}).get("landing") == "partial"
+            if partial and branches is None:
+                continue
             self.state["made"].remove(b)
-            if not TRIAL_BRANCH.match(b):
+            if not TRIAL_BRANCH.fullmatch(b):
                 continue
             self.git("push", "-q", "origin", "--delete", b)
             self.state["trials"].pop(b, None)
@@ -364,7 +396,9 @@ def _command(desk, args):
         return True
     if args.cmd == "after-red":
         batch = desk.recorded(args.branch)
-        solos = [desk.recorded(f"{batch.branch}-pr{e.number}") for e in batch.entries]
+        solos = [batch]
+        if len(batch.entries) > 1:
+            solos = [desk.recorded(f"{batch.branch}-pr{e.number}") for e in batch.entries]
         _show(desk.after_red_batch(batch, solos))
         return True
     if args.cmd == "land":

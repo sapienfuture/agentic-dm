@@ -5,6 +5,7 @@ GitHub that merges by squashing into that origin, so the tree comparison runs
 on real trees. No Neo4j, no network.
 """
 
+import argparse
 import importlib.util
 import json
 import subprocess
@@ -42,7 +43,9 @@ class FakeGitHub:
         self.scratch = scratch
         self.prs = {}
         self.runs = {}
-        self.main_conclusion = "success"
+        self.main_runs = {}
+        self.main_default = "success"
+        self.refuse = set()
         self.merge_calls = []
         self.after_merge = None
         self.deleted = []
@@ -53,11 +56,13 @@ class FakeGitHub:
     def run_conclusion(self, sha):
         return self.runs.get(sha)
 
-    def newest_main_conclusion(self):
-        return self.main_conclusion
+    def main_conclusion(self, sha):
+        return self.main_runs.get(sha, self.main_default)
 
     def merge(self, number, sha, method):
         self.merge_calls.append((number, sha, method))
+        if number in self.refuse:
+            raise merge_desk.DeskError(f"405: PR {number} is not mergeable")
         if self.prs[number]["head_sha"] != sha:
             raise merge_desk.DeskError(f"409: head of PR {number} is not {sha}")
         git(self.scratch, "fetch", "-q", "origin", "main", f"refs/pull/{number}/head")
@@ -226,7 +231,7 @@ def test_a_red_main_stops_landing(world):
     a = world.open_pr(1, {"a.py": "a = 1\n"})
     trial = world.desk.trial([(1, a)])
     _green(world, trial)
-    world.gh.main_conclusion = "failure"
+    world.gh.main_default = "failure"
     result = world.desk.land(trial)
     assert result.landed == [] and "main is red" in result.stopped
 
@@ -235,7 +240,7 @@ def test_a_red_main_lets_only_a_named_fix_land_alone(world):
     fix = world.open_pr(1, {"fix.py": "f = 1\n"})
     trial = world.desk.trial([(1, fix)])
     _green(world, trial)
-    world.gh.main_conclusion = "failure"
+    world.gh.main_default = "failure"
     assert world.desk.land(trial, fix=1).landed == [1]
 
 
@@ -358,16 +363,12 @@ def test_the_real_client_pins_every_merge_call():
         client.merge(7, "abc", "squash")
 
 
-def test_the_real_client_reads_the_newest_finished_main_run():
-    runs = {
-        "workflow_runs": [
-            {"conclusion": "cancelled", "head_sha": "1"},
-            {"conclusion": "failure", "head_sha": "2"},
-            {"conclusion": "success", "head_sha": "3"},
-        ]
-    }
-    client = merge_desk.GhClient("o/r", run=lambda args: json.dumps(runs))
-    assert client.newest_main_conclusion() == "failure"
+def test_the_real_client_reads_main_run_for_one_commit():
+    seen = []
+    out = {"workflow_runs": [{"status": "completed", "conclusion": "failure"}]}
+    client = merge_desk.GhClient("o/r", run=lambda args: seen.append(args) or json.dumps(out))
+    assert client.main_conclusion("e" * 40) == "failure"
+    assert "branch=main" in seen[0][-1] and f"head_sha={'e' * 40}" in seen[0][-1]
 
 
 def test_the_real_client_reads_a_trial_run_by_sha():
@@ -401,3 +402,98 @@ def test_the_desk_commands_pass_the_protected_actions_hook():
     assert pa.check(subprocess.list2cmdline(merge)) is None
     assert pa.check("git push origin HEAD:refs/heads/desk/trial-20261208-230000") is None
     assert pa.check("git push origin --delete desk/trial-20261208-230000") is None
+
+
+def test_land_waits_for_main_own_check_on_the_current_commit(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    b = world.open_pr(2, {"b.py": "b = 1\n"})
+    first = world.desk.trial([(1, a)], branch="desk/trial-one")
+    _green(world, first)
+    assert world.desk.land(first).landed == [1]
+    world.gh.main_default = None  # main's run on the new commit is still going
+    second = world.desk.trial([(2, b)], branch="desk/trial-two")
+    _green(world, second)
+    result = world.desk.land(second)
+    assert result.landed == [] and "still running" in result.stopped
+
+
+def test_a_pr_the_desk_cannot_fetch_is_dropped_and_the_rest_still_trial(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    world.gh.prs[9] = {"head_sha": "f" * 40, "draft": False, "state": "open", "base_ref": "main"}
+    trial = world.desk.trial([(9, "f" * 40), (1, a)])
+    assert [e.number for e in trial.entries] == [1]
+    assert trial.dropped[0][0] == 9
+
+
+def test_trial_refuses_a_dirty_workdir(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    (world.desk.workdir / "README.md").write_text("edited\n")
+    with pytest.raises(merge_desk.DeskError, match="clean"):
+        world.desk.trial([(1, a)])
+
+
+def test_a_refused_merge_mid_batch_keeps_the_trial_branch(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    b = world.open_pr(2, {"b.py": "b = 1\n"})
+    trial = world.desk.trial([(1, a), (2, b)])
+    _green(world, trial)
+    world.gh.refuse.add(2)
+    result = world.desk.land(trial)
+    assert result.landed == [1] and "refused PR 2" in result.stopped
+    assert world.desk.cleanup() == []
+    assert trial.branch in world.remote_branches()
+    assert world.desk.cleanup([trial.branch]) == [trial.branch]  # named once reported
+
+
+def test_cleanup_after_a_landing_deletes_its_trial(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    trial = world.desk.trial([(1, a)])
+    _green(world, trial)
+    world.desk.land(trial)
+    assert world.desk.cleanup() == [trial.branch]
+
+
+def test_after_red_batch_refuses_a_batch_that_was_not_red(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    b = world.open_pr(2, {"b.py": "b = 1\n"})
+    batch = world.desk.trial([(1, a), (2, b)])
+    _green(world, batch)
+    with pytest.raises(merge_desk.DeskError, match="not red"):
+        world.desk.after_red_batch(batch, [batch])
+
+
+def test_after_red_from_the_command_line_on_a_batch_of_one(world, capsys):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    batch = world.desk.trial([(1, a)])
+    world.gh.runs[batch.trial_sha] = "failure"
+    args = argparse.Namespace(cmd="after-red", branch=batch.branch)
+    assert merge_desk._command(world.desk, args) is True
+    assert json.loads(capsys.readouterr().out)["back_to_thread"] == [1]
+
+
+def test_trial_pushes_only_its_own_trial_branch(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    before = git(world.author, "ls-remote", "origin")
+    pull_refs = [line for line in before.splitlines() if "refs/pull/" in line]
+    world.desk.trial([(1, a)])
+    after = git(world.author, "ls-remote", "origin").splitlines()
+    assert [line for line in after if "refs/pull/" in line] == pull_refs
+    assert [line.split()[1] for line in after if line not in before.splitlines()] == [
+        "refs/heads/desk/trial-20261208-230000"
+    ]
+
+
+def test_trial_branch_names_must_match_exactly():
+    assert merge_desk.TRIAL_BRANCH.fullmatch("desk/trial-x")
+    assert not merge_desk.TRIAL_BRANCH.fullmatch("desk/trial-x\n")
+    assert not merge_desk.TRIAL_BRANCH.fullmatch("claude/desk/trial-x")
+
+
+def test_ci_runs_on_trial_branches_and_never_cancels_main():
+    import yaml
+
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    assert "desk/**" in ci[True]["push"]["branches"]
+    concurrency = ci["concurrency"]
+    assert concurrency["cancel-in-progress"] == "${{ github.ref != 'refs/heads/main' }}"
+    assert "github.ref == 'refs/heads/main' && github.sha" in concurrency["group"]

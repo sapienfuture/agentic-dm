@@ -51,6 +51,19 @@ BLOCKED = [
     "gh api -XPUT /repos/a/b/pulls/3/merge -F merge_method=squash",
     "gh pr merge 12 --squash",
     "gh pr merge 12 --squash --match-head-commit abc1234",
+    "gh api -X PUT 'repos/a/b/pulls/3/merge?x=1'",
+    "gh api -X PUT repos/a/b/pulls/3/merge/",
+    "gh api -X PUT repos/a/b/pulls/$N/merge -f merge_method=squash",
+    "gh api -X PUT 'repos/a/b/pulls/3/merge?sha=0123456789abcdef0123456789abcdef01234567'",
+    "gh -R a/b pr merge 12 --squash",
+    "gh --repo a/b pr merge 12",
+    "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:1}){x}}'",
+    "bash -c 'gh pr merge 12'",
+    "env gh pr merge 12",
+    "/usr/bin/gh pr merge 12",
+    "curl -X PUT https://api.github.com/repos/a/b/pulls/3/merge",
+    "gh api -X PUT repos/a/b/pulls/3/merge -f sha=abc "
+    "-f sha=0123456789abcdef0123456789abcdef01234567",
 ]
 
 ALLOWED = [
@@ -70,6 +83,7 @@ ALLOWED = [
     "gh api -X PUT repos/a/b/pulls/3/merge -f sha=0123456789abcdef0123456789abcdef01234567 "
     "-f merge_method=squash",
     "gh api repos/a/b/pulls/3/merge",
+    "git commit -m 'refuse pulls/3/merge without a sha'",
     "uv run python -m backend.scripts.ingest_canon --estimate book.pdf",
     "uv run python -m backend.scripts.eval_retrieval --compare a b",
     "git diff -- data.py",

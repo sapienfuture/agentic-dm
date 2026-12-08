@@ -27,7 +27,7 @@ SEGMENT_SPLIT = re.compile(r"&&|\|\||[;|\n]")
 FORCE_FLAGS = {"-f", "--force", "--force-with-lease", "--force-if-includes"}
 LABEL_FLAGS = {"--add-label", "--label", "-l"}
 DATA_PATH = re.compile(r"^(?:\./)?(?:.*/)?data(?:/|$)")
-MERGE_PATH = re.compile(r"(?:^|/)pulls/\d+/merge$")
+MERGE_PATH = re.compile(r"(?:^|/)pulls/[^/\s?#]+/merge/?(?:[?#].*)?$")
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 FIELD_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 
@@ -61,34 +61,61 @@ def _check_push(tokens):
     return None
 
 
-def _gh_api_merge_unpinned(tokens):
-    """True for a write to /pulls/N/merge that does not carry sha=<full commit>."""
-    if not any(MERGE_PATH.search(t) for t in tokens):
-        return False
-    method = "GET"
+def _is_tool(token, name):
+    return token == name or token.endswith("/" + name)
+
+
+def _method(tokens):
+    """The HTTP method a gh api or curl call uses: an explicit one, else POST with fields."""
     for i, t in enumerate(tokens):
-        if t in ("-X", "--method") and i + 1 < len(tokens):
-            method = tokens[i + 1].upper()
-        elif t.startswith(("-X", "--method=")) and t not in ("-X", "--method"):
-            method = t.split("=", 1)[-1].removeprefix("-X").upper()
-        elif t.startswith(FIELD_FLAGS) and method == "GET":
-            method = "POST"
-    if method == "GET":
+        if t in ("-X", "--method", "--request") and i + 1 < len(tokens):
+            return tokens[i + 1].upper()
+        if t.startswith(("--method=", "--request=")):
+            return t.split("=", 1)[1].upper()
+        if t.startswith("-X") and len(t) > 2:
+            return t[2:].upper()
+    if any(t.startswith(FIELD_FLAGS + ("-d", "--data")) for t in tokens):
+        return "POST"
+    return "GET"
+
+
+def _merge_unpinned(tokens):
+    """True for a write to /pulls/N/merge, by gh or curl, not pinned to one full sha."""
+    paths = [t for t in tokens if MERGE_PATH.search(t)]
+    if not paths or not any(_is_tool(t, "gh") or _is_tool(t, "curl") for t in tokens):
         return False
+    if _method(tokens) == "GET":
+        return False
+    if any(_is_tool(t, "curl") for t in tokens) or any("?" in p or "$" in p for p in paths):
+        return True
     fields = [tokens[i + 1] for i, t in enumerate(tokens[:-1]) if t in FIELD_FLAGS]
     fields += [t.split("=", 1)[1] for t in tokens if t.startswith(("--field=", "--raw-field="))]
-    return not any(f.startswith("sha=") and FULL_SHA.match(f[4:]) for f in fields)
+    shas = [f[4:] for f in fields if f.startswith("sha=")]
+    return len(shas) != 1 or not FULL_SHA.match(shas[0])
 
 
 def _gh_pr_merge_unpinned(tokens):
-    if tokens[1:3] != ["pr", "merge"]:
+    pairs = list(zip(tokens, tokens[1:]))
+    if ("pr", "merge") not in pairs or not any(_is_tool(t, "gh") for t in tokens):
         return False
-    for i, t in enumerate(tokens):
-        if t == "--match-head-commit" and i + 1 < len(tokens) and FULL_SHA.match(tokens[i + 1]):
-            return False
-        if t.startswith("--match-head-commit=") and FULL_SHA.match(t.split("=", 1)[1]):
-            return False
-    return True
+    pins = [tokens[i + 1] for i, t in enumerate(tokens[:-1]) if t == "--match-head-commit"]
+    pins += [t.split("=", 1)[1] for t in tokens if t.startswith("--match-head-commit=")]
+    return len(pins) != 1 or not FULL_SHA.match(pins[0])
+
+
+def _unpinned_merge(command, depth=0):
+    """Any route to a merge that is not pinned to one full 40-character commit."""
+    if "mergePullRequest" in command:
+        return True
+    for segment in SEGMENT_SPLIT.split(command):
+        tokens = _strip_prefix(_tokens(segment.strip()))
+        if _merge_unpinned(tokens) or _gh_pr_merge_unpinned(tokens):
+            return True
+        # `bash -c '...'`, `sh -c "..."`: check the quoted command too.
+        inner = [t for t in tokens if " " in t and ("gh" in t or "curl" in t)]
+        if depth < 2 and any(_unpinned_merge(t, depth + 1) for t in inner):
+            return True
+    return False
 
 
 def check(command):
@@ -99,6 +126,11 @@ def check(command):
         return "service-account / firebase-adminsdk credentials are off limits"
     if "auto_merge" in command:
         return "turning on auto-merge is not allowed"
+    if _unpinned_merge(command):
+        return (
+            "a merge must be pinned to the full 40-character commit Seth approved "
+            "(gh api -X PUT .../pulls/N/merge -f sha=<sha>, gh pr merge --match-head-commit <sha>)"
+        )
 
     for segment in SEGMENT_SPLIT.split(command):
         tokens = _strip_prefix(_tokens(segment.strip()))
@@ -120,11 +152,6 @@ def check(command):
                 return "adding PR labels is not allowed"
             if tokens[1:2] == ["label"] or re.search(r"/labels\b", segment):
                 return "adding PR labels is not allowed"
-            if _gh_api_merge_unpinned(tokens) or _gh_pr_merge_unpinned(tokens):
-                return (
-                    "a merge must be pinned to the full 40-character commit Seth approved "
-                    "(gh api .../merge -f sha=<sha>, or gh pr merge --match-head-commit <sha>)"
-                )
         if "ingest_canon" in segment and "--estimate" not in tokens:
             if not os.environ.get("DM_COST_OK"):
                 return (
