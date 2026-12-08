@@ -4,21 +4,9 @@
     uv run python -m backend.scripts.reindex_chapters --book kftgv
     uv run python -m backend.scripts.reindex_chapters --book kftgv --apply
 
-WHY THIS EXISTS. `write_canon` takes a chapter's index from its position in the
-corpus manifest, one chapter at a time. That is right at the moment of writing
-and goes stale the moment the manifest changes: a chapter written when it was
-first in the list keeps index 0 after something is inserted above it, and now
-two chapters claim the same position.
-
-WHAT IT LOOKED LIKE. kftgv had `introduction-a-collection-of-heists` and
-`the-murkmire-malevolence` both at index 0, so the running order -- which sorts
-by `(chapter.index, section.index)` -- ZIPPED them, alternating the two chapters
-row by row for the whole book. It reads as a shuffled table of contents, and it
-is the kind of defect that looks like a UI bug from every angle except this one.
-
-IT REWRITES ONLY THE INDEX, on the `:Chapter` and on its `HAS_CHAPTER` edge,
-both of which `writer.py` sets together. No section, entity, mention or edge is
-touched: this is the book's own order being restored, not its content.
+`write_canon` takes a chapter's index from its manifest position at write time,
+which goes stale when the manifest changes; two chapters at one index interleave
+in the running order. Rewrites only the index, on `:Chapter` and `HAS_CHAPTER`.
 """
 
 from __future__ import annotations
@@ -86,8 +74,7 @@ def main() -> int:
         for slug, was, now in moved:
             print(f"    {slug:44} {was} -> {now}")
         if missing:
-            # COUNTED, NEVER SILENT: a chapter in the graph and not in the
-            # manifest is a real question, not something to skip past.
+            # Counted, never silent: a chapter missing from the manifest is a real question.
             print(f"  in the graph but not the manifest: {missing}")
 
         if not args.apply:

@@ -48,17 +48,7 @@ class TranscriptParser:
         format_hint: str | None = None,
         speakers: list[dict] | None = None,
     ) -> ParsedTranscript:
-        """Parse transcript content.
-
-        Args:
-            content: The transcript text content.
-            format_hint: Optional hint about format (json, discord, plain).
-            speakers: Optional list of known speakers with roles.
-
-        Returns:
-            ParsedTranscript object.
-        """
-        # Initialize known speakers
+        """Parse transcript content; `format_hint` is json, discord or plain."""
         if speakers:
             for sp in speakers:
                 speaker = Speaker(
@@ -69,11 +59,9 @@ class TranscriptParser:
                 )
                 self.known_speakers[speaker.name.lower()] = speaker
 
-        # Detect format if not provided
         if format_hint is None:
             format_hint = self._detect_format(content)
 
-        # Parse based on format
         if format_hint == "json":
             return self._parse_json(content)
         elif format_hint == "discord":
@@ -88,21 +76,12 @@ class TranscriptParser:
         filepath: str | Path,
         speakers: list[dict] | None = None,
     ) -> ParsedTranscript:
-        """Parse a transcript file.
-
-        Args:
-            filepath: Path to the transcript file.
-            speakers: Optional list of known speakers.
-
-        Returns:
-            ParsedTranscript object.
-        """
+        """Parse a transcript file, detecting format from its extension."""
         path = Path(filepath)
 
         with open(path, encoding="utf-8") as f:
             content = f.read()
 
-        # Detect format from extension
         format_hint = None
         if path.suffix.lower() == ".json":
             format_hint = "json"
@@ -158,7 +137,6 @@ class TranscriptParser:
             if not text:
                 continue
 
-            # Track speaker
             speaker_lower = speaker_name.lower()
             if speaker_lower not in speakers_found:
                 role = self._infer_role(speaker_name, turn.get("role"))
@@ -199,7 +177,6 @@ class TranscriptParser:
             if not text:
                 continue
 
-            # Track speaker
             speaker_lower = speaker_name.lower()
             if speaker_lower not in speakers_found:
                 role = self._infer_role(speaker_name)
@@ -245,7 +222,6 @@ class TranscriptParser:
                 speaker_name = char_match.group(1).strip()
                 character = char_match.group(2).strip()
 
-            # Track speaker
             speaker_lower = speaker_name.lower()
             if speaker_lower not in speakers_found:
                 role = self._infer_role(speaker_name)
@@ -290,7 +266,6 @@ class TranscriptParser:
                 if not text or len(speaker_name) > 50:  # Skip if speaker too long
                     continue
 
-                # Track speaker
                 speaker_lower = speaker_name.lower()
                 if speaker_lower not in speakers_found:
                     role = self._infer_role(speaker_name)
@@ -331,7 +306,6 @@ class TranscriptParser:
         explicit_role: str | None = None,
     ) -> SpeakerRole:
         """Infer the role of a speaker."""
-        # Check explicit role
         if explicit_role:
             role_lower = explicit_role.lower()
             if role_lower in ("dm", "dungeon master", "gm", "game master"):
@@ -339,12 +313,10 @@ class TranscriptParser:
             elif role_lower == "player":
                 return SpeakerRole.PLAYER
 
-        # Check known speakers
         speaker_lower = speaker_name.lower().strip()
         if speaker_lower in self.known_speakers:
             return self.known_speakers[speaker_lower].role
 
-        # Check DM indicators
         if speaker_lower in self.DM_INDICATORS:
             return SpeakerRole.DM
 

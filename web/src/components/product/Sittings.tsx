@@ -8,25 +8,10 @@ import { CHROME } from '@/lib/palette'
 /**
  * When the table can actually sit down.
  *
- * SILENCE IS DRAWN, NOT SUMMED AWAY. Every other scheduling tool shows one
- * availability number, which makes "two said no" and "two have not looked at
- * their phone" the same picture -- and those lead to opposite decisions. The
- * bar has three segments and an unfilled remainder, and the remainder is the
- * point.
- *
- * NO HUES. `palette.ts` reserves every one of them for a SOURCE, and a
- * scheduling answer is not a source. Yes, no and maybe are three steps of
- * contrast, which is legible without borrowing a meaning.
- *
- * A PLAYER ANSWERS FOR THEMSELVES. The buttons post no name; the server reads
- * the seat. A DM looking at this screen sees the answers and can propose or
- * withdraw an evening, which is the asymmetry that actually exists at a table.
- *
- * THE `note` IS DRAWN HERE, because this is the only list of sittings there
- * is. `Tonight` used to draw a second, read-only copy of every evening just to
- * show the DM's line about it; that copy is gone and its one piece of content
- * moved in here, so a player reads "Back aboard the Jolly Pelican" beside the
- * buttons that answer it rather than in a list that answers nothing.
+ * Silence is drawn, not summed: "two said no" and "two haven't looked" lead to
+ * opposite decisions, so the unfilled remainder stays visible. No hues (they
+ * are reserved for sources). A player answers for themselves; the server reads
+ * the seat. The DM's `note` is drawn here, the only list of sittings.
  */
 export function Sittings({ campaign, who }: { campaign: string; who: Whoami | null }) {
   const [sittings, setSittings] = useState<Sitting[]>([])
@@ -37,19 +22,14 @@ export function Sittings({ campaign, who }: { campaign: string; who: Whoami | nu
     tableAPI
       .sittings(campaign)
       .then((r) => setSittings(r.sittings))
-      // SET, NOT SWALLOWED. A dropped load used to leave `sittings` empty with
-      // nothing to say why, and "No evenings on the table." rendered as fact
-      // rather than as the guess it was (QA finding 3/14's family -- Party
-      // measured it, this was another instance).
+      // Set, not swallowed, so an empty list never reads as fact after a failed load.
       .catch((error) => setFailed(describeFailure(error)))
   }, [campaign])
 
   useEffect(load, [load])
 
-  // AN UNIDENTIFIED READER IS THE DM HERE, matching `player.audience` and
-  // `roles.role_of`: `ACCESS_TOKENS` unset is the documented local case -- one
-  // person at the machine, running their own game. Reading only `role === 'dm'`
-  // left the local DM with no way to propose an evening at their own table.
+  // An unidentified reader is the DM here (local case, no `ACCESS_TOKENS`),
+  // matching `player.audience` and `roles.role_of`.
   const isDM = who !== null && (who.role === 'dm' || !who.identified)
 
   const propose = () => {
@@ -82,9 +62,7 @@ export function Sittings({ campaign, who }: { campaign: string; who: Whoami | nu
             value={on}
             onChange={(e) => setOn(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && propose()}
-            // NOT A DATE PICKER. "Thursday after next" means something to the
-            // six people in the group, and a picker would refuse the shorthand
-            // they actually use while adding no correctness anybody wanted.
+            // Not a date picker: the group's shorthand ("Thursday after next") is the date.
             placeholder="another evening"
             className={`min-w-0 flex-1 rounded-md bg-surface px-2 py-1 text-ui text-ink`}
           />
@@ -128,9 +106,7 @@ export function Sittings({ campaign, who }: { campaign: string; who: Whoami | nu
               </p>
             )}
 
-            {/* SOMEBODY HAS TO BE IDENTIFIED TO ANSWER, because an answer is a claim
-          by a person. On an open deployment there is nobody to record it
-          against, so the buttons are absent rather than anonymous. */}
+            {/* Answering needs an identified reader; no anonymous buttons. */}
       {who?.identified && (
               <div className="mt-1 flex gap-1">
                 {(['yes', 'maybe', 'no'] as const).map((answer) => (

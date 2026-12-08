@@ -3,26 +3,10 @@
     uv run python -m backend.scripts.reconcile_chain --slug p13-home
     uv run python -m backend.scripts.reconcile_chain --slug p13-home --apply
 
-WHY THIS EXISTS. A campaign's chain is seeded from a book's spine and then
-edited by a person. The book goes on changing underneath it: a chapter is
-re-extracted, or one is harvested that was missed the first time -- which
-happened to this repository the day the chain was designed, when Keys from the
-Golden Vault turned out to be missing its Introduction. After that the chain is
-correct about everything the DM decided and silent about everything new.
-
-WHAT IT REPAIRS AND WHAT IT REFUSES TO. `--apply` inserts UNSEEDED sections
-only -- ones in the book's spine that are neither in the chain nor recorded as
-skipped, so the DM has expressed no opinion about them. They go at their
-document-order position, between their nearest placed neighbours. Nothing the
-DM placed is ever moved, and a broken chain (cycle, fork, severed) is REPORTED
-AND LEFT ALONE: repairing pointer damage automatically means guessing which of
-two orders the DM meant, and the campaign log exists so a person can replay the
-answer instead of a script inventing one.
-
-THE SKIP RECORD IS WHY THIS CAN WORK AT ALL. Without `SKIPPED`, a section
-absent from the chain could equally be one the DM cut or one the book just
-gained, and those want opposite repairs. That is why a skip is a recorded fact
-rather than an inferred absence.
+The book can gain sections after a chain is seeded. `--apply` inserts only
+sections neither chained nor `SKIPPED` (the DM never ruled on them), at their
+document-order position. Nothing the DM placed moves; a broken chain (cycle,
+fork, severed) is reported and left alone.
 """
 
 from __future__ import annotations
@@ -62,13 +46,11 @@ def survey(session, slug: str) -> dict:
         "order": found.order,
         "stopped": found.stopped,
         "problems": integrity(links, start),
-        # In the book, in neither the chain nor the skip list: the DM has said
-        # nothing about it, almost always because it is newer than the seed.
+        # In the book but neither chained nor skipped: usually newer than the seed.
         "unseeded": [s for s in spine if s in every_section_placed(
             frozenset(spine), in_chain, skipped
         )],
-        # Chained but no longer part of any drawn book -- a re-extraction that
-        # renumbered sections leaves these behind.
+        # Chained but no longer in any drawn book (e.g. renumbered sections).
         "orphaned": sorted(chained_ids - frozenset(spine) - {
             s for s in chained_ids if s.startswith("hb:")
         }),
@@ -141,8 +123,7 @@ def main() -> int:
     for slug, unseeded in repairs.items():
         report = reports[slug]
         if report["problems"]:
-            # A chain that is already broken must not be edited: an insert into
-            # a severed order silently commits to one of two readings.
+            # Never edit a broken chain: an insert would guess the DM's order.
             print(f"\n{slug}: REFUSING to repair a chain that is already broken.")
             exit_code = 1
             continue

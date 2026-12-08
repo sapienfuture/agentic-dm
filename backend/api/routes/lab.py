@@ -1,13 +1,8 @@
 """The agent lab: one agent, exposed knobs, and what every call cost.
 
-Separate from `/api/chat` on purpose. That route serves the application, where
-model and context depth are settings somebody chose once. This one exists to
-CHANGE them and watch what happens, so every knob is a request field and every
-response carries what the call consumed and what retrieval actually found.
-
-Sessions are held in memory, per process. A lab session is a few minutes of
-comparison, not something to persist -- and a restart clearing them is the
-honest behaviour for a tool whose whole purpose is trying settings out.
+Separate from the app's chat: every knob is a request field and every response
+carries cost and retrieval. Sessions live in process memory; a restart clearing
+them is fine for a comparison tool.
 """
 
 from __future__ import annotations
@@ -29,9 +24,8 @@ from backend.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-#: The assistant reads the whole book, so it cannot be narrowed to what a
-#: table has been shown -- and a model given a secret and asked not to say it
-#: has already been given the secret.
+#: The assistant reads the whole book, so it can't be narrowed to what a table
+#: was shown; telling a model to keep a secret has already leaked it.
 _ASSISTANT_IS_THE_DMS = (
     "the assistant reads the whole book, so it answers the DM only. What your "
     "table has been shown is on the log and on the entity and scene pages."
@@ -39,33 +33,19 @@ _ASSISTANT_IS_THE_DMS = (
 
 router = APIRouter()
 
-#: How many conversations one process keeps. Reached only by a deployment with
-#: more readers than that holding sessions at once, and the eviction costs the
-#: oldest of them their thread -- which is why it is well above a table.
+#: Conversations kept per process; well above a table, since eviction loses a thread.
 _MAX_SESSIONS = 64
 
-#: Per-process, per-session agents, oldest use first.
-#:
-#: KEYED BY WHATEVER THE CLIENT CALLS ITS SESSION, and the client used to call
-#: it `'lab'` -- every reader of the deployment sharing one history, one
-#: person's questions arriving in the next one's context. Each browser now
-#: mints its own id, which fixed that and made this dict grow: one agent per
-#: reader rather than exactly one, and nothing ever released them.
-#:
-#: BOUNDED, NOT EXPIRED. A `DMAgent` holds a conversation and a subgraph and
-#: nothing about it says when it stopped being wanted; a reader who comes back
-#: after lunch should find their thread. So the cap is on COUNT and eviction is
-#: least-recently-used, which drops the session nobody has touched in longest
-#: rather than guessing at a timeout.
+#: Per-process, per-session agents, oldest use first. Each browser mints its own
+#: session id (a shared id once mixed readers' histories). Bounded by count with
+#: LRU eviction rather than a timeout, so a returning reader keeps their thread.
 _SESSIONS: OrderedDict[str, DMAgent] = OrderedDict()
 
 
 async def _placed(client, subject: str, body: str, retrieval, model: str) -> str:
     """The model's read of which beat this comes after, or `""`.
 
-    NEVER FAILS THE GENERATION. The DM has already paid for the card; a
-    placement call that errors costs them a better anchor and nothing else, and
-    `suggest_anchor`'s answer is still there to fall back on.
+    Never fails the generation; `suggest_anchor` remains the fallback.
     """
     from backend.agents import canon_context
 
@@ -92,9 +72,7 @@ def _remember(session_id: str, agent: DMAgent) -> DMAgent:
 class Depth(BaseModel):
     """The context knobs, mirroring `canon_context.Depth`.
 
-    Bounded here rather than trusted. `passages` especially: retrieval will
-    happily return every section mentioning Strahd, and an unbounded value from
-    a browser is a way to spend real money by typing a big number.
+    Bounded, not trusted: an unbounded `passages` from a browser spends real money.
     """
 
     passages: int = Field(default=canon_context.Depth.passages, ge=0, le=20)
@@ -115,30 +93,22 @@ class ChatRequest(BaseModel):
     message: str
     session_id: str = "lab"
     model: str | None = None
-    #: Which book this session is running. A session reads ONE, the way a table
-    #: runs one adventure -- see `CanonRetriever`.
+    #: The one book this session runs (see `CanonRetriever`).
     book: str = "cos"
-    #: The campaign whose material rides alongside canon. None is the DEFAULT
-    #: and means canon only -- the same default the evaluation harnesses use.
+    #: Campaign material alongside canon; None (default) means canon only.
     campaign: str | None = None
     depth: Depth = Field(default_factory=Depth)
-    #: WHAT THE DM HAS OPEN: a section id or an entity id, or empty.
-    #:
-    #: A PRIOR, NOT A FILTER. Retrieval still reads the whole graph; this only
-    #: fills anchor slots the question itself did not, so nothing typed can be
-    #: outvoted by what happens to be on screen. Passages that arrive this way
-    #: are labelled `focus`, because a bias nobody can see is indistinguishable
-    #: from the tool quietly getting worse.
+    #: What the DM has open (section or entity id). A prior, not a filter: it only
+    #: fills anchor slots the question left empty, and its passages are labelled
+    #: `focus` so the bias is visible.
     focus: str = ""
-    #: Off by default. The campaign RAG pipeline needs a populated vector store
-    #: and answers about the campaign plane; this lab is about canon.
 
 
 class GenerateRequest(BaseModel):
-    """A cold ask. `kind` is checked against the generator's own `KINDS`,
-    which is what a DM may request outright -- narrower than what `expand`
-    accepts, because a location or a piece of lore is minted by a cluster and
-    then fleshed out, never asked for bare."""
+    """A cold ask. `kind` must be in `generator.KINDS`, narrower than `expand`.
+
+    Locations and lore are minted by a cluster then fleshed out, never asked bare.
+    """
 
     kind: str  # validated against `generator.KINDS`, never repeated here
     subject: str
@@ -146,11 +116,8 @@ class GenerateRequest(BaseModel):
     campaign: str | None = None
     model: str | None = None
     depth: Depth = Field(default_factory=Depth)
-    #: The draft being replaced, and the one thing to change about it. Both or
-    #: neither: a note with no draft is just a longer subject, and a draft with
-    #: no note asks for the same thing twice. The retrieval is re-run on the
-    #: same subject, so a revision cites the same passages the first attempt
-    #: did rather than drifting onto different evidence.
+    #: The draft being replaced and the one change wanted: both or neither.
+    #: Retrieval re-runs on the same subject so a revision cites the same passages.
     previous: str = ""
     note: str = ""
 
@@ -168,13 +135,8 @@ class GenerateRequest(BaseModel):
 def config() -> dict:
     """Models on offer, their rates, how old those rates are, and what is loaded.
 
-    `books` is COUNTED, never written down -- both which books are here and how
-    much of each. The lab header read "3 of 25 chapters loaded" long after the
-    whole book was in the graph, and the model's own no-canon instruction
-    carried the same stale sentence: a number describing the state of a
-    database does not belong in a string somebody has to remember to update.
-    The book TITLES come from the graph for the same reason, now that there is
-    more than one and the header used to name Curse of Strahd unconditionally.
+    `books` (which, titles, how much) is counted from the graph, never hard-coded,
+    so it can't go stale.
     """
     return {
         "models": pricing.models(),
@@ -188,9 +150,7 @@ def config() -> dict:
 def _books_loaded() -> list[dict]:
     """Every book in the graph, with its title and how much of it is here.
 
-    COUNTED, for the reason `config` gives: a list of books written into a
-    constant goes stale the first time somebody loads one, and this lab has
-    already shipped one stale count.
+    Counted from the graph for the reason `config` gives.
     """
     from backend.core.database import read_only_session
 
@@ -212,9 +172,7 @@ def _books_loaded() -> list[dict]:
         logger.warning("could not list loaded books", exc_info=True)
         return []
 
-    # The starter subjects come from each book's OWN seed, so a lab showing
-    # Keys from the Golden Vault stops offering a Barovia tavern. A book whose
-    # seed is missing or names none simply offers none.
+    # Starter subjects come from each book's own seed; missing seed offers none.
     for row in rows:
         seed = books.SEEDS / f"{row['slug']}.yaml"
         try:
@@ -229,18 +187,14 @@ def _books_loaded() -> list[dict]:
 async def chat(http: Request, request: ChatRequest) -> dict:
     """One grounded turn, with its cost and its retrieval laid open.
 
-    THE DM ONLY. Retrieval seeds itself from the whole book, so this is the one
-    surface that cannot be narrowed to what a table has been shown -- see
-    `homebrew.dm_only` for why it is closed rather than filtered.
+    DM only: retrieval reads the whole book, so this can't be narrowed to what a
+    table was shown (see `homebrew.dm_only`).
     """
     dm_only(http, request.campaign or "", _ASSISTANT_IS_THE_DMS)
     model = request.model or settings.openai_model
     depth = request.depth.to_domain()
     agent = _agent_for(request.session_id, model, depth, request.book, request.campaign)
-    # SET PER TURN, not per session. The DM clicks through from a scene to
-    # somebody in it while the conversation carries on, and the focus has to
-    # follow them -- a session-lifetime value would go stale the moment they
-    # moved, which is the failure mode this design was warned about.
+    # Set per turn, not per session, so focus follows the DM as they click around.
     agent.focus = request.focus
 
     try:
@@ -261,10 +215,7 @@ async def chat(http: Request, request: ChatRequest) -> dict:
         "cost": result.cost,
         "retrieval": result.retrieval,
         "subgraph": _with_provenance(result.subgraph),
-        # AN EXPLICIT ALLOWLIST DROPS WHATEVER IT DOES NOT NAME. The draft
-        # cards were generated, cost money, and vanished here -- the model
-        # said "a draft is ready for review" and the reader was shown nothing.
-        # Anything added to `DMResponse` has to be added here too.
+        # Explicit allowlist: anything added to `DMResponse` must be added here too.
         "generations": result.generations,
         "model": model,
     }
@@ -277,10 +228,7 @@ async def generate(http: Request, request: GenerateRequest) -> dict:
     model = request.model or settings.openai_model
     depth = request.depth.to_domain()
 
-    # A FRESH agent every time, and never a session one. Generation has no
-    # conversation: reusing a chat session's agent would quietly feed it
-    # whatever was discussed before and make two identical requests return
-    # different things for reasons nobody could see.
+    # A fresh agent every time: generation has no conversation to leak in.
     agent = DMAgent(
         model=model,
         depth=depth,
@@ -308,16 +256,8 @@ async def generate(http: Request, request: GenerateRequest) -> dict:
         logger.exception("lab generate failed")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    # The Generate tab gets the same suggestion the chat card does: one
-    # generator, two callers, neither left guessing where a scene belongs.
-    #
-    # AND THE SAME REFINEMENT, WHICH IT DID NOT GET. The chat card asks
-    # `place_it` over the shown passages and kept only the deterministic answer
-    # here -- so the same generation, made from the same retrieval, was filed by
-    # a better rule in one tab than the other. `suggest_anchor` answers "which
-    # section names the subject most", which is right 4 times in 10 on the
-    # hand-authored cases, and is wrong in one direction: a scene about getting
-    # somewhere files where the party arrives.
+    # Same placement as the chat card: `place_it` refines `suggest_anchor`, which
+    # is often wrong (it files a journey where the party arrives).
     anchor, chapters = canon_context.suggest_anchor(retrieval)
     anchor = await _placed(agent.openai, request.subject,
                            str(result.as_dict().get("body") or ""),
@@ -334,8 +274,7 @@ class FindElementsRequest(BaseModel):
 
     body: str
     subject: str
-    #: What the material IS, so the ontology can say which episodes may sit
-    #: inside it. Absent is fine: nothing is refused on containment then.
+    #: What the material is, for containment checks; empty refuses nothing.
     kind: str = ""
     book: str = "cos"
     campaign: str | None = None
@@ -347,19 +286,9 @@ class FindElementsRequest(BaseModel):
 async def find_elements(http: Request, request: FindElementsRequest) -> dict:
     """Ask a draft what things it contains, on demand.
 
-    A QUEST, SCENE OR ENCOUNTER IS ANNOTATED WHEN IT IS WRITTEN, and when that
-    pass finds nothing the DM is left with a single entity and no way to ask
-    again. It is not a rare outcome: the pass is element-first, so it reads
-    prose looking for things to MINT and goes quiet exactly when the scene is
-    built out of people who already exist -- which is most of the second scene
-    a table writes.
-
-    So the ask becomes a button. Same `annotate` the write path runs, over the
-    body as it now stands rather than as it was generated, because the DM has
-    usually edited it by the time they notice the cast is missing.
-
-    NOTHING IS WRITTEN. What comes back populates the review the card already
-    has, where each element is ticked or unticked before any of it is stored.
+    Reruns `annotate` over the body as edited, for when the write-time pass found
+    nothing (common when a scene uses existing people). Writes nothing: results
+    feed the card's review.
     """
     dm_only(http, request.campaign or "", _ASSISTANT_IS_THE_DMS)
     model = request.model or settings.openai_model
@@ -392,9 +321,7 @@ async def find_elements(http: Request, request: FindElementsRequest) -> dict:
     return {
         "elements": [dict(e) for e in elements],
         "edges": [dict(x) for x in edges],
-        # COUNTED, NEVER SILENT. A kind the graph will not mint is a thing the
-        # DM asked for and did not get, and saying so is cheaper than letting
-        # them wonder where it went.
+        # Kinds the graph won't mint are counted, never silently dropped.
         "dropped": dropped,
     }
 
@@ -403,17 +330,12 @@ async def find_elements(http: Request, request: FindElementsRequest) -> dict:
 def reset(http: Request, session_id: str = "lab") -> dict:
     """Drop a session's history. The knobs are per-request, so nothing else.
 
-    THE DM'S TO PRESS. This was the audit's one true write hole: no gate, so
-    any token could `memory.forget` any guessed session id -- the subgraph
-    that survives deploys, erased by a stranger. There is no campaign on a
-    lab session, so the gate is `dm_only`'s campaign-less rule: a reader who
-    runs some table, or the open deployment.
+    DM only (campaign-less `dm_only`): otherwise any token could erase any
+    guessed session's stored memory.
     """
     dm_only(http, "", "resetting a lab session is your DM's to do")
     _SESSIONS.pop(session_id, None)
-    # AND THE STORED COPY. Dropping only the live agent would leave a reset
-    # session restoring its old subgraph on the next question -- a Reset button
-    # that does not reset.
+    # Forget the stored copy too, or the next question restores it.
     from backend.campaign import memory
     from backend.core.database import neo4j_session
 
@@ -426,12 +348,8 @@ def reset(http: Request, session_id: str = "lab") -> dict:
     return {"ok": True, "session_id": session_id}
 
 
-#: Which of these nodes the book does not name. Read here rather than carried
-#: through `subgraph.Held`, because the subgraph is built from anchors and from
-#: names an answer used, and NEITHER KNOWS THIS. Threading a field those call
-#: sites cannot fill would mean defaulting it, and a default of "the book names
-#: this" is the one wrong answer -- it would assert canon over the 154 nodes
-#: that have none.
+#: Which nodes are canon and which the book doesn't name. Read here because the
+#: subgraph's builders can't know it, and a default of "named" would be wrong.
 _PROVENANCE = """
 MATCH (e:Entity) WHERE e.id IN $ids
 RETURN collect(CASE WHEN e.plane = 'canon' THEN e.id END) AS canon,
@@ -442,20 +360,9 @@ RETURN collect(CASE WHEN e.plane = 'canon' THEN e.id END) AS canon,
 def _with_provenance(subgraph: dict | None) -> dict | None:
     """Mark the subgraph's nodes the book does not name.
 
-    THE PANEL IS WHERE A DM SEES WHAT AN ANSWER WAS BUILT ON, and until now it
-    showed a node the extractor invented exactly like one the book prints. The
-    entity card had said so since the marking landed; this is the same fact at
-    the place the reader actually looks.
-
-    ONLY CANON NODES ARE ANSWERED FOR, which this did not do and its own
-    docstring claimed it did. It stamped every node, so a campaign session --
-    whose subgraph holds the DM's own invented NPCs -- got `named_by_book: true`
-    on them: "the book names this", asserted over an invention, in the one panel
-    built to prevent exactly that. A node that is not canon gets no field at
-    all, and the frontend renders a badge only on an explicit `false`.
-
-    ABSENT MEANS NOT MARKED, NEVER "unknown", for canon nodes too: a canon id
-    the graph cannot find is left alone rather than described either way.
+    Only canon nodes get `named_by_book`; campaign nodes (the DM's inventions)
+    get no field, and the frontend badges only an explicit `false`. A canon id
+    the graph can't find is left unmarked.
     """
     if not subgraph or not subgraph.get("nodes"):
         return subgraph
@@ -485,26 +392,16 @@ def _agent_for(
 ) -> DMAgent:
     """The session's agent, rebuilt when a knob it was built with has changed.
 
-    Model and passage count are fixed at construction -- the retriever carries
-    the limit -- so a changed knob needs a new agent. The CONVERSATION AND THE
-    SUBGRAPH are carried across, because losing the thread every time somebody
-    switches model would defeat the one comparison this lab is for: same
-    conversation, different model.
-
-    The subgraph especially, now that the transcript is bounded to the current
-    question: it IS the memory, so a rebuilt agent that dropped it would forget
-    who the conversation was about the moment a slider moved.
+    Model and depth are fixed at construction. Conversation and subgraph carry
+    across (the subgraph is the memory), so switching model keeps the thread.
     """
     existing = _SESSIONS.get(session_id)
-    # A CAMPAIGN CHANGE IS A WORLD CHANGE, exactly as a book change is: the
-    # subgraph holds entities by id, and carrying a table's own scenes into
-    # another table's session is the same bleed, one scope in.
+    # A book or campaign change is a world change: no carrying entities across.
     same_book = existing is not None and (
         existing.canon.book == book and existing.canon.campaign == campaign
     )
     if existing is not None and same_book and existing.model == model and existing.depth == depth:
-        # A READ IS A USE. Without this the cap would evict by age of creation
-        # and drop the session of whoever has been talking longest.
+        # A read is a use, for LRU.
         _SESSIONS.move_to_end(session_id)
         return existing
 
@@ -518,23 +415,13 @@ def _agent_for(
             campaign=campaign,
         ),
     )
-    # CHANGING BOOK STARTS A NEW THREAD, unlike changing model. The subgraph
-    # holds entities by id, so carrying it into another book would put Barovia
-    # in front of a heist -- the cross-book bleed that scoping the retriever
-    # exists to stop, re-entering through the conversation's own memory.
+    # A new book/campaign starts a new thread, to stop cross-book bleed.
     if existing is not None and same_book:
         rebuilt.conversation = existing.conversation
         rebuilt.subgraph = existing.subgraph
     elif existing is None:
-        # NOTHING IN THIS PROCESS KNOWS THIS SESSION, which is the case a
-        # restart, a deploy and an LRU eviction all look like. The subgraph IS
-        # the conversation's memory -- `_trim` bounds the transcript and leans
-        # on it -- so without this every deploy was amnesia mid-campaign.
-        #
-        # ONLY WHEN THERE IS NO LIVE AGENT. A rebuild for a changed knob
-        # already carries the subgraph across in the branch above, and reading
-        # a stored one over it would put an older working set in front of the
-        # DM than the one they have been talking to.
+        # Unknown session (restart, deploy, eviction): restore stored memory. Only
+        # here, never over a live agent's newer subgraph.
         _restore_memory(rebuilt, session_id, book, campaign)
     return _remember(session_id, rebuilt)
 
@@ -543,10 +430,7 @@ def _save_memory(agent: DMAgent, session_id: str, book: str,
                  campaign: str | None) -> None:
     """Write what the turn left the conversation knowing.
 
-    AFTER THE ANSWER, NEVER BEFORE IT. The DM has already paid for this reply;
-    a memory store that is down must not turn a successful turn into a 500, so
-    the failure is logged and the session goes on working exactly as it did
-    before any of this existed -- in memory, until the process ends.
+    After the answer; a memory-store failure is logged, never a 500.
     """
     from datetime import UTC, datetime
 
@@ -568,9 +452,7 @@ def _restore_memory(agent: DMAgent, session_id: str, book: str,
                     campaign: str | None) -> None:
     """Give a fresh agent whatever the last process knew, if anything.
 
-    NEVER FAILS A QUESTION. A DM asking something should not meet a 500 because
-    the memory store is unreachable; they get the fresh session they would have
-    had anyway, and the failure is logged rather than raised.
+    Never fails a question: a store failure is logged and the session starts fresh.
     """
     from backend.agents.subgraph import Subgraph
     from backend.campaign import memory

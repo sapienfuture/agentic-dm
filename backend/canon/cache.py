@@ -6,12 +6,9 @@ from pathlib import Path
 
 from backend.canon.models import PageTranscript
 
-# A real heading starts a line. Counting the substring "\n## " instead misses a
-# heading that opens the document with no preceding newline -- 16 of 200
-# sampled pages do exactly that.
+# A real heading starts a line, including one that opens the document.
 _HEADING = re.compile(r"(?m)^##\s+")
-# Example markdown inside a fenced code block can itself contain "##"; that is
-# not document structure and must not count as one.
+# "##" inside a fenced code block is not document structure.
 _FENCE = re.compile(r"```.*?```", re.DOTALL)
 
 
@@ -22,9 +19,8 @@ def _heading_count(markdown: str) -> int:
 class TranscriptCache:
     """Store page transcripts on disk, keyed by page and validated by image hash.
 
-    Files are written per page rather than per hash so the output stays
-    human-browsable. The sidecar records the source image hash; a mismatch is
-    treated as a miss, so changing the source PDF re-transcribes automatically.
+    Per-page files stay human-browsable; a sidecar hash mismatch is a miss, so a
+    changed source PDF re-transcribes.
     """
 
     def __init__(self, root: str | Path):
@@ -61,10 +57,7 @@ class TranscriptCache:
     def get_best(self, page_numbers: list[int], sha256: str) -> PageTranscript | None:
         """The richest cached transcript among pages sharing one image.
 
-        The source PDF repeats every page, and because the vision model is
-        non-deterministic the two transcriptions of one image differ. Taking
-        whichever came first discarded structure: chapter 3 lost two keyed
-        sections that way. Prefer more markdown headings, then more text.
+        Transcriptions of a repeated image differ; prefer more headings, then more text.
         """
         candidates = [t for n in page_numbers if (t := self.get(n, sha256)) is not None]
         if not candidates:

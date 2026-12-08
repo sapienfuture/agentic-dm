@@ -7,12 +7,8 @@ import { handWrittenStore } from '@/lib/material'
 import { CHROME, SOURCE, SOURCE_EDGE, SOURCE_GLYPH, SOURCE_WORD } from '@/lib/palette'
 
 /**
- * A scene the DM writes, in the column, under the book's own words.
- *
- * NOT A MODAL, AND THAT IS THE POINT. §6 gives the book a serif and the DM's
- * material the app's face, so writing here shows the difference between the
- * two IN THE TYPE while it is being written. A dialog would cover the one
- * thing worth seeing.
+ * A scene the DM writes, in the column, under the book's own words: not a
+ * modal, so the type shows book (serif) against DM material as they write.
  */
 export function WriteBlock({
   campaign,
@@ -37,10 +33,8 @@ export function WriteBlock({
       .store(handWrittenStore({ campaign, title, body, anchor }))
       .then((stored) => {
         setBusy(false)
-        // AFTER THE WRITE, NEVER INSIDE IT, and on this path too -- a scene a
-        // person typed names things just as a drafted one does. It costs a
-        // model call and writes a guess, so a failure here must not read as a
-        // failed store.
+        // After the write, never inside it: a model call writing a guess, so its
+        // failure must not read as a failed store.
         labAPI.deriveEdges(campaign, stored.section_id).catch(() => undefined)
         onStored(title, body)
       })

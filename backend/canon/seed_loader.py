@@ -1,8 +1,7 @@
 """Load hand-authored canon YAML into Neo4j.
 
-Seeds live in this package rather than under data/ because data/ is gitignored and
-a seed is source: it is committed, reviewed, and doubles as the golden set that
-stage 2's extractor is graded against.
+Seeds live here, not under the gitignored data/, because a seed is reviewed source
+and doubles as the golden set stage 2's extractor is graded against.
 """
 
 from collections import Counter
@@ -21,22 +20,15 @@ from backend.graph.schema import (
 
 SEED_DIR = Path(__file__).parent / "seeds"
 
-#: The hand-authored half of the LOCATION hierarchy. A seed rather than data,
-#: for the reason every seed is: it is committed, reviewed and diffable, and
-#: `data/` is gitignored because the corpus under it is copyrighted.
+#: The hand-authored half of the LOCATION hierarchy (`data/` holds the copyrighted corpus).
 LOCATION_SUBTYPE_SEED = SEED_DIR / "location-subtypes.yaml"
 
-#: Headings the book writes that name no thing -- its own apparatus (`Treasure`,
-#: `Development`) and the generic room features (`Light`, `Secret Door`). Read by
-#: the write path, which otherwise admits anything the book heads.
+#: Headings that name no thing (`Treasure`, `Light`); the write path otherwise
+#: admits anything the book heads.
 STRUCTURAL_HEADING_SEED = SEED_DIR / "structural-headings.yaml"
 
-# Grading metadata, not graph data. A marked entry is a fact the seed asserts but the
-# seed's own chapter does not state, so a run over that chapter must not be scored
-# against it. Stripped before writing -- see `_GRADING_KEYS`.
-#
-# The axis is chapter numbers rather than a stated/implied/external scheme, because
-# per-chapter golden subsets are what `extractable_subset` exists to produce.
+# Grading metadata, stripped before writing: a marked entry is not stated in the
+# seed's own chapter, so a run over that chapter must not be scored against it.
 EXTRACTABLE_FROM = "extractable_from"
 EXTRACTABLE_SOURCES = {"ch1", "ch2"}
 
@@ -88,17 +80,8 @@ def validate_seed(data: dict) -> list[str]:
 def validate_location_subtypes(data: dict) -> list[str]:
     """Return human-readable problems with a location-subtype seed.
 
-    Four refusals, and each one exists because the failure it catches is silent
-    in the graph rather than loud at load time:
-
-    * an unknown rung (`WILDS` for `WILD`) would confer no label, and the place
-      would be indistinguishable from one deliberately left unclassified;
-    * a missing or unslugifiable name can never be matched against anything;
-    * a hand-authored SITE or AREA is a human overriding the key convention,
-      which is the one layer here that has never been wrong -- and this file
-      wins ties, so it would win that one too;
-    * two entries claiming one slug is a contradiction that a dict would
-      resolve by silently keeping whichever the author wrote last.
+    Each refusal catches a failure that would be silent in the graph. SITE and
+    AREA are refused because the key convention derives them and this file wins ties.
     """
     problems: list[str] = []
     known = {s.value for s in LocationSubtype}
@@ -138,13 +121,8 @@ def validate_location_subtypes(data: dict) -> list[str]:
 def load_location_subtypes(path: str | Path = LOCATION_SUBTYPE_SEED) -> dict[str, LocationSubtype]:
     """The authored rungs, keyed on the slug of every spelling that reaches one.
 
-    Slug rather than folded text, for the reason `KeyedIndex` matches on slugs:
-    `Bildrath's Mercantile` and `Bildrath’s Mercantile` differ by one invisible
-    character, and anything `slugify` already treats as one name is one name.
-
-    Returns a plain mapping and touches no database -- `plan_write` is a pure
-    function, so the file is read by its caller and handed in, exactly as the
-    gazetteer is.
+    Slugs so apostrophe variants match. Touches no database: `plan_write` is pure,
+    so its caller reads the file and hands it in.
     """
     data = yaml.safe_load(Path(path).read_text()) or {}
     problems = validate_location_subtypes(data)
@@ -160,28 +138,10 @@ def load_location_subtypes(path: str | Path = LOCATION_SUBTYPE_SEED) -> dict[str
 
 
 def load_artifacts(path: str | Path = LOCATION_SUBTYPE_SEED) -> frozenset[str]:
-    """The slugs of the items that wear `:Artifact`.
+    """The slugs of the items that wear `:Artifact`, from the same seed as the rungs.
 
-    The same seed as the location rungs, read the same way and handed to
-    `plan_write` the same way: one hand-authored file and one mechanism, because
-    two mechanisms for two kinds of authored label is two things that drift.
-
-    Slugs, matched the way `mint_id` mints ids and the way the rungs match, so
-    the seed needs one spelling of a name rather than every apostrophe variant
-    of it. EXACT, never a substring: chapter 3's `Holy Symbol` is a wooden sun
-    nailed to a church wall, and a substring match would make it the Holy Symbol
-    of Ravenkind.
-
-    ONE refusal, unlike `validate_location_subtypes`' four, because only one
-    failure here is silent. A name that slugifies to nothing can never match
-    anything, and an item it was meant to label reads in the graph exactly like
-    an item nobody authored. A repeated name is not a problem the way a repeated
-    location is: there is one item label, so two entries cannot disagree about
-    which one an item wears, and a set absorbs the duplicate.
-
-    Returns a frozenset and touches no database, for the reason
-    `load_location_subtypes` returns a plain mapping: `plan_write` is pure, so
-    the file is read by its caller and handed in.
+    Matched EXACTLY, never by substring: a plain `Holy Symbol` must not become the
+    Holy Symbol of Ravenkind. Only an empty slug is refused; duplicates are harmless.
     """
     data = yaml.safe_load(Path(path).read_text()) or {}
 
@@ -202,17 +162,8 @@ def load_artifacts(path: str | Path = LOCATION_SUBTYPE_SEED) -> frozenset[str]:
 def validate_aliases(data: dict) -> list[str]:
     """Return human-readable problems with the alias block.
 
-    Three refusals, each catching a failure that is silent in the graph:
-
-    * a missing or unslugifiable name can never be matched against an entity,
-      so the aliases under it would never reach one;
-    * an alias that slugifies to nothing can never be an `:Alias` node, and the
-      spelling it was meant to record would read exactly like one nobody
-      authored;
-    * two entries reaching one slug with DIFFERENT sets of spellings is a
-      contradiction a dict would resolve by keeping whichever came last. Two
-      entries agreeing is not a problem -- the same name written twice is the
-      same claim.
+    Each refusal catches a failure that would be silent in the graph. Two entries
+    reaching one slug conflict only if their spelling sets differ.
     """
     problems: list[str] = []
     claimed: dict[str, frozenset[str]] = {}
@@ -246,24 +197,10 @@ def validate_aliases(data: dict) -> list[str]:
 
 
 def load_aliases(path: str | Path = LOCATION_SUBTYPE_SEED) -> dict[str, tuple[str, ...]]:
-    """The authored surface forms, keyed on the slug of every spelling.
+    """The authored surface forms, keyed on the slug of the name and every alias.
 
-    The same seed as the location rungs and the artifact list, read the same way
-    and handed to a pure planner the same way: one hand-authored file and one
-    mechanism, because three mechanisms for three kinds of authored claim is
-    three things that drift.
-
-    Keyed on the slug of the entry's `name` AND of every alias under it, the way
-    `load_location_subtypes` is. That is what lets one entry cover a straight and
-    a curly apostrophe, and what lets `The Village of Barovia` be found whether
-    the extractor's provenance tiebreak minted the node under that spelling or
-    under `Village of Barovia`.
-
-    The VALUE is every spelling in the entry, canonical included, because the
-    entity's own name may be any of them. `plan_aliases` unions the node's real
-    name in and deduplicates, so an entry cannot cost an entity its own name.
-
-    Returns a plain mapping and touches no database.
+    Keyed on every spelling because the node may have been minted under any of
+    them; the value includes the canonical name for the same reason. No database.
     """
     data = yaml.safe_load(Path(path).read_text()) or {}
     problems = validate_aliases(data)
@@ -281,34 +218,9 @@ def load_aliases(path: str | Path = LOCATION_SUBTYPE_SEED) -> dict[str, tuple[st
 def extractable_subset(data: dict, source: str = DEFAULT_SOURCE) -> dict:
     """The nodes and edges an extraction run over `source` should be graded against.
 
-    Entries carrying an `extractable_from` marker name a different chapter, so a run
-    over this seed's own chapter cannot be expected to produce them.
-    Grading against the whole seed penalises an extractor for correctly reading only
-    what its input actually says, and rewards one that invents the rest.
-
-    Unmarked entries belong to DEFAULT_SOURCE. Asking for a marked source returns only
-    entries carrying that marker -- NOT that chapter plus everything before it.
-
-    Whether a later chapter's expected set should be cumulative depends on how stage 2
-    feeds its extractor: strict-per-source is right if each run sees one chapter's text,
-    and under-grades every later run if runs see cumulative text. Deliberately left
-    strict until that consumer exists, rather than guessing the semantics here.
-
-    ONE exception to the strictness, and it is not a guess: a node referenced by a kept
-    edge is kept too, whatever its own marker says. A subset that emits an edge but not
-    its endpoint emits an edge nothing can ever match -- `grade` resolves an endpoint id
-    to the names of a node in the same subset, so a missing endpoint yields an empty name
-    set and the edge fails at every looseness. Measured: `ireena-kolyana IDENTITY_OF
-    tatyana` sat in the chapter-3 edge subset while Tatyana (marked ch1) sat outside the
-    node subset, a permanent 4-point floor on edge recall that was read as an extraction
-    failure for four review rounds.
-
-    Keeping the edge and pulling its endpoint in, rather than dropping the edge, because
-    an edge IS the joint assertion that both its ends exist: asking an extractor for
-    `Ireena IDENTITY_OF Tatyana` is asking it to name Tatyana. Dropping the edge instead
-    would silently shrink the key on chapter 3's most plot-central fact -- and would
-    empty the ch1 subset of the entire Tarokka fan-out, which is the only thing that
-    subset grades.
+    Strict per source (not cumulative) until a consumer needs otherwise. One exception:
+    a kept edge's endpoints are kept whatever their marker, since an edge asserts both
+    ends exist and `grade` cannot match an edge whose endpoint is missing.
     """
     if source == DEFAULT_SOURCE:
         keep = lambda entry: entry.get(EXTRACTABLE_FROM) is None  # noqa: E731
@@ -319,8 +231,7 @@ def extractable_subset(data: dict, source: str = DEFAULT_SOURCE) -> dict:
     needed = {n.get("id") for n in data.get("nodes", []) if keep(n)}
     needed.update(e.get(end) for e in edges for end in ("source", "target"))
 
-    # Filtered from the seed rather than appended, so pulled-in endpoints keep the
-    # order the seed author wrote them in.
+    # Filtered rather than appended, so pulled-in endpoints keep seed order.
     return {
         "nodes": [n for n in data.get("nodes", []) if n.get("id") in needed],
         "edges": edges,
@@ -328,11 +239,7 @@ def extractable_subset(data: dict, source: str = DEFAULT_SOURCE) -> dict:
 
 
 def load_seed(path: str | Path, session) -> dict:
-    """Load a seed into Neo4j, stamping canon provenance and edge layers.
-
-    MERGE on id makes this idempotent, so a seed can be reloaded after editing
-    without duplicating nodes.
-    """
+    """Load a seed into Neo4j, stamping canon provenance and edge layers; idempotent."""
     data = yaml.safe_load(Path(path).read_text())
     problems = validate_seed(data)
     if problems:
@@ -346,18 +253,11 @@ def load_seed(path: str | Path, session) -> dict:
         }
         props.setdefault("plane", "canon")
         props.setdefault("source_book", "cos")
-        # The graph-wide Browser caption. Seeded nodes are written by a path
-        # that never touches `WriteNode`, so without this the hand-authored
-        # entities -- the location rungs, the artifacts -- would be the only
-        # ones rendering as a bare id.
+        # Browser caption; this path bypasses `WriteNode`, which normally sets it.
         if props.get("name"):
             props.setdefault("display_name", props["name"])
-        # The type is a LABEL, as it is on every node `canon.writer` writes --
-        # `MATCH (n:NPC)`, not `MATCH (n:Entity {entity_type:'NPC'})`. Coerced
-        # through the enum first because a label cannot be parameterized in
-        # Cypher and is interpolated into the statement; `validate_seed` has
-        # already refused anything the enum does not know, and this is the
-        # second lock on the same door.
+        # The type is a label, as `canon.writer` writes it. Coerced through the enum
+        # because labels are interpolated into Cypher, not parameterized.
         raw_type = node.get("entity_type")
         label = f":{EntityType(raw_type).value}" if raw_type else ""
         session.run(
@@ -388,23 +288,8 @@ def load_structural_headings(
 ) -> frozenset[str]:
     """Headings that are the book organising text, not the book naming a thing.
 
-    The write path admits a candidate the book HEADS, which replaced a gate on a
-    wiki index that dropped 69% of every candidate in the book. A heading is also
-    how a book lays itself out, though: `Treasure` heads 44 sections and is not a
-    treasure, and `Light` heads one room's paragraph without light being an
-    entity. This is the hand-authored exception, read like the location rungs
-    beside it -- claims a person made, which a reader can argue with.
-
-    NORMALISED THE WAY `aliases.normalize` NORMALISES, not slugified. A slug
-    discards punctuation, and these are matched against candidate NAMES rather
-    than used to mint ids, so the comparison should keep what the book wrote.
-
-    Both groups of the seed are read into one set. They are kept apart in the
-    file because the REASONS differ and a reader deserves to see which applies,
-    but nothing downstream needs to tell them apart.
-
-    Returns a frozenset and touches no database, for the reason
-    `load_artifacts` does: `plan_write` is pure, so its caller reads the file.
+    Normalised with `aliases.normalize`, not slugified: these match candidate names,
+    so punctuation is kept. Both seed groups merge into one set. No database.
     """
     from backend.canon.aliases import normalize
 

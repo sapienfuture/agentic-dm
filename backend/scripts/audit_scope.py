@@ -2,37 +2,10 @@
 
     uv run python -m backend.scripts.audit_scope --book kftgv
 
-REPORTS, NEVER WRITES. There are two different repairs behind one symptom and
-nothing here can tell them apart, so it prints the evidence and stops -- the
-convention this package already keeps for aliases and edges.
-
-THE INVARIANT. `spine.scannable_in` lets a chapter-scoped id match only inside
-its own chapter: `kftgv:axe-from-the-grave:honorary-mayor-jenna-bean` is Axe
-from the Grave's, and thirteen heists' worth of `Guard` and `Kitchen` stay
-apart because of it. So a mention of that entity in `tockworths-clockworks` is
-not something the scan could have produced. It got there another way.
-
-THE WAY IT GOT THERE is an alias merge. `apply_aliases` folds a group onto one
-survivor and carries the losers' mentions over -- and when the group spanned
-adventures, so do the mentions. `Heist`, `The Heist`, `Planning the Heist`,
-`Casino Heist` and `Vidorant's Next Heist` came back from the coreference model
-as one thing, and one QUEST node scoped to the Stygian Gambit ended up holding
-the jobs of four adventures.
-
-THE TWO REPAIRS, and why a human picks:
-
-  * A BAD MERGE. The names were never one thing and the foreign mentions
-    belong to an entity that no longer exists. `split_entity` pulls it back
-    out; the foreign mentions go with it.
-
-  * A NAME THE BOOK USES BOOK-WIDE. A crime syndicate really does appear in
-    several heists, and the entity is scoped too narrowly rather than merged
-    too widely. `merge_duplicates --globals` rescopes it, and the mentions were
-    right all along.
-
-Deleting the foreign mentions is the wrong answer to the second case and would
-be indistinguishable from the first at the moment of deleting, which is why
-this writes nothing.
+Reports, never writes. `spine.scannable_in` keeps a chapter-scoped id inside its
+chapter, so a foreign mention came from an alias merge. Two repairs look alike: a
+bad merge (`split_entity`) or a name used book-wide (`merge_duplicates --globals`).
+Deleting the mentions is wrong for the second, so a human picks.
 """
 
 from __future__ import annotations
@@ -45,19 +18,9 @@ from backend.canon.aliases import normalize
 from backend.canon.lookup import CANON_PLANE
 from backend.core.database import read_only_session
 
-#: A KEYED AREA, read off the id. `mint_id` resolves a keyed place to
-#: `(book, chapter, key)` rather than to its name, so `c10-laundry-room` and
-#: `b3-prison-tower` carry their map key in the last segment.
-#:
-#: This is one of the TWO verdicts that need no judgement -- see
-#: `_names_its_own_room` for the other, which catches the commoner shape this
-#: rule cannot reach: an unkeyed entity holding a mention that spells someone
-#: else's keyed room. The book keys rooms PER
-#: ADVENTURE -- `C10` is a room in Axe from the Grave and `C10` in another
-#: heist is a different room -- so a keyed area is never a name the book uses
-#: book-wide, and a foreign mention of one is always a bad merge. It is also
-#: the anthology rule's original example: thirteen heists' worth of `Guard` and
-#: `Kitchen`.
+#: A keyed area, read off the id (`mint_id` puts the map key in the last segment).
+#: Rooms are keyed per adventure, so a foreign mention of one is always a bad merge.
+#: `_names_its_own_room` is the other no-judgement verdict.
 _KEYED = re.compile(r"^[a-z]{1,2}\d+[a-z]?-")
 
 
@@ -70,12 +33,8 @@ def _heading_name(heading: str, key: str) -> str:
 def _same_noun(left: str, right: str) -> bool:
     """`Stone Golem` and `Stone Golems` are one name, for this report's purpose.
 
-    A TRAILING `s` IS FOLDED HERE AND NOWHERE ELSE. `aliases.normalize` folds
-    only typographic differences on purpose -- its whole claim is that a reader
-    can see the entire rule in one place and check that nothing fuzzy has crept
-    into it -- and a plural rule is exactly the fuzz it refuses. It is safe in
-    this file because nothing here writes: the fold only decides which of two
-    sentences a person is shown before making the call themselves.
+    A trailing `s` is folded here and nowhere else (`aliases.normalize` refuses fuzz);
+    safe because this file only decides what a person is shown.
     """
     left, right = normalize(left), normalize(right)
     return left == right or left.rstrip("s") == right.rstrip("s")
@@ -84,24 +43,8 @@ def _same_noun(left: str, right: str) -> bool:
 def _spells_another_name(name: str, where_seen) -> str:
     """A foreign surface that is not this entity's name, or `""`.
 
-    THE SIGNAL THE MENTION COUNT WAS STANDING IN FOR. Counting was the first
-    thing tried and it is wrong about most of what it decides: of the 16 pairs
-    it called "may be book-wide", 13 were plain bad merges. What actually
-    separates them was one field away the whole time -- WHETHER THE FOREIGN
-    MENTION EVEN SPELLS THIS ENTITY'S NAME.
-
-    Measured on this book: 29 of 34 (entity, foreign surface) pairs spell a
-    DIFFERENT name, and reading them settles each one on sight.
-    `Honorary Mayor Jenna Bean` holding ten `Mayor Broadfoot`s is two mayors of
-    two towns; `The Celestial Codex` holding `Celestial` matched a LANGUAGE in
-    a list of languages a modron speaks; `Erinyes Statuette` holding
-    `Erinyes Barracks` matched a room.
-
-    IT IS EVIDENCE, NOT A VERDICT. A different spelling of one real thing --
-    `Anna Krezkov` against the book's `Anna Krezkova` -- would read the same
-    way here, so this prints what the section says and leaves the call to a
-    person. That is the difference from the arithmetic it replaces, which
-    printed a conclusion it had not earned.
+    Whether the foreign mention even spells this entity's name separates most cases.
+    Evidence, not a verdict: a variant spelling of one real thing reads the same.
     """
     for where in where_seen or ():
         surface = (where.get("surface") or "").strip()
@@ -113,22 +56,8 @@ def _spells_another_name(name: str, where_seen) -> str:
 def _names_its_own_room(where_seen) -> str:
     """The keyed room a foreign mention is actually naming, or `""`.
 
-    THE SECOND VERDICT THAT NEEDS NO JUDGEMENT, and the one `_KEYED` above
-    could not reach. That rule reads the ENTITY's id, so it fires only when the
-    entity is itself a keyed area -- and the commonest shape here is the other
-    way round: an unkeyed entity holding a mention that sits in someone else's
-    keyed room AND SPELLS THAT ROOM'S NAME. `Flat Rooftop` holding a `Rooftop`
-    in `C18: Rooftop`, `Erinyes Statuette` holding an `Erinyes Barracks` in
-    `B15: Erinyes Barracks`, `Varkenbluff University` holding a `Zoo` in
-    `T8: Zoo`.
-
-    The book keys rooms PER ADVENTURE, so a room is one adventure's and the
-    mention is of the room. Three fewer things for a person to decide.
-
-    IT IS THE SURFACE THAT MUST MATCH, not merely the section being keyed. A
-    book-wide name is perfectly entitled to appear inside a keyed room -- the
-    Golden Vault is named in plenty of them -- and firing on that would call
-    every such mention a bad merge.
+    The other no-judgement verdict: an unkeyed entity whose mention spells the keyed
+    room it sits in. The surface must match; a book-wide name may appear in any room.
     """
     for where in where_seen or ():
         key = (where.get("key") or "").strip()
@@ -157,12 +86,7 @@ RETURN e.id AS id, e.name AS name, scope, found_in, mentions, where_seen
 ORDER BY e.id, found_in
 """
 
-#: Mentions the entity has AT HOME. Printed as evidence, NOT as the verdict:
-#: counting was the first thing tried here and it is wrong about exactly the
-#: cases the anthology rule exists for. `Laundry Room` has one mention at home
-#: and two abroad, which arithmetic reads as book-wide and a human reads as a
-#: room in one heist. `_KEYED` decides those; this number only helps with the
-#: rest, where a person still has to look.
+#: Mentions the entity has at home. Evidence only: counts misjudge keyed rooms.
 _AT_HOME = """
 MATCH (m:Mention {plane:$plane})-[:REFERS_TO]->(e:Entity {id:$id})
 MATCH (m)-[:IN_SECTION]->(sec:Section)
@@ -205,11 +129,7 @@ def main() -> None:
     for entity_id, found in sorted(by_entity.items()):
         home = at_home[entity_id]
         abroad = sum(f["mentions"] for f in found)
-        # THE KEYED CASE IS DECIDED; THE REST IS A GUESS, PRINTED AS ONE.
-        # Counting mentions was the first thing tried here and it is wrong
-        # about exactly the cases the anthology rule exists for: `Laundry Room`
-        # with one mention at home and two abroad reads as "book-wide" to
-        # arithmetic and is obviously a room in one heist to a reader.
+        # The keyed case is decided; the rest is a guess, printed as one.
         room = ""
         for where in found:
             room = room or _names_its_own_room(where.get("where_seen"))
@@ -231,8 +151,7 @@ def main() -> None:
         print(f"    {entity_id}")
         print(f"    {home} at home in {found[0]['scope']}, {abroad} abroad -- reads as {reads_as}")
         for f in found:
-            # WHAT THE SECTION ACTUALLY SAYS, which is the field that decides
-            # nearly all of these and was not printed until now.
+            # What the section says decides nearly all of these.
             spellings = sorted({
                 (w.get("surface") or "").strip()
                 for w in (f.get("where_seen") or ()) if (w.get("surface") or "").strip()

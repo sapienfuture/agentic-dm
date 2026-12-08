@@ -34,9 +34,7 @@ describe('the Maps room', () => {
   })
 
   it('does not say the room is empty before the fetch has answered', async () => {
-    // MINOR (whole-branch review): `maps` starts as `[]`, so with no `ready`
-    // flag the empty sentence rendered on every load and was then corrected
-    // -- telling a reader the one thing it exists to stop them believing.
+    // No empty sentence before the load answers.
     render(<MapsPage />)
     expect(screen.queryByText(/no maps yet/i)).toBeNull()
     await waitFor(() => expect(screen.getByText(/Jolly Pelican/)).toBeTruthy())
@@ -47,8 +45,7 @@ describe('the Maps room', () => {
     vi.doMock('@/lib/api', () => ({ tableAPI: { maps: async () => ({ maps: [] }) } }))
     const { default: Empty } = await import('@/app/c/[campaign]/maps/page')
     render(<Empty />)
-    // An empty room and a broken room are the two states a reader must never
-    // confuse -- Shell.tsx makes the same argument about the Door.
+    // An empty room and a broken room must never look alike.
     await waitFor(() => expect(screen.getByText(/no maps yet/i)).toBeTruthy())
   })
 })

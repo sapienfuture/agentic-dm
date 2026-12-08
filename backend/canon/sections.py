@@ -1,21 +1,10 @@
 """Split a chapter into units small enough to extract from in one pass.
 
-A whole chapter is too large -- Castle Ravenloft is ~40k tokens, and a single
-response enumerating its entities would be unmanageable. The prose chunks are the
-wrong unit too: they split mid-topic, so an entity introduced in one chunk and
-located in the next becomes two partial extractions that the least-certain part
-of the pipeline has to merge. Sections split where the book's own author put a
-heading, which mostly keeps related facts together.
-
-Two splitters live here, chosen by the caller:
-
-* ``depth`` (default) splits on the document's own heading depth and then
-  subdivides any section too large for one extraction pass. It is the one that
-  travels: it knows nothing about Curse of Strahd.
-* ``key`` splits on a keyed heading at any level. It exists for the retired
-  vision transcription, whose heading levels were assigned essentially at
-  random, and as the A/B baseline. It is Curse of Strahd-specific by
-  construction -- Xanathar's Guide and the Monster Manual key nothing.
+Sections split where the author put a heading, keeping related facts together
+(prose chunks split mid-topic). ``depth`` (default) splits at the document's own
+heading depth and subdivides oversize sections; it is book-agnostic. ``key`` splits
+on keyed headings at any level, for the retired vision transcription and as an A/B
+baseline; it is Curse of Strahd-specific.
 """
 
 import logging
@@ -28,42 +17,21 @@ from backend.canon.models import Chapter, ExtractionUnit, Section
 
 logger = logging.getLogger(__name__)
 
-#: A heading's leading token, whatever shape it has. PERMISSIVE ON PURPOSE: the
-#: shape of a key is what varies between books, so this parses and `KeyScheme`
-#: decides. It matches `St. Andral's Feast` too, and that is fine -- nothing
-#: consults it without a scheme.
-#:
-#: THE SEPARATOR VARIES TOO, and hardcoding the period cost a whole book.
-#: Curse of Strahd heads `K61a. Empty Cell`; Keys from the Golden Vault heads
-#: `V1: Grand Entrance`. Against a period-only pattern, ZERO of that book's
-#: forty-three sections parsed as keyed, so it derived no containment at all --
-#: and containment is the only relationship type this corpus has any DERIVED
-#: edges for. An entire book would have been extractor guesswork end to end
-#: because of one character.
-#:
-#: Loosening this cannot loosen what counts as a key: `KeyScheme` still admits
-#: only the shapes the book's own `area XX` cross-references attest, so a
-#: heading like `Note: something` parses here and is refused there.
+#: A heading's leading token, permissive on purpose (it matches `St.` too): this
+#: parses and `KeyScheme` decides. Books separate keys with `.` or `:` (`V1: ...`).
 KEY_PREFIX = re.compile(r"^(?P<key>[^\s.:]{1,4})[.:]\s+(?P<name>\S.*)$")
 
-#: How the book refers to its own keys. A key exists SO THAT the book can point
-#: at it, which is why this is the evidence a scheme is inferred from.
+#: How the book points at its own keys: the evidence a scheme is inferred from.
 _AREA_REFERENCE = re.compile(
     r"\b(?:area|areas|room|rooms)\s+(?P<key>[A-Za-z][0-9]{0,2}[a-z]?|[0-9]{1,3}[A-Za-z]?)\b"
 )
 
-#: A token ending in a letter is a SUB-area of the number before it -- `E5g`
-#: under `E5`, `23A` under `23`. A token with no digits has no sub-area to be:
-#: `G` is a whole region, not `G` suffixed onto nothing.
+#: A trailing letter after a digit is a sub-area (`E5g` under `E5`); bare `G` is not.
 _SUBAREA = re.compile(r"^(?P<stem>.*[0-9])(?P<suffix>[A-Za-z])$")
 
 
 def key_shape(token: str) -> str:
-    """`K85` -> `A#`, `E5g` -> `A#a`, `G` -> `A`, `21` -> `#`, `St` -> `Aa`.
-
-    Runs collapse, so `K85` and `K3` are one shape and a book that refers to
-    either covers both. This is the whole of what "the same kind of key" means.
-    """
+    """`K85` -> `A#`, `E5g` -> `A#a`, `G` -> `A`, `21` -> `#`, `St` -> `Aa`; runs collapse."""
     kinds: list[str] = []
     for character in token:
         kind = "#" if character.isdigit() else ("A" if character.isupper() else "a")
@@ -84,26 +52,11 @@ class KeyedHeading:
 
 @dataclass(frozen=True)
 class KeyScheme:
-    r"""Which leading tokens this book treats as area keys.
+    """Which leading tokens this book treats as area keys, inferred not hard-coded.
 
-    INFERRED, NOT SPELLED OUT, and that is the whole point. The regex this
-    replaces enumerated Curse of Strahd's three conventions -- `[A-Z]\d+` for
-    interior maps, a bare letter for the overland map, bare numbers for Death
-    House -- as alternatives in one pattern. Three special cases for one book,
-    and every other book brings its own. A heading prefix is a formatting
-    choice by an author, and a formatting choice must not decide whether the
-    pipeline can see a room.
-
-    What is general is WHY a key exists: so the book can point at it. Every
-    keyed map is cross-referenced, or the keys would be decoration. So the book
-    says which prefixes are keys, by writing "area E6", "area 21", "room K85",
-    and `infer` reads that back.
-
-    Membership is by SHAPE rather than by the literal keys referenced. Testing
-    each heading against the referenced set was tried and lost 161 real rooms:
-    `Q22. Bathroom` is a room nothing happens to point at. The references are
-    evidence about the shape of this chapter's keys, not about which rooms
-    matter.
+    A key exists so the book can point at it ("area E6"), so `infer` reads the
+    shapes back from cross-references. Membership is by shape, not the literal
+    keys referenced: many real rooms are never pointed at.
     """
 
     shapes: frozenset[str]
@@ -128,10 +81,7 @@ class KeyScheme:
     def infer(cls, text: str) -> "KeyScheme":
         """Read a chapter's key shapes out of its own cross-references.
 
-        A chapter that refers to nothing yields an EMPTY scheme and therefore
-        no keyed headings, which is the honest answer: a book that never points
-        at its rooms has given no evidence that its heading prefixes are keys
-        rather than numbering.
+        No references means an empty scheme: no evidence the prefixes are keys.
         """
         return cls(
             frozenset(
@@ -140,45 +90,22 @@ class KeyScheme:
         )
 
 
-#: Curse of Strahd's shapes, as the hand-written regex enumerated them. Kept so
-#: a caller with no chapter text in hand behaves exactly as before, and so the
-#: equivalence between the two is a test rather than a claim.
+#: Curse of Strahd's shapes, for callers with no chapter text to infer from.
 LEGACY_SCHEME = KeyScheme(frozenset({"A#", "A#a", "A"}))
 
-# H1 to H6. The vision transcription emitted exactly one H5 in the whole corpus
-# and no H6; D&D Beyond emits H5 in four chapters. Neither is ever a keyed
-# heading, so widening this from the old `{1,4}` cannot move the key splitter --
-# `_is_key_split_point` only ever answers yes for `##` or for keyed text.
+# H1 to H6.
 _HEADING = re.compile(r"^(#{1,6})\s+(?!#)(.+?)\s*$", re.MULTILINE)
 
 PREAMBLE_HEADING = "(preamble)"
 
 SPLITTERS = ("depth", "key")
 
-# How much text one extraction unit may hold, in tokens. DERIVED, not chosen:
-# measured over the 25-chapter D&D Beyond corpus,
-#
-#   * p99 of the 789 authored *leaf* bodies (a heading with no sub-headings, so
-#     everything under it is one authored body) is 1017 tokens;
-#   * p95 of the 974 authored *area* spans (a heading plus at most one level of
-#     detail sub-headings -- "K7. Chapel" with its "Treasure") is 934 tokens.
-#
-# Two independent statistics land on the same round number, so a section larger
-# than 1000 tokens is holding more than one authored area's worth of text by the
-# book's own measure, and is subdividable by construction.
-#
-# The 1500 in the deleted `pack_sections` was arbitrary and is not the ancestor
-# of this number. Nor is the mechanism the same: `pack_sections` COMBINED
-# sections into one unit, which made `_parse` stamp every candidate with the
-# first section's heading. Refinement here only ever makes units smaller, and
-# every subsection keeps its own heading, depth and index -- provenance gets
-# strictly finer, never coarser.
+# Tokens per extraction unit, derived from the corpus: p99 leaf body and p95 area
+# span both land near 1000, so a larger section holds more than one area.
+# Refinement only makes units smaller, so provenance never coarsens.
 EXTRACTION_BUDGET_TOKENS = 1000
 
-# What fraction of a depth's headings must already fit the budget for that depth
-# to be the area depth. Three quarters: "most sections are already the right
-# size, and refinement handles the tail". Sensitivity is reported by
-# `depth_table` rather than assumed away.
+# Share of a depth's headings that must fit the budget for it to be the area depth.
 _FIT_FRACTION = 0.75
 
 _encoder = tiktoken.encoding_for_model("gpt-4")
@@ -200,10 +127,8 @@ class _Heading:
 class SplitResult:
     """Sections plus what the splitter had to do to get them.
 
-    The counts are not decoration. `area_depth` silently landing one level wrong
-    on one chapter is the failure this design is most exposed to, and
-    `unsplittable` is its other failure mode -- a section over budget with no
-    deeper heading to cut at, which is left whole rather than truncated.
+    The counts expose the two failure modes: a wrong `area_depth`, and
+    `unsplittable` sections over budget, left whole rather than truncated.
     """
 
     sections: list[Section]
@@ -215,12 +140,7 @@ class SplitResult:
 
 
 def _headings(markdown: str) -> list[_Heading]:
-    """Every heading, with the end of the subtree it encloses.
-
-    `span_end` is the next heading at the same depth or shallower, so a
-    heading's span is the heading plus everything nested under it -- which is
-    what a section would hold if the split stopped at that depth.
-    """
+    """Every heading, with `span_end` at the next heading of the same depth or shallower."""
     matches = list(_HEADING.finditer(markdown))
     out: list[_Heading] = []
     for i, match in enumerate(matches):
@@ -239,8 +159,7 @@ def depth_table(
 ) -> list[tuple[int, int, int]]:
     """`(depth, headings at that depth, how many of their spans fit the budget)`.
 
-    The evidence behind `area_depth`'s answer, so a wrong answer is legible
-    rather than a bare integer.
+    The evidence behind `area_depth`, so a wrong answer is legible.
     """
     rows: dict[int, list[int]] = {}
     for heading in _headings(markdown):
@@ -256,22 +175,9 @@ def depth_table(
 def area_depth(markdown: str, budget: int = EXTRACTION_BUDGET_TOKENS) -> int:
     """The heading depth at which this chapter's areas sit.
 
-    **The shallowest depth at which at least three quarters of the headings'
-    spans already fit one extraction pass.** A chapter-organising heading
-    ("Areas of the Village", "Main Floor") encloses every area under it, so its
-    span is several areas wide and blows the budget; an area's span is one area
-    wide and does not. That is the difference the rule reads, and it is a
-    property of documents rather than of Curse of Strahd -- nothing here knows
-    what an `E5` is.
-
-    Deriving it beats hardcoding `h3` because `h3` is a fact about how this one
-    book renders. Measured across the 25 DDB chapters this rule returns h3 for
-    18, and the seven it does not are reported rather than smoothed over.
-
-    Falls back to the deepest depth present when nothing qualifies, and says so
-    loudly -- `SplitResult.depth_qualified` is False and a warning is logged.
-    Raising instead would take out Foreword and Credits, single-heading chapters
-    whose one span exceeds the budget and cannot be cut anywhere.
+    The shallowest depth where three quarters of spans fit one pass: organising
+    headings span several areas and blow the budget. Falls back to the deepest
+    depth (flagged, not raised) so uncuttable single-heading chapters still load.
     """
     table = depth_table(markdown, budget)
     if not table:
@@ -285,16 +191,8 @@ def area_depth(markdown: str, budget: int = EXTRACTION_BUDGET_TOKENS) -> int:
 def _is_key_split_point(match: re.Match[str]) -> bool:
     """A heading that starts its own section under the `key` splitter.
 
-    A heading whose text is keyed (`E4. Burgomaster's Mansion`) starts a section
-    **at any level**: the vision transcription assigned levels essentially at
-    random, emitting the same kind of keyed room as H1, H2, H3 and H4 within one
-    chapter, so an H2-only rule lost roughly 60% of the book's keyed areas.
-    Second, an unkeyed `##` still starts a prose section.
-
-    An unkeyed H1 deliberately does NOT split: the assembler finds chapter
-    boundaries on chapter-title H1s, and the page's running header is
-    transcribed at H1 too. An unkeyed H3/H4 stays inside its section, which is
-    what keeps Appendix D's 37 stat-block sub-headings out of the unit list.
+    Keyed text splits at any level (transcribed levels were random), plus unkeyed
+    `##`. Unkeyed H1 is chapter titles and running headers, so it never splits.
     """
     return len(match.group(1)) == 2 or LEGACY_SCHEME.match(match.group(2)) is not None
 
@@ -302,10 +200,8 @@ def _is_key_split_point(match: re.Match[str]) -> bool:
 def _key_pieces(markdown: str) -> list[tuple[int, str, str]]:
     """`(depth, heading, body)` for the key splitter.
 
-    Depth is reported as 0 -- *unknown* -- for every section, and that is a
-    claim, not a placeholder. Heading level in the transcription this splitter
-    serves is noise, so publishing it would invite `structure.py` to derive
-    containment from a random number.
+    Depth is 0 (unknown) by design: levels here are noise, and containment must
+    not be derived from them.
     """
     matches = [m for m in _HEADING.finditer(markdown) if _is_key_split_point(m)]
     pieces: list[tuple[int, str, str]] = []
@@ -324,25 +220,17 @@ def _key_pieces(markdown: str) -> list[tuple[int, str, str]]:
 def _refine(
     depth: int, heading: str, body: str, budget: int
 ) -> tuple[list[tuple[int, str, str]], int, int]:
-    """Subdivide one over-budget section at the shallowest heading inside it.
+    """Subdivide one over-budget section at the shallowest heading inside it, recursively.
 
-    Recursive, so a section holding three levels of nesting keeps being cut
-    until each piece fits or runs out of headings. The head piece -- the
-    heading's own prose, before its first sub-heading -- is always emitted even
-    when it is bare, because dropping it would orphan its children: a keyed area
-    with an empty body is still the place that contains its sub-areas, and
-    losing it would silently reattach them to the chapter.
-
-    Returns the pieces, how many sections were subdivided, and how many were
-    over budget with nowhere to cut.
+    The head piece is always emitted, even bare, or its children would reattach to
+    the chapter. Returns the pieces, subdivided count and unsplittable count.
     """
     if _count(body) <= budget:
         return [(depth, heading, body)], 0, 0
 
     inner = [m for m in _HEADING.finditer(body) if m.start() > 0]
     if not inner:
-        # The failure mode, surfaced rather than truncated. A unit over budget
-        # still extracts; it just does so less reliably than one that fits.
+        # Surfaced rather than truncated; an oversize unit still extracts, less reliably.
         return [(depth, heading, body)], 0, 1
 
     next_depth = min(len(m.group(1)) for m in inner)
@@ -394,10 +282,7 @@ def _depth_pieces(
 def _parents(depths: list[int]) -> list[int]:
     """For each section, the index of the nearest enclosing section.
 
-    Nesting, and nothing else: the preceding section at a strictly shallower
-    depth. Depth 0 means "unknown" (the preamble, and every key-split section),
-    and an unknown depth neither has a parent nor can be one -- a splitter that
-    cannot vouch for its levels must not have containment derived from them.
+    Depth 0 is unknown and neither has a parent nor can be one.
     """
     parents: list[int] = []
     stack: list[tuple[int, int]] = []  # (depth, index)
@@ -461,21 +346,14 @@ def split_sections(
     splitter: str = "depth",
     budget: int = EXTRACTION_BUDGET_TOKENS,
 ) -> list[Section]:
-    """Split a chapter's markdown into sections.
-
-    Text before the first heading becomes a `(preamble)` section, since chapter
-    introductions carry real content and would otherwise be dropped.
-    """
+    """Split a chapter's markdown into sections; text before the first heading is `(preamble)`."""
     return split_chapter(chapter, splitter=splitter, budget=budget).sections
 
 
 def units_from_sections(sections: list[Section]) -> list[ExtractionUnit]:
     """One extraction unit per section, so a candidate's provenance is exact.
 
-    Packing several sections into one call saves a few cents across the corpus
-    and costs the ability to say which section a candidate came from -- which
-    structural derivation and stage 2b's resolution both depend on. At
-    gpt-4o-mini prices that is a bad trade.
+    Packing sections saves cents but loses which section a candidate came from.
     """
     return [
         ExtractionUnit(

@@ -1,12 +1,5 @@
 // @vitest-environment jsdom
-/**
- * QA finding 3/14's family, on Setup: `seats` and the settings load shared
- * one `failed` string, but "Only you." rendered off `seats.length === 0`
- * alone -- so a settings-load failure (which also fails together with a
- * `seats` failure on a real outage) still asserted the table has nobody
- * seated. This test fails against the pre-fix code because that render was
- * never gated on `!failed`.
- */
+/** Setup must not claim "Only you." when the settings or seats load failed. */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 

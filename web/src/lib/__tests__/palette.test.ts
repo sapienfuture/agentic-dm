@@ -1,14 +1,6 @@
 /**
- * The colour rule, checked rather than only stated.
- *
- * `palette.ts` says a hue names a SOURCE and nothing else may borrow it -- and
- * it existed as pure documentation, imported by nobody, while the subgraph
- * legend painted emerald, amber and blue for a completely different axis. So
- * in the one panel showing what the model read, an amber dot meant "named in
- * an answer" rather than "yours", on the axis where confusing those two
- * matters most.
- *
- * The file cannot stop the next violation on its own. This can.
+ * The colour rule, checked rather than only stated: a hue names a source and
+ * nothing else may borrow it.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -22,10 +14,8 @@ import {
   SOURCE_WORD,
 } from '@/lib/palette'
 
-/** The four token names the sources own. They were Tailwind hue families
- *  (`emerald`, `amber`, `sky`, `rose`) until the design pass moved every
- *  colour behind a semantic token in `globals.css`; the hues themselves are
- *  unchanged, which is the point of the token indirection. */
+/** The four token names the sources own (semantic tokens in `globals.css`
+ *  over the emerald, amber, sky and rose families). */
 const SOURCE_HUES = ['book', 'yours', 'table', 'invented']
 
 /** Their hex forms, which an inline `style` uses instead of a class. */
@@ -49,10 +39,8 @@ describe('a hue names a source and nothing else', () => {
   })
 
   it('every source carries a second channel that is not colour', () => {
-    // MEASURED, NOT ASSUMED: three designers each proposed moving a hue for
-    // colour blindness and each made the worst pair worse. The redundancy is
-    // what actually carries the promise for a reader who sees no hue at all,
-    // so a source with a colour and no glyph is a bug.
+    // Hue changes for colour blindness made things worse; the redundant glyph
+    // carries the promise, so a source with a colour and no glyph is a bug.
     for (const source of SOURCE_HUES) {
       expect(SOURCE_GLYPH[source as keyof typeof SOURCE_GLYPH]).toBeTruthy()
       expect(SOURCE_WORD[source as keyof typeof SOURCE_WORD]).toBeTruthy()
@@ -85,8 +73,7 @@ describe('a hue names a source and nothing else', () => {
 
 describe('how a node arrived is a second axis', () => {
   it('it borrows no source hue', () => {
-    // It used to be emerald / amber / blue -- the source vocabulary, meaning
-    // something else entirely.
+    // Must not reuse the source hues for another axis.
     for (const colour of [...Object.values(HOW_COLOUR), NOT_HELD]) {
       expect(SOURCE_HEX).not.toContain(colour.toLowerCase())
     }

@@ -1,21 +1,9 @@
 #!/usr/bin/env python3
 """Compare the D&D Beyond corpus against the vision transcription it replaces.
 
-Nothing here writes to Neo4j, calls an LLM, or touches the network: both
-sources are already on disk. The point is to decide whether the new corpus can
-be trusted before anything is re-pointed at it, so every check is a count that
-can be argued about rather than a summary that cannot.
-
-Two questions the comparison answers:
-
-1. Do the sources agree on the book's keyed areas -- the `K18`, `E5g`, `N3`
-   labels the adventure hangs its rooms on? A disagreement means one of them
-   invented or lost a room.
-2. Does D&D Beyond's heading *depth* encode containment -- is `K18a` nested
-   under `K18`? The transcription's depths were noise, which is why the
-   pipeline derives containment from the key strings instead. If the
-   publisher's depths are meaningful, that derivation could stop depending on
-   a key convention that only this book uses.
+Read-only and offline: no Neo4j, no LLM, no network. Answers two questions
+with counts: do the sources agree on keyed areas (`K18`, `E5g`), and does
+D&D Beyond's heading depth encode containment (`K18a` under `K18`)?
 """
 
 import argparse
@@ -30,27 +18,17 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 DEFAULT_DDB_DIR = Path("data/ddb/cos")
 
-# The task's rule: a key is a letter, digits, and an optional single-letter
-# sub-area suffix. The suffix is matched case-insensitively because the
-# transcription sometimes shouted it ("K74G") where D&D Beyond writes "K74g".
+# A letter, digits, optional sub-area suffix (case-insensitive: "K74G" vs "K74g").
 KEY = re.compile(r"^(?P<stem>[A-Za-z]\d+)(?P<suffix>[A-Za-z])?\.")
 
 HEADING = re.compile(r"^(#{1,6})\s+(?!#)(.+?)\s*$", re.MULTILINE)
 
-# Chapter titles differ in wording between sources ("Chapter 3: The Village of
-# Barovia" vs "The Village of Barovia"), so they are matched on the slug-ish
-# tail after any "Chapter N:" / "Appendix X:" prefix is normalised away.
+# Titles are matched after dropping any "Chapter N:" / "Appendix X:" prefix.
 _TITLE_PREFIX = re.compile(r"^\s*(chapter\s+\d+|ch\.?\s*\d+)\s*[:.]\s*", re.IGNORECASE)
 _APPENDIX = re.compile(r"^\s*appendix\s+([a-z])\b\s*[:.]?\s*", re.IGNORECASE)
 _NON_SLUG = re.compile(r"[^a-z0-9]+")
 
-# Two chapters the sources name differently while covering the same pages.
-# Both were checked by content, not by guessing at the titles:
-#   * D&D Beyond's h1 is bare "Foreword" where the print book's is "Foreword:
-#     Ravenloft Revisited" -- D&D Beyond's own slug still spells it out
-#     ("foreword-ravenloft-revisited"), which is how the pair was confirmed.
-#   * "Front Matter" is what the transcription calls the pages D&D Beyond
-#     serves as "Credits"; both contain the "Lead Designer:" credit block.
+# Chapters the sources title differently over the same pages (checked by content).
 ALIASES = {
     "foreword-ravenloft-revisited": "foreword",
     "front-matter": "credits",
@@ -96,8 +74,7 @@ class Census:
 def census(title: str, markdown: str) -> Census:
     heads = headings(markdown)
     keys = [k for _, text in heads if (k := match_key(text)) is not None]
-    # The book prints sub-area suffixes lowercase ("K74g"). A count above zero
-    # is a defect in whichever source reports it, not a difference of style.
+    # The book prints suffixes lowercase; any uppercase count is a source defect.
     upper = sum(
         1
         for _, text in heads
@@ -130,13 +107,7 @@ def load_transcription() -> dict[str, Census]:
 
 
 def containment_report(chapters: dict[str, Census], ddb_dir: Path) -> dict:
-    """Does a sub-area's heading sit deeper than its parent area's?
-
-    A sub-area is a key with a letter suffix (`K18a`) whose stem (`K18`) also
-    appears as a heading in the same chapter. If depth encoded containment,
-    every such pair would have child depth > parent depth. If the structure is
-    flat, they are equal.
-    """
+    """Does a sub-area's heading (`K18a`) sit deeper than its parent's (`K18`)?"""
     deeper = same = shallower = 0
     orphan = 0
     pairs: list[tuple[str, int, int]] = []
@@ -164,9 +135,7 @@ def containment_report(chapters: dict[str, Census], ddb_dir: Path) -> dict:
             else:
                 shallower += 1
 
-    # The other containment claim worth testing: does an area's own body sit
-    # under it, i.e. does a non-keyed heading that follows a keyed one go
-    # deeper? "### K15. Chapel" then "### Treasure" would be flat.
+    # Does a non-keyed heading after a keyed one sit deeper?
     follower_deeper = follower_same = follower_shallower = 0
     for chapter in manifest["chapters"]:
         markdown = (ddb_dir / f"{chapter['slug']}.md").read_text()

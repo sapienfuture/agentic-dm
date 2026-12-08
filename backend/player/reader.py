@@ -1,56 +1,12 @@
 """The one place that decides what a player may see.
 
-DEFAULT DENY, POSITIVE GRANTS. A player sees nothing until a DM says so. The
-alternative -- everything except what is marked secret -- fails the first time
-somebody writes a scene and forgets, and the failure is unrecoverable: an
-accidental reveal at the table cannot be taken back, while an accidental
-concealment costs one click. The asymmetry decides the default, exactly as it
-does for a pin on a map.
-
-ONE CHOKE POINT. Every read a player can reach comes through this module, and
-the module offers no way to ask for somebody else's view. A route does not
-compute visibility; it calls `entity_for` or `section_for` with the reader the
-gate identified, and gets back what that person may have.
-
-THE FILTER IS IN THE PATTERN, NEVER APPLIED AFTERWARDS. The player queries are
-anchored on the `REVEALED` edge, so an unrevealed thing is not fetched and
-discarded -- it is never selected. A filter applied after a read is one
-refactor, one early return, one `if debug` away from being skipped, and the
-skip looks like nothing at all until a player reads a twist off their screen.
-
-AND THE SAME RULE POINTED AT THE MODEL. `visible_ids` exists so generation can
-be SEEDED with the revealed closure rather than filtered after the fact. A
-model that was given the secret and asked not to mention it has already been
-given the secret: it will shape the prose around it, decline in a way that
-confirms it, or leak it under mild rephrasing. There is no post-filter that
-undoes having been told.
-
-TWO GRANTS, ONE MECHANISM. Revealing an ENTITY says "you know this exists".
-Revealing a SECTION says "you have read or heard this". They are separate on
-purpose: a party can know Strahd exists for ten sessions before they may read
-what the book says about him, and collapsing the two would make every reveal
-hand over every passage at once.
-
-AND ONE THING NOBODY HAS TO GRANT: A RULEBOOK. A player owns the Player's
-Handbook. Making a DM reveal `Fireball` to their own party is a rule whose only
-effect is busywork, and a product that hid the rules from the people playing by
-them would be wrong about what a secret is.
-
-THE MARK IS ON THE BOOK, NOT ON THE ENTITY. `:Book {reference: true}` says
-"this is a rulebook rather than an adventure", and everything carrying its
-prefix is public by that fact. One property on one node makes a whole book's
-spells, classes and conditions readable, and loading a new rulebook needs no
-per-entity migration -- the same leverage the book prefix already gives the
-mention scan.
-
-SET TRUE ONLY, NEVER FALSE, the discipline `NAMED_BY_BOOK` records: an
-adventure needs no property to say it is one, and a second place recording the
-same fact is a second place for it to be wrong.
-
-NOTHING IN THIS GRAPH IS PUBLIC TODAY. Both books loaded are adventures, so the
-clause below matches nothing and every read still falls to the grant. That is
-the correct state, not a stub: the mechanism is what a rulebook needs to exist
-in here, and until one is loaded there is no common material to show.
+Default deny, positive grants: a player sees nothing until a DM reveals it, because an
+accidental reveal cannot be taken back while an accidental concealment costs one click.
+Every player-reachable read comes through here, and no function offers someone else's view.
+The filter lives in the query pattern (anchored on `REVEALED`), never applied after a read,
+and models are seeded with `visible_ids` rather than told a secret and asked to hide it.
+Entity grants ("you know this exists") and section grants ("you have read this") are
+separate. Anything from a `:Book {reference: true}` rulebook is public; set true only.
 """
 
 from __future__ import annotations
@@ -60,13 +16,8 @@ from backend.campaign import roles
 DM = roles.DM
 PLAYER = roles.PLAYER
 
-#: Public because it comes from a rulebook.
-#:
-#: DERIVED IN THE QUERY, NOT PASSED IN. An earlier draft took the prefixes as a
-#: parameter, which is an argument a caller could get wrong -- and getting it
-#: wrong in the widening direction (`['']`, since every id starts with the empty
-#: string) would make the whole graph public. Nothing about this is the
-#: caller's to say, so nothing about it crosses the boundary.
+#: Public because it comes from a rulebook. Derived in the query, never passed in:
+#: a caller-supplied prefix like `''` would make the whole graph public.
 PUBLIC = """
   EXISTS {
     MATCH (b:Book) WHERE b.reference = true AND %s STARTS WITH b.slug + ':'
@@ -101,12 +52,8 @@ RETURN t.id AS id, coalesce(t.name, t.heading) AS name,
 ORDER BY name
 """
 
-#: One entity, as a player may have it.
-#:
-#: EVERY CLAUSE IS ANCHORED ON A GRANT. The entity itself must be revealed; a
-#: quote appears only if ITS SECTION is revealed too; a connection appears only
-#: if the thing at the far end is revealed. Nothing here is fetched and then
-#: dropped, so there is no filter for a later edit to lose.
+#: One entity, as a player may have it. Every clause is anchored on a grant: the
+#: entity, each quote's section, and each connection's far end must be revealed.
 ENTITY_PLAYER = """
 MATCH (c:Campaign {slug:$slug}), (e:Entity {id:$id})
 WHERE (c)-[:REVEALED]->(e) OR """ + public_clause("e") + """
@@ -159,13 +106,9 @@ RETURN e.id AS entity_id,
        AS connections
 """
 
-#: One section, as a player may have it.
-#:
-#: THE SAME COLUMNS AS THE DM'S QUERY, because the shaping downstream is the
-#: same code and a narrower row would simply crash -- or worse, quietly return
-#: a card missing the fields a reader relies on. What differs is which rows
-#: exist: a name underlined in this prose appears only if that entity has been
-#: revealed, and a connection only if BOTH ends have.
+#: One section, as a player may have it. Same columns as the DM's query (shared
+#: shaping code); only the rows differ: a mention needs its entity revealed, and a
+#: connection needs both ends revealed.
 SECTION_PLAYER = """
 MATCH (c:Campaign {slug:$slug}), (s:Section {id:$id})
 WHERE (c)-[:REVEALED]->(s) OR """ + public_clause("s") + """
@@ -211,47 +154,12 @@ RETURN s.id AS section_id, s.heading AS heading, s.text AS text,
        }) AS connections
 """
 
-#: Everyone the table has met, as a player may have them.
-#:
-#: A PROJECTION OF GRANTS, NOT A NEW ONE. `REVEALED` already decides who is in
-#: this list; this adds only the kind and a blurb, so there is no second rule
-#: about visibility for the two to disagree about.
-#:
-#: THE NAME IS THE ONE THE TABLE LEARNED. `as_name` wins over `e.name`, the
-#: same ruling `ENTITY_PLAYER` makes -- if the party met somebody under a false
-#: name, `name` is the false one.
-#:
-#: THE `name` FIELD IS THE GUARANTEE; THE ROW IS NOT, and saying otherwise here
-#: would be the same defect as a green test that asserts it. Two other channels
-#: on this row can still carry the true name, both PRE-EXISTING on `REVEALED`
-#: and `ENTITY_PLAYER` rather than introduced here:
-#:
-#:   1. `id`. Canon ids are minted from names (`canon/spine.py` --
-#:      `cos:strahd-von-zarovich`), so an aliased canon entity ships its own
-#:      name in its key.
-#:      RULED, 2026-09-09: an alias is a display convenience, not a secret.
-#:      The id may carry the slug -- the players own the book, and a
-#:      surrogate-handle layer was priced and declined. The guarantee is
-#:      narrower and real: every field rendered as a NAME carries the name
-#:      the table learned. `tests/test_api/test_rooms.py` holds it.
-#:   2. `blurb`, which is `e.role` -- DM-authored prose that can name somebody
-#:      as surely as an id can ("Strahd's coachman").
-#:
-#: `blurb` IS `e.role` AND NOTHING ELSE. It read `coalesce(e.blurb, e.role, '')`
-#: and no writer anywhere in this repo ever sets `blurb`, so the first term
-#: never fired: a field the schema does not have, in a coalesce that made the
-#: query look like it had two sources when it had one.
-#:
-#: `invented` IS ABSENT, and must stay absent. It is the DM's note about which
-#: parts a model supplied, and reader.py refuses to send it to a player.
-#:
-#: THE PORTRAIT IS HERE BECAUSE THE N+1 IS WHY THIS QUERY EXISTS. Spec 6 puts a
-#: portrait asset on the cast row; without it a Cast room of nine NPCs fires
-#: nine `/portraits` calls behind the one read that was supposed to replace
-#: them. Matched on the same edge and the same campaign predicate
-#: `assets.PORTRAITS` walks, ordered the same way, so the id here and the first
-#: row there cannot disagree. `OPTIONAL`, and `''` when there is none: a face
-#: nobody has drawn yet is a row, not a missing one.
+#: Everyone the table has met: a projection of `REVEALED` grants, not a new rule.
+#: `name` is the name the table learned (`as_name` wins). Only NAME fields carry that
+#: guarantee: `id` may embed the canon slug (ruled 2026-09-09: an alias is a display
+#: convenience, not a secret; held by tests/test_api/test_rooms.py), and `blurb`
+#: (`e.role`) is DM prose that may name someone. `invented` must stay absent.
+#: The portrait rides here to avoid N+1 calls, ordered as `assets.PORTRAITS` orders it.
 CAST_PLAYER = """
 MATCH (:Campaign {slug:$slug})-[g:REVEALED]->(e:Entity)
 OPTIONAL MATCH (e)-[r:PORTRAYED_BY]->(a:Asset)
@@ -279,9 +187,8 @@ ORDER BY name
 
 
 def cast_for(tx, *, slug: str, reader: str) -> list[dict]:
-    """Everyone this table has met. `reader` is accepted and unused today: the
-    cast is the same for every seat, and taking it now means a later
-    per-player rule is a change here rather than a change at every call site."""
+    """Everyone this table has met. `reader` is unused today; it keeps a later
+    per-player rule a change here rather than at every call site."""
     return [dict(r) for r in tx.run(CAST_PLAYER, {"slug": slug})]
 
 
@@ -290,9 +197,8 @@ MATCH (:Campaign {slug:$slug})-[:REVEALED]->(t)
 RETURN collect(t.id) AS ids
 """
 
-#: The mention triangle and its kin join the graph; they assert nothing about
-#: the world. Kept identical to the DM query's list so the two views cannot
-#: disagree about what counts as a connection.
+#: Join edges that assert nothing about the world. Keep identical to the DM query's
+#: list so both views agree on what counts as a connection.
 PLUMBING = [
     "REFERS_TO", "IN_SECTION", "ALIAS_OF", "CO_OCCURS_WITH", "USES_ALIAS",
     "DESCRIBES", "HAS_SECTION", "HAS_CHAPTER", "NEXT", "REVEALED",
@@ -302,11 +208,9 @@ PLUMBING = [
 def audience(tx, *, slug: str, reader: str) -> str:
     """Which chair this reader is in, defaulting to the narrow one.
 
-    AN UNIDENTIFIED READER IS THE DM, AND ONLY BECAUSE NOBODY IS IDENTIFIED.
-    `ACCESS_TOKENS` unset is the documented local case: one person at the
-    machine, running their own game. Every OTHER unknown -- a seat that was
-    never granted, a role the graph has forgotten -- falls to the player view,
-    so a bug in seating is a closed door rather than a spoiler.
+    An empty reader is the DM only because `ACCESS_TOKENS` unset is the local
+    one-person case. Every other unknown falls to the player view, so a seating
+    bug is a closed door rather than a spoiler.
     """
     if not reader:
         return DM
@@ -317,13 +221,8 @@ def reveal(tx, *, slug: str, target: str, at_session: str = "",
            as_name: str = "") -> dict:
     """Hand something to the table, optionally under another name.
 
-    THE LOG WRITES ITSELF. An unstamped reveal takes the session the table is
-    currently in, so "what did we learn in session four" is answerable without
-    a DM ever filling in a field. Asking them to stamp each one by hand is
-    asking for a log that is right for two sessions and then abandoned.
-
-    AN EXPLICIT STAMP STILL WINS, for the DM writing up a session afterwards
-    or correcting one.
+    An unstamped reveal takes the current session so the log writes itself; an
+    explicit `at_session` wins.
     """
     from backend.campaign import sessions
 
@@ -337,12 +236,8 @@ def reveal(tx, *, slug: str, target: str, at_session: str = "",
 
 
 def conceal(tx, *, slug: str, target: str) -> int:
-    """Take it back off the table.
-
-    IT COSTS ONE CLICK AND CANNOT UNDO A READING. Concealing removes the grant;
-    it does not remove what anybody already saw. That is not a defect to fix --
-    it is why the default is deny.
-    """
+    """Take it back off the table. Removes the grant, not what anyone already saw:
+    that is why the default is deny."""
     return tx.run(REVOKE, {"slug": slug, "target": target}).single()["n"]
 
 
@@ -351,23 +246,9 @@ def revealed(tx, *, slug: str) -> list[dict]:
     return [dict(r) for r in tx.run(REVEALED, {"slug": slug})]
 
 
-#: What the table learned, by the night they learned it.
-#:
-#: THE LOG IS DERIVED, NOT WRITTEN. Every row here already exists -- the
-#: sessions, and the grants stamped with the session they were made in -- so an
-#: adventure log is a read, and there is no second record to drift from the
-#: first. A stored log would be the copy that disagrees.
-#:
-#: IT IS SAFE FOR PLAYERS BY CONSTRUCTION. It reports grants, and a grant IS
-#: the permission -- there is nothing here a reader could see that they were
-#: not already allowed to see.
-#:
-#: `plane` RIDES ALONG FOR THE SAME REASON `CAST_PLAYER` ABOVE CARRIES IT ON
-#: `e.plane`. The Journal is the one screen whose entire job is telling the
-#: book from the table, with no other surface behind it doing that for these
-#: rows, so a row with no `plane` cannot say which -- `coalesce(t.plane, '')`,
-#: so a node the graph never gave one still returns a row, empty rather than
-#: absent, the same shape `cast_for` reads for its own members.
+#: What the table learned, by the night they learned it. Derived from sessions and
+#: stamped grants, never stored, and player-safe by construction: it reports only
+#: grants. `plane` rides along so the Journal can tell book from table.
 LOG = """
 MATCH (c:Campaign {slug:$slug})-[g:REVEALED]->(t)
 OPTIONAL MATCH (s:Session {id:g.at_session, campaign:$slug})
@@ -385,21 +266,15 @@ ORDER BY number DESC
 
 
 def log(tx, *, slug: str) -> list[dict]:
-    """The adventure so far, newest night first.
-
-    THE UNSTAMPED ENTRIES ARE THEIR OWN NIGHT, numbered zero. A table that
-    revealed things before it opened a session has a real history and it does
-    not belong hidden -- calling it "before the log" is honest, and dropping it
-    would lose the opening of every campaign that started here.
-    """
+    """The adventure so far, newest night first. Unstamped reveals are night zero,
+    kept rather than dropped."""
     return [dict(r) for r in tx.run(LOG, {"slug": slug})]
 
 
 def visible_ids(tx, *, slug: str) -> list[str]:
-    """What a model may be SEEDED with when it answers a player.
+    """What a model may be seeded with when it answers a player.
 
-    SEEDED, NOT FILTERED. A model given the secret and asked not to mention it
-    has already been given the secret; nothing downstream undoes that.
+    Seeded, not filtered: a model told the secret has the secret.
     """
     row = tx.run(VISIBLE_IDS, {"slug": slug}).single()
     return list(row["ids"]) if row else []
@@ -412,13 +287,7 @@ RETURN ((c)-[:REVEALED]->(t) OR """ + PUBLIC % "t.id" + """) AS ok
 
 
 def may_see(tx, *, slug: str, reader: str, target: str) -> bool:
-    """The single question, asked in one place.
-
-    ASKED OF THE GRAPH RATHER THAN OF A LOADED SET. This used to pull every
-    granted id and test membership, which was fine while the only visible
-    things were grants and wrong the moment a rulebook made thousands of
-    entities public without any of them being granted.
-    """
+    """The single question, asked in one place, of the graph (grant or rulebook)."""
     if audience(tx, slug=slug, reader=reader) == DM:
         return True
     row = tx.run(MAY_SEE, {"slug": slug, "target": target}).single()
@@ -429,10 +298,8 @@ def entity_for(tx, *, slug: str, reader: str, entity_id: str, dm_query: str,
                dm_params: dict) -> dict | None:
     """One entity, as this reader may have it.
 
-    THE DM'S QUERY IS PASSED IN rather than duplicated here, so the two views
-    stay one behaviour with one difference. The player's is its own query --
-    not the DM's with a filter -- because the difference is which rows exist,
-    and that belongs in the pattern.
+    The player's view is its own query, not the DM's plus a filter: the difference
+    is which rows exist, and that belongs in the pattern.
     """
     if audience(tx, slug=slug, reader=reader) == DM:
         row = tx.run(dm_query, dm_params).single()

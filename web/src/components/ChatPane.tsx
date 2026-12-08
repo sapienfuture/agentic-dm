@@ -32,15 +32,14 @@ export function ChatPane({
   focus,
   onClearFocus,
 }: {
-  /** From the selected book's seed -- a Barovia tavern used to sit in this box
-   *  while the lab answered out of a heist anthology. Empty means no chip. */
+  /** From the selected book's seed, so the hint matches the book. Empty
+     *  means no chip. */
   suggestion: string
   book: string
   campaign: string | null
   onChainChanged: () => void
-  /** A draft raised outside the conversation -- from the material panel --
-   *  shown in the same card as anything the chat produced. One review
-   *  surface, however a draft was asked for. */
+  /** A draft raised from the material panel, shown in the same card as
+     *  chat drafts: one review surface. */
   raised: GeneratedReply | null
   onRaisedHandled: () => void
   model: string
@@ -58,11 +57,8 @@ export function ChatPane({
   const [raisedCards, setRaisedCards] = useState<GeneratedReply[]>([])
 
   // A draft raised from the material panel joins the transcript as its own
-  // entry, so the DM reviews it exactly where they review everything else.
-  //
-  // DEFERRED OUT OF THE SYNCHRONOUS EFFECT BODY: setting state straight from
-  // an effect cascades renders, and this one also clears the prop that
-  // triggered it, which is exactly the loop the rule exists to stop.
+  // entry. Deferred out of the effect body: it also clears its triggering
+  // prop, which would cascade renders.
   useEffect(() => {
     if (!raised) return
     const timer = setTimeout(() => {
@@ -71,25 +67,18 @@ export function ChatPane({
     }, 0)
     return () => clearTimeout(timer)
   }, [raised, onRaisedHandled])
-  //: Drafts the DM threw away. Nothing was written, so discarding IS just
-  //  this -- but the alternative was scrolling past a draft you do not want
-  //  for the rest of the session. Keyed rather than spliced, because a turn's
-  //  cards live inside its reply and a raised card comes in as a prop; both
-  //  survive a re-render, and a key that stays hidden is what makes discarding
-  //  stick either way.
+  //: Drafts the DM threw away (nothing was written). Keyed rather than
+  //  spliced, so a hidden key survives re-renders for both card sources.
   const [discarded, setDiscarded] = useState<Set<string>>(new Set())
   const discard = (key: string) =>
     setDiscarded((prev) => new Set(prev).add(key))
 
-  // The anchor picker on a card needs the book's sections to choose from.
-  // Fetched once per table rather than per card: it is the same list.
+  // Sections for the anchor picker, fetched once per table, not per card.
   const [order, setOrder] = useState<OrderRow[]>([])
 
   useEffect(() => {
     if (!campaign) return
-    // `cancelled` is not lint appeasement: switching tables mid-fetch would
-    // otherwise let the previous table's order land and be offered as this
-    // one's insertion points.
+    // `cancelled` stops a previous table's order landing after a switch.
     let cancelled = false
     labAPI
       .runningOrder(campaign)
@@ -125,25 +114,17 @@ export function ChatPane({
     }
   }
 
-  // The LAST turn's subgraph, because it is cumulative: every turn carries the
-  // whole working set, so the newest reply is the current state.
+  // The last turn's subgraph: each turn carries the whole working set.
   const held = [...turns].reverse().find((turn) => turn.reply)?.reply?.subgraph ?? null
 
-  // WHAT THE AGENT IS HOLDING, as one line until it is asked for. The panel
-  // took 38% of the screen permanently to answer a question — "did the agent
-  // forget this, or never know it?" — that is only ever asked when an answer
-  // looks wrong. The strip keeps the COUNTS, so an anomaly (nothing held, all
-  // of it guessed, names it never resolved) is still visible without opening
-  // anything; the drag handle and the ledger/graph pair come back untouched
-  // when it is open.
+  // What the agent is holding, as one line of counts until opened: enough
+  // to spot an anomaly without giving the panel permanent screen space.
   const counts = held
     ? `${held.nodes.length} held · ${held.edges.filter((e) => e.status !== 'accepted').length} guessed`
     : 'nothing held yet'
 
   return (
-    // VERTICAL NOW THAT CHAT IS A COLUMN. Splitting an 833px column
-    // horizontally gave the ledger 313px, which is narrower than the entity
-    // names in it. Opening downward is what the shape of the pane wants.
+    // Vertical: a horizontal split leaves the ledger too narrow for names.
     <Group orientation="vertical" className="h-full">
       <Panel defaultSize={openHeld ? '62%' : '100%'} minSize="30%">
         <div className="flex h-full flex-col overflow-hidden rounded-md border border-line bg-surface/20">
@@ -205,18 +186,13 @@ export function ChatPane({
                         {turn.reply.sources.map((s) => (
                           <li key={s.citation}>
                             {s.citation} {s.section}
-                            {/* Per PASSAGE. A mixed result is now the normal
-                                case, and labelling the whole answer by how the
-                                QUESTION resolved credited the graph for
-                                answers a keyword match earned. */}
+                            {/* Per passage: a mixed result is normal, so don't credit the graph
+                                for a keyword match. */}
                             {s.path === 'text' && (
                               <span className="text-ink-dim"> · keyword match</span>
                             )}
-                            {/* THE PRIOR, MADE VISIBLE. A passage here because
-                                of what is open — not because the question named
-                                it — has to say so, or a DM watches answers drift
-                                toward whatever they last clicked with no way to
-                                know why. */}
+                            {/* The prior, made visible: a passage here because of what is open
+                                must say so, or answers drift with no visible reason. */}
                             {s.path === 'focus' && (
                               <span className="text-ink-dim">
                                 {' '}· from what you’re reading
@@ -227,10 +203,8 @@ export function ChatPane({
                       </ul>
                     )}
 
-                    {/* CARDS, NOT PROSE. The model was told to say a draft is
-                        ready and not to write it; this is where the draft
-                        actually appears, with its provenance split intact and
-                        a person's approval between it and the graph. */}
+                    {/* Cards, not prose: the draft appears here with its provenance split
+                        and a person's approval between it and the graph. */}
                     {(turn.reply.generations ?? []).map((card, index) => (
                       discarded.has(`turn-${i}-${index}`) ? null : (
                       <div key={index} className="mt-3">
@@ -246,11 +220,8 @@ export function ChatPane({
                       )
                     ))}
 
-                    {/* MECHANISM, BEHIND THE FLIP. These ran on every turn,
-                        so a ten-turn conversation carried ten retrieval
-                        reports about questions the DM had already moved past.
-                        The miss reason stays: an answer that retrieved nothing
-                        is a trust event, not a diagnostic. */}
+                    {/* Mechanism behind the flip; the miss reason stays, since retrieving
+                        nothing is a trust event. */}
                     <MissReason report={turn.reply.retrieval} />
                     {debug && (
                       <>
@@ -303,8 +274,7 @@ export function ChatPane({
         </div>
       </Panel>
 
-      {/* A DRAG HANDLE RATHER THAN A TOGGLE, still: two hardcoded widths were
-          two guesses at what somebody wanted to read, and both were wrong. */}
+      {/* A drag handle, not a toggle between hardcoded widths. */}
       {openHeld && (
         <>
           <Separator className="my-1 h-1.5 rounded-md bg-overlay transition-colors hover:bg-ink-faint" />

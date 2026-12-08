@@ -10,19 +10,9 @@ import { CHROME } from '@/lib/palette'
 /**
  * What is true of the whole table.
  *
- * THE PREMISE IS PROSE, NOT A FIELD. A name and a list of books are facts about
- * the container; what the campaign IS -- the pitch, the house rules, what the
- * party did before session one -- is writing, and writing here is a section in
- * the campaign plane. So it is stored as one and scanned like one: a premise
- * saying the party owes Bildrath money connects the table to Bildrath without
- * anybody linking anything.
- *
- * THE SLUG IS NOT EDITABLE AND THE SCREEN SAYS WHY. Every node the table ever
- * wrote carries it, so changing it is a migration wearing a settings control.
- *
- * DROPPING A BOOK IS NOT A DELETE, and the copy says that too. It stops new
- * scans looking there; the DM's own words about that book stay exactly where
- * they are.
+ * The premise is prose, stored as a campaign-plane section and scanned like
+ * one, so it links entities by itself. The slug is not editable (every node
+ * carries it). Dropping a book stops new scans there; it deletes nothing.
  */
 export default function SettingsPage() {
   const params = useParams<{ campaign: string }>()
@@ -47,10 +37,8 @@ export default function SettingsPage() {
         setPremise(found.premise ?? '')
       })
       .catch((error) => setFailed(describeFailure(error)))
-    // SHARES `failed` WITH THE SETTINGS LOAD ABOVE, ON PURPOSE. A backend
-    // outage fails both requests together, and "Only you." below must not
-    // outlive that failure -- see the `!failed` guard on it (QA finding 3/14,
-    // measured on Party, not confined to it).
+    // Shares `failed` with the settings load, so "Only you." can't outlive an
+    // outage (see its `!failed` guard).
     tableAPI.seats(campaign).then((r) => setSeats(r.seats)).catch((error) => setFailed(describeFailure(error)))
     tableAPI.books().then((r) => setBooks(r.books)).catch(() => undefined)
   }, [campaign])
@@ -126,12 +114,7 @@ export default function SettingsPage() {
           <ul className="mt-2 flex flex-col gap-1">
             {books.map((book) => (
               <li key={book.slug} className="flex items-baseline gap-3 text-ui">
-                {/* THE HUE WAS MARKING SELECTION, not source. Every row here
-                    is a book, so colouring only the ones in play made emerald
-                    mean "chosen" on this screen and "the published book"
-                    everywhere else -- the same borrowing the rule forbids.
-                    Whether a table plays from it is chrome, and reads from the
-                    weight and the action beside it. */}
+                {/* Selection is chrome (weight and action), not a source hue. */}
                 <span className={drawn.has(book.slug) ? 'text-ink' : 'text-ink-dim'}>
                   {book.title}
                 </span>

@@ -2,21 +2,12 @@
 
     uv run python -m backend.scripts.push_graph --to bolt+s://host:7687 --apply
 
-WHY OVER BOLT rather than a dump and restore: a dump needs the database
-stopped and a shell on the box, which Railway and Aura both make awkward, and
-this graph is 13k nodes -- small enough that streaming it is the simpler
-mechanism. It also works against either host without change, and can be run
-again after the local graph moves on.
+Over bolt because a dump/restore needs shell access on the host. Nodes are
+keyed by a temporary `_import_id` (source elementId), not `id`, because many
+nodes (every Alias) have no `id`.
 
-WHY NOT `MERGE` ON `id`: 2,430 nodes carry no `id` at all -- every Alias,
-Chapter, Book and the Campaign -- so an id-keyed copy would fold all 2,389
-aliases onto one node and quietly lose the graph's whole naming layer. Nodes
-are keyed instead by a temporary `_import_id` holding the SOURCE elementId,
-which every node has, and which is removed once the relationships are built.
-
-DRY RUN UNLESS `--apply`, and it refuses a target that already holds nodes
-unless `--wipe` says otherwise. The target is a remote database somebody may
-be reading from; nothing here should be a surprise.
+A DEPLOY: needs Seth's go. Dry run unless `--apply`; a non-empty target is
+refused unless `--wipe`, which is unrecoverable.
 """
 
 from __future__ import annotations
@@ -31,13 +22,10 @@ from backend.core.config import settings
 from backend.core.database import read_only_session
 from backend.graph.schema import GRAPH_SCHEMA
 
-#: Written to every node so relationships can find their endpoints, then
-#: removed. Named with a leading underscore because it is scaffolding, and
-#: `check_invariants` would rightly complain if it were left behind.
+#: Scaffolding for joining endpoints; removed after the copy.
 KEY = "_import_id"
 
-#: Rows per write. Small enough to stay inside the default transaction limits
-#: on a free-tier host, large enough that 41k relationships is a minute.
+#: Rows per write, sized for a free-tier host's transaction limits.
 BATCH = 500
 
 
@@ -73,8 +61,7 @@ def read_source() -> tuple[list[dict], list[dict]]:
 
 def push(session, nodes: list[dict], edges: list[dict], wipe: bool) -> None:
     if wipe:
-        # IN BATCHES, because one `DETACH DELETE` over a full graph is a single
-        # transaction big enough to exhaust a small host's heap.
+        # In batches: one full-graph `DETACH DELETE` exhausts a small host's heap.
         while True:
             gone = session.run(
                 "MATCH (n) WITH n LIMIT 10000 DETACH DELETE n RETURN count(n) AS c"
@@ -88,13 +75,10 @@ def push(session, nodes: list[dict], edges: list[dict], wipe: bool) -> None:
     print(f"  schema: {len(GRAPH_SCHEMA.get('constraints', []))} constraints, "
           f"{len(GRAPH_SCHEMA.get('indexes', []))} indexes")
 
-    # THE INDEX ON `_import_id` IS NOT OPTIONAL. Without it each of the 41k
-    # relationships scans all 13k nodes twice to find its endpoints, which is
-    # a billion comparisons and turns a one-minute copy into an afternoon.
+    # Required: without this index every relationship scans every node.
     session.run(f"CREATE INDEX import_key IF NOT EXISTS FOR (n:_Imported) ON (n.{KEY})")
 
-    # GROUPED BY LABEL SET, because labels cannot be parameterised in Cypher
-    # and one statement per node would be 13k round trips.
+    # Grouped by label set: Cypher can't parameterise labels.
     by_labels: dict[tuple[str, ...], list[dict]] = {}
     for node in nodes:
         by_labels.setdefault(tuple(sorted(node["labels"])), []).append(node)
@@ -128,15 +112,11 @@ def push(session, nodes: list[dict], edges: list[dict], wipe: bool) -> None:
             linked += result["c"]
     print(f"  relationships: {linked} in {len(by_type)} type(s)")
 
-    # NEVER SILENT. A relationship whose endpoints did not match is a hole in
-    # the copy, and a copy that quietly loses edges is worse than one that
-    # fails, because the graph still answers -- just wrongly.
+    # Never silent: a copy that quietly loses edges answers wrongly.
     if linked != len(edges):
         print(f"  WARNING: {len(edges) - linked} relationship(s) found no endpoint")
 
-    # THE SCAFFOLDING COMES OFF. `_Imported` and `_import_id` exist only to
-    # join the two passes above; leaving them turns every future query's label
-    # scan into a wider one and leaves a property no part of the app knows.
+    # Remove the `_Imported` / `_import_id` scaffolding.
     while True:
         stripped = session.run(
             f"MATCH (n:_Imported) WITH n LIMIT 10000 "
@@ -165,8 +145,7 @@ def main() -> int:
         print("need --to and --to-password (or TARGET_NEO4J_*)", file=sys.stderr)
         return 2
 
-    # A TYPO HERE WOULD OVERWRITE THE GRAPH THIS READS FROM, and `--wipe` makes
-    # that unrecoverable. Cheap to check, so checked.
+    # Guard: a typo here would overwrite the source graph, unrecoverably with --wipe.
     if args.to == settings.neo4j_uri:
         print(f"--to is the SOURCE ({settings.neo4j_uri}); refusing", file=sys.stderr)
         return 2

@@ -18,27 +18,10 @@ import { CHROME, SOURCE, SOURCE_EDGE, SOURCE_GLYPH, SOURCE_WORD } from '@/lib/pa
 /**
  * Everything this table has: the book's running order, and its maps.
  *
- * A MAP IS A PROPERTY OF A PLACE, so making one is picking a place and giving
- * it a picture. There is no map library to file things into, no folders, no
- * names to keep in sync -- the graph is the index, and Castle Ravenloft's map
- * is reachable from Castle Ravenloft because that is where it belongs.
- *
- * THE PLACE PICKER IS NARROWED TO LOCATIONS, matching the range `MAP_OF` keeps
- * in the graph. Offering an NPC and then refusing the write would be a rule
- * enforced twice and explained nowhere.
- *
- * 547 HAIRLINES IS GREY FOG. Every row carried a bottom border, which at this
- * length stops separating anything and just lowers the contrast of the whole
- * screen. Rows are separated by rhythm -- fixed height and whitespace -- and a
- * rule is spent only where the book itself changes chapter.
- *
- * THE CHAPTER STAYS A COLUMN, and that is a finding rather than a preference.
- * Sticky chapter headings were the plan until the data said otherwise: this
- * table's running order ALTERNATES between the introduction and the first
- * adventure row by row, so grouping by chapter produced a heading above every
- * single row -- louder than the repetition it replaced. The order is what the
- * table plays and must not be re-sorted to suit a layout, so the chapter goes
- * back to a quiet right-hand label and the rhythm does the separating.
+ * A map is a property of a place, so the graph is the index; the place picker
+ * is narrowed to locations, matching `MAP_OF`. Rows are separated by rhythm,
+ * not hairlines, and the chapter is a quiet right-hand label: the running
+ * order alternates chapters row by row and must not be re-sorted.
  */
 export default function LibraryPage() {
   const params = useParams<{ campaign: string }>()
@@ -76,19 +59,14 @@ export default function LibraryPage() {
                     row.skipped ? 'opacity-40' : ''
                   } ${row.origin === 'campaign' ? SOURCE_EDGE.yours : ''}`}
                 >
-                  {/* ROW TEXT STAYS INK. The edge carries the hue and the
-                      label carries the glyph; tinting the sentence as well is
-                      the same claim a third time. */}
+                  {/* Row text stays ink; the edge carries the hue, the label the glyph. */}
                   <span className="truncate text-ui text-ink">{row.heading}</span>
                   {row.origin === 'campaign' && (
                     <span className={`shrink-0 text-label ${SOURCE.yours}`}>
                       {SOURCE_GLYPH.yours} {SOURCE_WORD.yours}
                     </span>
                   )}
-                  {/* SAID ONCE PER RUN. Where the order stays in one chapter
-                      the label appears on the first row and then stops, so a
-                      long chapter reads as a block rather than as 40 copies of
-                      its own name. */}
+                  {/* Said once per run of the same chapter. */}
                   <span className="ml-auto shrink-0 text-meta text-ink-faint">
                     {row.skipped
                       ? 'skipped'

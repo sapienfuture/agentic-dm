@@ -1,21 +1,9 @@
 """Approve a generation into the graph, or take it back out.
 
-THE CARD IS THE GATE. A generation is held by the client until a person looks
-at it and presses store; nothing a model produces reaches the graph on its own.
-That is the same rule the alias and edge-review scripts follow -- a model
-proposes, a human reads, one step applies -- moved to where a DM works.
-
-THE DRAFT IS NOT SERVER STATE. `/lab/generate` already returns the whole
-payload and throws it away; storing is posting that payload back, possibly
-edited. A server-side draft would die on restart, and the lab is explicit that
-its in-memory sessions are scratch. A store flow that depends on a session
-surviving is a store flow that loses work.
-
-VALIDATED AGAIN HERE. The payload has been through a browser and a person's
-hands since the model produced it, so the two required provenance lists are
-re-checked and every citation is resolved against sections that actually exist.
-The schema-level contract is worth nothing if the persistence boundary takes
-the client's word for it.
+The card is the gate: nothing a model produces reaches the graph until a person
+presses store. Drafts are not server state; the client posts the payload back,
+and it is re-validated here (provenance lists, citations resolved against real
+sections) because it has passed through a browser.
 """
 
 from __future__ import annotations
@@ -41,29 +29,20 @@ router = APIRouter()
 
 class StoreRequest(BaseModel):
     campaign: str
-    #: VALIDATED AGAINST THE GENERATOR'S OWN SET, never a literal repeated
-    #: here. This was `Literal["quest", "npc", "monster", "scene"]` in three
-    #: separate files while `KINDS` was the source of truth in a fourth -- and
-    #: it bit exactly where predicted: fleshing out a `location` was rejected
-    #: by a schema that had never heard of element kinds.
+    #: Validated against `KINDS`, never a literal repeated here.
     kind: str
     title: str
     body: str
-    #: What the model wrote before the DM touched it. Kept beside `body` so
-    #: "what did a person change" stays answerable.
+    #: The model's original, kept so "what did a person change" stays answerable.
     generated_body: str = ""
     from_canon: list[dict] = Field(default_factory=list)
-    #: Claims the card already re-filed as citing the DM's own material. Sent
-    #: back so the write can UNION it with `from_canon` and split the pair
-    #: again -- the card's honesty must not cost these claims their place, and
-    #: the boundary still gets to disbelieve either list.
+    #: Claims the card re-filed as citing the DM's material; unioned with
+    #: `from_canon` and re-split server-side, which may disbelieve either list.
     from_yours: list[dict] = Field(default_factory=list)
     invented: list[str] = Field(default_factory=list)
     from_context: list[str] = Field(default_factory=list)
     sources: list[dict] = Field(default_factory=list)
-    #: The canon section this goes after in the running order. None means the
-    #: DM did not place it -- legal, and the only option for a campaign with no
-    #: book at all.
+    #: Canon section this goes after; None means unplaced (always so with no book).
     anchor: str | None = None
     model: str = ""
 
@@ -78,20 +57,14 @@ class StoreRequest(BaseModel):
 class ClusterRequest(StoreRequest):
     """A generation that declares what it contains.
 
-    Extends `StoreRequest` rather than replacing it, so the single-artifact
-    path and its tests are untouched and the two cannot drift apart on the
-    fields they share.
+    Extends `StoreRequest` so the two can't drift on shared fields.
     """
 
     elements: list[dict] = Field(default_factory=list)
     edges: list[dict] = Field(default_factory=list)
-    #: Element names the DM kept. None means all of them, which is what a
-    #: freshly generated card sends before anyone has touched it.
+    #: Element names the DM kept; None means all (an untouched card).
     approved: list[str] | None = None
-    #: Keys of backwards edges the DM said to turn round, from
-    #: `cluster.edge_key`. Empty by default: a reversed edge is a real
-    #: relationship pointing the wrong way, and which way it should point is
-    #: not something to decide on the DM's behalf.
+    #: Backwards edges (`cluster.edge_key`) the DM chose to reverse; never by default.
     accept_reversed: list[str] = Field(default_factory=list)
     #: Colliding name -> `link` or `rename`.
     resolutions: dict[str, str] = Field(default_factory=dict)
@@ -108,16 +81,9 @@ class OrderRequest(BaseModel):
 def campaigns(http: Request) -> dict:
     """The campaigns this reader may see, with what each draws on.
 
-    THE READER'S TABLES, NOT THE DEPLOYMENT'S. This listed every table on the
-    deployment -- slug, name, books, homebrew section count: the existence
-    and size of other people's games -- to any token. A seated player sees
-    the tables they sit at; an owner sees their own; the open deployment
-    (nobody identified) keeps the full list, because there is one person at
-    the machine and the picker is theirs.
-
-    `roles.tables_for` IS THE SAME PREDICATE `/table/log`'s membership gate
-    reuses, moved out of this module so the second caller does not have to
-    restate the WHERE clause -- see `roles.tables_for`'s docstring.
+    Only the reader's own tables (seated or owned), never other people's games;
+    the open deployment lists all. Uses the same `roles.tables_for` predicate as
+    `/table/log`.
     """
     from backend.campaign import roles
 
@@ -148,13 +114,9 @@ def campaigns(http: Request) -> dict:
 def running_order(http: Request, campaign: str) -> dict:
     """What this table plays, in order, with each section's origin.
 
-    SKIPPED SECTIONS ARE RETURNED IN PLACE, marked. A section the DM cut that
-    simply vanished from the list would read as one that never existed, and the
-    DM would have no way to put it back.
+    Skipped sections are returned in place, marked, so the DM can restore them.
     """
-    # THE DM'S. A running order is every scene the book holds and every scene
-    # they wrote, in the order they mean to run them -- which is the plot of
-    # everything the table has not reached yet, listed.
+    # DM only: the running order is the plot of everything not yet reached.
     dm_only(http, campaign,
             "the running order is what your DM means to run, which is most of "
             "what has not happened yet.")
@@ -169,15 +131,8 @@ def running_order(http: Request, campaign: str) -> dict:
             if campaign_row
             else []
         )
-        # The chapter travels with the heading so a picker can group by
-        # adventure. An anthology's running order is thirteen unconnected
-        # heists in a row, and a flat list of 546 sections offers a museum
-        # room as readily as the voyage a scene is actually about.
-        # THE NESTING TRAVELS TOO. The harvest recorded `depth` and
-        # `parent_index` on every canon section and the running order threw
-        # both away, so a tree arrived as one flat list -- which is why an
-        # encounter that happens DURING a scene could only be placed as its
-        # sibling, before the thing it occurs inside.
+        # Chapter (for grouping) and nesting (depth, parent) travel with each
+        # heading, so an encounter can be placed inside its scene.
         found = {
             dict(r)["id"]: dict(r)
             for r in session.run(
@@ -195,13 +150,8 @@ def running_order(http: Request, campaign: str) -> dict:
         }
         headings = {k: v["heading"] for k, v in found.items()}
         chapters = {k: v["chapter"] for k, v in found.items()}
-        # A canon section names its parent by INDEX within its chapter; a
-        # campaign one by an edge, because it may sit inside another campaign
-        # section and has no index of its own.
-        # Keyed on a section's OWN index, which is what `parent_index` points
-        # at. Keying it on `parent_index` made every section its own sibling's
-        # child: `Trek to the Prison` came back inside `Using the Golden
-        # Vault` rather than inside the chapter.
+        # Canon parents are by index within the chapter (keyed on a section's
+        # OWN index); campaign parents are by edge.
         by_index = {
             (v["chapter"], v["index"]): k
             for k, v in found.items()
@@ -231,9 +181,7 @@ def running_order(http: Request, campaign: str) -> dict:
         }
         for section_id in order
     ]
-    # Skipped sections are slotted back at the book position they would occupy,
-    # so the list reads as the book with cuts marked rather than as a book with
-    # holes in it.
+    # Skipped sections slot back at their book position, marked as cuts.
     for section_id in sorted(skipped, key=lambda s: spine.index(s) if s in spine else 0):
         after = position_for(spine, frozenset(placed), section_id)
         at = placed.get(after, -1) + 1 if after else 0
@@ -255,11 +203,7 @@ def running_order(http: Request, campaign: str) -> dict:
 def _plan_for(request: ClusterRequest):
     """Re-derive the plan from the payload and the graph. Never the client's.
 
-    THE BROWSER'S WORD IS WORTH NOTHING, which is the same rule
-    `store_generation` already follows for citations. A payload has been round
-    tripped through a page and edited by a person since the model produced it,
-    so the collision scan, the id minting and every drop are recomputed here
-    rather than trusted.
+    Collisions, id minting and drops are recomputed; the payload is untrusted.
     """
     from backend.campaign.cluster import plan_cluster
     from backend.campaign.homebrew import LABELS
@@ -278,39 +222,23 @@ def _plan_for(request: ClusterRequest):
                 {"c": request.campaign},
             )
         ]
-        # `existing` KEEPS `:PC`. It is the id-collision scan -- a PC mints an
-        # id the same way any other campaign entity does (`mint_id`), and a
-        # generation naming its owner's character must still be caught as a
-        # reuse rather than attempted as a fresh CREATE against the id
-        # uniqueness constraint.
+        # `existing` keeps `:PC`: a generation naming a PC must be caught as a
+        # reuse, not CREATEd against the id uniqueness constraint.
         existing = frozenset(r["id"] for r in rows)
-        # `existing_kinds` DOES NOT. A PC has no entry in `LABELS` and would
-        # otherwise fall through to `LORE`, handing `plan_cluster` a player's
-        # character to classify as unwritten lore. `:PC` is the discriminator
-        # `inventory.py` and `characters.py` already match a character by;
-        # `kind` is an incidental property on the same node. Omitted rather
-        # than mapped to a label: `_kind_of`'s own fallback for an unlisted
-        # reused id is "NPC", already the safer guess than lore.
+        # `existing_kinds` excludes PCs, which would otherwise classify as LORE;
+        # `_kind_of` falls back to "NPC" for them, the safer guess.
         existing_kinds = {
             r["id"]: LABELS.get(r["kind"] or "", "LORE")
             for r in rows if "PC" not in r["labels"]
         }
-    # WHAT THE CAMPAIGN ALREADY HOLDS, AND WHAT EACH OF THEM IS. `plan_cluster`
-    # stays pure; the types it needs for a reused endpoint are read here and
-    # handed over, the same way `canon_aliases` and `existing_ids` are.
-    #
-    # AS A PARAMETER, WHICH IT WAS NOT. This updated a module-global dict in
-    # `cluster` once per request and never cleared it: it grew for the life of
-    # the process, two concurrent plans raced on it, and an element deleted and
-    # re-minted left a stale kind for the next plan to read. The comment above
-    # said "stays pure" while the line below it was the impurity.
+    # Reused-endpoint kinds are passed as a parameter so `plan_cluster` stays
+    # pure (no shared module state across requests).
     return plan_cluster(
         reused_kinds=existing_kinds,
         campaign=request.campaign,
         elements=request.elements,
         edges=request.edges,
-        # The generation itself is a node, and the one most declared edges
-        # point at.
+        # The generation itself is a node, the target of most declared edges.
         root_name=request.title,
         root_kind=request.kind,
         accept_reversed=frozenset(request.accept_reversed or ()),
@@ -324,17 +252,9 @@ def _plan_for(request: ClusterRequest):
 def guard(http: Request, campaign: str) -> str:
     """Refuse a write to a table this reader does not own. Returns the owner.
 
-    CALLED BY EVERY MUTATING ROUTE HERE, and `test_every_write_route_is_guarded`
-    fails if one is added without it -- the same shape as the auth sweep, which
-    exists because a router added later must be covered the day it is added.
-
-    IT CLAIMS AS WELL AS CHECKS. A campaign with no owner is taken by the first
-    identified reader who writes to it, so protection arrives without a
-    migration and without a DM being locked out of a table they made before any
-    of this existed.
-
-    ON THE OPEN DEPLOYMENT THIS DOES NOTHING, which is correct: with
-    `ACCESS_TOKENS` unset nobody is identified, and there is no one to check.
+    Every mutating route here must call it (`test_every_write_route_is_guarded`).
+    An unowned campaign is claimed by the first identified writer. On the open
+    deployment nobody is identified, so it does nothing.
     """
     from backend.campaign import ownership
 
@@ -356,12 +276,8 @@ def guard(http: Request, campaign: str) -> str:
 def may_touch(http: Request, campaign: str) -> None:
     """Refuse a read-shaped probe of a table this reader may not write to.
 
-    `guard` WITHOUT THE CLAIM. `plan-cluster` writes nothing -- the card calls
-    it on every keystroke -- but it answers with collisions against the
-    campaign's existing entities and canon aliases, which is a name oracle.
-    The check is the same `ownership.may_write` rule `guard` applies; what is
-    deliberately absent is the auto-claim, because a dry run against a typo'd
-    or unclaimed slug must not hand its caller the table.
+    `guard` without the claim: dry runs leak names (collisions, aliases), so they
+    need the same ownership rule, but must never claim a typo'd or unclaimed slug.
     """
     from backend.campaign import ownership
 
@@ -375,27 +291,15 @@ def may_touch(http: Request, campaign: str) -> None:
         )
 
 
-#: What a player is told when a DM-only surface refuses them.
-#:
-#: THE REASON HAS TO TRAVEL, because one gate now guards three different
-#: things. A player clicking Library was told "the assistant answers the DM
-#: only", which is not what they clicked and not why they were refused -- a
-#: message that explains the wrong thing reads as a broken product rather than
-#: as a closed door.
+#: What a player is told when a DM-only surface refuses them. Callers pass
+#: their own reason so the message explains the refusal they actually hit.
 WHY_DM_ONLY = (
     "that is your DM's to see. What your table has been shown is on the log "
     "and on the entity and scene pages."
 )
 
-#: What an identified reader who runs NO table is told when they hit a
-#: campaign-less Lab surface on a gated deployment.
-#:
-#: A DIFFERENT DOOR, NOT THE SAME ONE. `WHY_DM_ONLY` is aimed at a player who
-#: HAS a table and is being pointed at what their table has already been
-#: shown -- true for a seated player, false and useless for someone who is
-#: seated nowhere. Telling them to "check the log" when there is no table and
-#: no log would be a message that explains the wrong refusal, the exact
-#: failure `WHY_DM_ONLY` itself exists to avoid.
+#: What an identified reader who sits at and runs NO table is told on a
+#: campaign-less Lab surface; "check the log" would be wrong for them.
 WHY_NO_TABLE = (
     "the assistant answers a DM, and owning a table is what makes someone "
     "a DM. Create a campaign, and book-only chat opens up."
@@ -405,47 +309,15 @@ WHY_NO_TABLE = (
 def dm_only(http: Request, campaign: str, why: str = WHY_DM_ONLY) -> None:
     """Refuse a surface that has not been taught to keep a secret.
 
-    THE ASSISTANT READS THE WHOLE BOOK. Retrieval seeds itself from canon and
-    the campaign plane together, and there is no revealed-closure path through
-    it yet -- so a player asking "who is Strahd" would be answered out of the
-    book, gated screens or not.
+    The assistant reads the whole book with no revealed-only path, so it is
+    closed to players, not filtered: a model told to keep a secret already has
+    it. Lift only once generation is seeded from `player.visible_ids`.
 
-    CLOSED, NOT FILTERED. A model given the secret and asked not to say it has
-    already been given the secret: it shapes the prose around it, declines in a
-    way that confirms it, or leaks it under mild rephrasing. Refusing the
-    surface is the only honest state until generation can be SEEDED from
-    `player.visible_ids`, which now exists for exactly that.
-
-    NO CAMPAIGN IS NOT NO GATE. This used to return early on an empty
-    campaign, and `campaign` is OPTIONAL on the lab routes -- book-only canon
-    mode is a real DM mode -- so a player who simply omitted the field walked
-    past the check: the backend's own `!== false`. Failing closed outright
-    would break canon-only chat for every DM instead, so the rule is: an empty
-    campaign is allowed for a reader who RUNS some table (owns a campaign --
-    `roles.runs_a_table`, and under the no-co-DM ruling that is the only way
-    to run one), and for the open deployment, where nobody is identified and
-    there is one person at the machine. Everyone else is refused.
-
-    A BRAND-NEW DM IS REFUSED HERE ON PURPOSE, and that is a real cost, not a
-    free one: ownership is claimed on first WRITE (`ownership.claim`), so
-    someone who opens book-only Lab before creating anything runs no table
-    yet and gets `WHY_NO_TABLE`, not the assistant. The alternative -- letting
-    any identified reader through because most identified readers are DMs --
-    is exactly the shape of the hole this function was just closed for: a
-    convenience early-return that trusts a caller instead of checking them.
-    The fix for a locked-out new DM is a table to run, not a wider gate.
-
-    TWO REASONS TO BE REFUSED HERE, NOT ONE. A reader who is seated
-    somewhere -- as a PLAYER, since the owner-or-dm branch above already let
-    a DM through -- knows what a table is, and `why` is the caller's own
-    reason for refusing them (`/lab/reset` says a reset is the DM's to
-    press). A reader seated nowhere at all has no table for that reason to
-    be about, and `WHY_NO_TABLE` is what tells THEM what to do. Collapsing
-    both into `why` is the exact wrong-refusal `WHY_NO_TABLE` exists to fix,
-    reintroduced one call further out -- which is what `/lab/reset` did by
-    passing its own string here before this branch existed to catch it.
-
-    A DM IS UNAFFECTED, and so is the open deployment.
+    No campaign is not no gate: an empty campaign passes only for a reader who
+    runs a table (`roles.runs_a_table`) or on the open deployment. A brand-new
+    DM with no table is refused on purpose (`WHY_NO_TABLE`); the fix is a
+    table, not a wider gate. A seated player gets the caller's `why`; a reader
+    seated nowhere gets `WHY_NO_TABLE`.
     """
     from backend.campaign import roles
 
@@ -467,12 +339,8 @@ def dm_only(http: Request, campaign: str, why: str = WHY_DM_ONLY) -> None:
 def plan_cluster_route(http: Request, request: ClusterRequest) -> dict:
     """What storing this WOULD do. Writes nothing.
 
-    The card calls this on every edit -- a rename, a rejection, a collision
-    resolved -- which is why `plan_cluster` is pure and why this reads rather
-    than writes. It is the dry run, and `/store-cluster` is the apply.
-
-    `may_touch`, NOT `guard`: the same ownership rule, minus the auto-claim a
-    dry run must never make.
+    The card's dry run on every edit; `/store-cluster` applies. `may_touch`, not
+    `guard`: no auto-claim from a dry run.
     """
     may_touch(http, request.campaign)
     return _plan_for(request).as_dict()
@@ -646,9 +514,7 @@ def delete_generation(http: Request, campaign: str, entity_id: str) -> dict:
 class ExpandRequest(StoreRequest):
     """Prose for something the campaign already holds.
 
-    `title` is ignored -- the entity's own name is authoritative, and letting a
-    payload rename a thing while describing it is how two names for one node
-    start.
+    `title` is ignored: the entity's own name is authoritative.
     """
 
     entity_id: str
@@ -656,15 +522,9 @@ class ExpandRequest(StoreRequest):
     @field_validator("kind")
     @classmethod
     def _askable(cls, value: str) -> str:
-        # OVERRIDES the parent's validator by carrying the SAME NAME. Pydantic
-        # collects validators across the MRO, so a differently named one here
-        # would run BESIDE the parent's rather than instead of it -- and the
-        # narrower rule would still reject a location.
-        #
-        # Wider than `StoreRequest`, deliberately. `KINDS` is what a DM may ask
-        # for cold; a cluster also mints locations, items and lore, and every
-        # one of those is a thing to flesh out. `SHAPES` is exactly the set the
-        # generator has a prompt for.
+        # Same name as the parent's so it REPLACES it (Pydantic would run a
+        # differently named one beside it). Wider: `SHAPES` covers every kind
+        # the generator can flesh out, including cluster-minted ones.
         if value not in SHAPES:
             raise ValueError(
                 f"unknown kind {value!r}; expected one of {sorted(SHAPES)}"
@@ -676,20 +536,10 @@ class ExpandRequest(StoreRequest):
 def elements(http: Request, campaign: str, unwritten: bool = False) -> dict:
     """What this campaign has made, and which of it is still a stub.
 
-    THE FRESH-SESSION ENTRY POINT. A conversation started tomorrow holds no
-    subgraph and no history; this is how a DM finds what they built and picks
-    something up. `unwritten` narrows it to the things with no prose of their
-    own, which is the useful question after a cluster lands: a scene mints four
-    stubs and the DM flesh them out one at a time over several sittings.
-
-    EXCLUDES `:PC`. A character carries `plane:'campaign'` and `campaign`
-    like everything else this endpoint lists, but a player's character is
-    somebody's character, not unwritten campaign material the DM owes the
-    table -- it would otherwise appear here, forever `unwritten`, since
-    nobody writes a Section for their own PC.
+    How a DM picks work back up; `unwritten` narrows to stubs with no prose.
+    Excludes `:PC`: a player's character is not material the DM owes.
     """
-    # THE DM'S, for the same reason: it names every NPC, place and quest this
-    # table has invented, including the ones nobody has met.
+    # DM only: it names every invented NPC, place and quest, met or not.
     dm_only(http, campaign,
             "that list names everyone your DM has written, including people "
             "you have not met.")
@@ -723,8 +573,7 @@ class DraftRequest(BaseModel):
     campaign: str
     entity_id: str
     model: str = ""
-    #: Anything the DM wants respected that is in no book -- what happened at
-    #: the table since this thing was minted.
+    #: Anything to respect that is in no book (e.g. what happened at the table).
     note: str = ""
 
 
@@ -733,19 +582,10 @@ def read_section(http: Request, section_id: str,
                  campaign: str | None = None) -> dict:
     """The prose of one section, canon or campaign, for a person to read.
 
-    THE THING A DM DOES AT A TABLE. The running order listed 547 headings and
-    clicking one did nothing; the material panel listed a cast and clicking one
-    did nothing. So "show me the scene I wrote" meant asking the chat and
-    hoping retrieval surfaced it -- for prose sitting one query away.
-
-    A CAMPAIGN SECTION IS ONLY READABLE FROM ITS OWN CAMPAIGN. Canon is
-    readable by anyone: it is the book. The `campaign` argument is the caller
-    saying which table it is at, and a campaign section belonging to another
-    one is not found rather than refused -- from this endpoint's side there is
-    nothing there.
+    Canon is readable by anyone; a campaign section only from its own campaign,
+    and another campaign's is "not found", not refused.
     """
-    # GATED, for the reason `/entity` is: a player's token reaches this
-    # endpoint whether or not a screen ever calls it.
+    # Gated via `player.section_for`, as `/entity` is: tokens reach every endpoint.
     dm_query = """
             MATCH (s:Section {id:$id})
             WHERE s.plane = 'canon' OR s.campaign = $campaign
@@ -815,8 +655,7 @@ def read_section(http: Request, section_id: str,
     found = dict(row)
     for field in ("invented", "from_canon", "from_yours", "from_context"):
         raw = found.get(field)
-        # Stored as JSON on the node; a reader wants the list, and a canon
-        # section has none of these at all.
+        # Stored as JSON; canon sections have none.
         found[field] = json.loads(raw) if raw else []
     found["cites"] = [c for c in found["cites"] if c]
     found["mentions"] = [m for m in found["mentions"] if m.get("entity_id")]
@@ -830,25 +669,10 @@ def read_section(http: Request, section_id: str,
 async def draft_expansion(http: Request, request: DraftRequest) -> dict:
     """Write a draft for something the campaign already holds. Stores nothing.
 
-    THE ELEMENT'S OWN RECORD IS THE CONTEXT. A stub knows its kind, its role
-    and the scene that introduced it, and handing that to the generator is the
-    difference between "write me an NPC" and "write me THIS NPC" -- which is
-    the whole reason the record is stored rather than left in the prose.
-
-    A separate endpoint from `/lab/generate` because the two differ in what
-    they may produce: that one mints, this one describes something that
-    already exists, and a card that confused them would offer Store on a path
-    that raises `AlreadyStored`.
-
-    GATED LIKE ANY OTHER SPEND, WITHOUT THE CLAIM. This calls the model on
-    the DM's key about a specific entity by id -- a player who knows or
-    guesses an id could make the table's own book narrate anything
-    unrevealed, on someone else's bill. `may_touch`, NOT `guard`: this
-    route's own docstring says it "stores nothing", and `guard`'s auto-claim
-    is exactly the thing `may_touch` was built to withhold from a route
-    shaped like that -- `/plan-cluster` makes the same argument for the same
-    reason. Handing `guard` to a read-shaped route would let a player become
-    the owner of an unclaimed slug by drafting against it once.
+    The stub's own record (kind, role, introducing scene) is the context.
+    Separate from `/lab/generate`, which mints; this describes an existing thing.
+    Gated by `may_touch`, not `guard`: it spends the DM's key on a specific
+    entity, but must not let a drafter auto-claim an unclaimed slug.
     """
     may_touch(http, request.campaign)
     from backend.agents import canon_context, generator
@@ -906,9 +730,7 @@ async def draft_expansion(http: Request, request: DraftRequest) -> dict:
             entities=(element["name"],), note=". ".join(told) + "."
         ),
     )
-    # THE SAME REFINEMENT THE CHAT CARD GETS. This kept only the deterministic
-    # answer, so an expansion drafted here was filed by a worse rule than the
-    # identical thing drafted in conversation.
+    # Same `place_it` refinement the chat card gets.
     anchor, chapters = canon_context.suggest_anchor(retrieval)
     try:
         anchor = await canon_context.place_it(
@@ -920,8 +742,7 @@ async def draft_expansion(http: Request, request: DraftRequest) -> dict:
         logger.exception("could not place the expansion in the running order")
     return drafted.as_dict() | {
         "model": model,
-        # The card routes Store to `/expand` on seeing this, so a draft about
-        # an existing thing can never take the minting path.
+        # Routes the card's Store to `/expand`, never the minting path.
         "expands": request.entity_id,
         "anchor": anchor,
         "relevant_chapters": list(chapters),
@@ -978,20 +799,12 @@ def read_entity(http: Request, entity_id: str,
                 campaign: str | None = None) -> dict:
     """What the graph holds about one thing, for a reader who clicked its name.
 
-    BOTH PLANES, because a DM reading their own scene clicks straight through
-    to `Jolly Pelican`, which is the book's. Scoped the same way `/section` is:
-    canon is open, campaign material only to the campaign that owns it.
-
-    WHERE ELSE IT IS NAMED is the useful half of this. A name in isolation is a
-    dictionary entry; the list of scenes and sections that mention it is what
-    lets a DM follow a thread — and it is the same triangle the highlight was
-    drawn from, so the two cannot disagree.
+    Both planes: canon is open, campaign material only to its own campaign.
+    `named_in` uses the same mention triangle as the highlights, so they agree.
     """
-    # THE VISIBILITY CHOKE POINT, and the reason this route takes a request
-    # at all. A player holds a token that reaches every endpoint here, so
-    # gating only the product's screens would gate nothing -- `curl` is not a
-    # threat model, it is Tuesday. `player/reader.py` runs the DM's query for a
-    # DM and a DIFFERENT query for a player, one anchored on the reveal.
+    # The visibility choke point: tokens reach every endpoint, so screens alone
+    # gate nothing. `player/reader.py` runs this DM query for a DM and a
+    # reveal-anchored query for a player.
     dm_query = """
             MATCH (e:Entity {id:$id})
             WHERE e.plane = 'canon' OR e.campaign = $campaign
@@ -1034,8 +847,7 @@ def read_entity(http: Request, entity_id: str,
             """
     dm_params = {
         "id": entity_id, "campaign": campaign,
-        # The mention triangle and its kin join the graph; they assert
-        # nothing about the world and are not connections a DM curates.
+        # Structural edges, not world facts a DM curates.
         "plumbing": ["REFERS_TO", "IN_SECTION", "ALIAS_OF",
                      "CO_OCCURS_WITH", "USES_ALIAS", "DESCRIBES",
                      "HAS_SECTION", "HAS_CHAPTER", "NEXT", "REVEALED"],
@@ -1046,9 +858,7 @@ def read_entity(http: Request, entity_id: str,
             entity_id=entity_id, dm_query=dm_query, dm_params=dm_params)
     if row is None:
         raise HTTPException(status_code=404, detail=f"no entity {entity_id!r} here")
-    # SHAPED IN `campaign/reader.py`, not here. These rules decide what a DM
-    # is told the book says, and inside a route the only way to exercise one
-    # was over HTTP against a live graph.
+    # Shaped in `campaign/reader.py` so the rules are testable without HTTP.
     return reader.entity_card(row)
 
 
@@ -1076,9 +886,6 @@ def set_role(http: Request, request: RoleRequest) -> dict:
             raise HTTPException(status_code=404, detail=str(refused)) from refused
 
 
-#: Words a naming pass may add without having invented anything: the glue a
-#: substitution needs. Everything else it adds is new content in the DM's
-#: prose, which is the one thing this pass is not for.
 class RejectRequest(BaseModel):
     campaign: str
     source: str
@@ -1090,10 +897,8 @@ class RejectRequest(BaseModel):
 def reject_edge(http: Request, request: RejectRequest) -> dict:
     """Say no to a guess, so it stays said.
 
-    THE VERDICT THAT WAS MISSING. Accepting a proposed edge promotes it;
-    deleting one only removes it until the next read-back proposes it again.
-    2,145 proposed edges stood against 593 accepted and 7 authored with one
-    exit between them, and a DM who threw a guess out watched it return.
+    Deleting a proposed edge only lasts until the next read-back re-proposes it;
+    a rejection persists.
     """
     guard(http, request.campaign)
     with neo4j_session() as session:
@@ -1115,24 +920,10 @@ class DeriveRequest(BaseModel):
 async def derive_edges(http: Request, request: DeriveRequest) -> dict:
     """Read a stored section back and propose the relationships in it.
 
-    RUN AFTER A WRITE OR AN EDIT, not inside one. It is a model call and a real
-    cost, and holding a Neo4j transaction open across one would be trading a
-    lock for a network round trip.
-
-    IT ASKS ONLY ABOUT RELATIONSHIPS, and only between names the mention scan
-    already resolved. `annotate` -- the second pass a cluster gets -- was the
-    obvious thing to reuse and was tried first, but it is element-first: it
-    reads prose looking for things to MINT, and edges are what falls out
-    afterwards. Pointed at a section whose things already exist, it proposed
-    nothing and dropped what it did find as an unoffered element kind. The
-    measured lesson behind it still holds -- declaring edges WHILE writing put
-    37-51% of them outside the type table, and reading finished prose brought
-    it to 27% -- so this reads finished prose too. It just asks the narrower
-    question, and one section went from 3 proposals to 7.
-
-    What it writes is `proposed`. The DM asserting a relationship and a model
-    guessing one from their sentences are different claims, and the second gets
-    dimmed and labelled rather than mixed in with the first.
+    Run after a write, not inside one: a model call must not hold a transaction.
+    Asks only for relationships between names the mention scan resolved (unlike
+    `annotate`, which is element-first). Writes `proposed` edges, dimmed apart
+    from the DM's own assertions.
     """
     guard(http, request.campaign)
     from openai import AsyncOpenAI
@@ -1150,15 +941,8 @@ async def derive_edges(http: Request, request: DeriveRequest) -> dict:
         if row is None:
             raise HTTPException(404, f"no section {request.section_id!r} here")
         body = row["text"] or ""
-        # THE NAMES THE SCAN ALREADY FOUND, handed over rather than
-        # rediscovered. They are the closed set the answer may use, which is
-        # both what makes the question narrow enough to answer well and what
-        # makes an out-of-scope edge impossible rather than merely dropped.
-        #
-        # SCANNED ONLY, matching what `derive_edges` will accept back. A
-        # declared mention says the manifest contains something; it does not
-        # say the prose names it, and a name the passage never uses is one the
-        # model can only relate by guessing.
+        # Scanned names only, as the closed set the answer may use: narrows the
+        # question and makes out-of-scope edges impossible.
         names = tuple(
             r["name"]
             for r in session.run(
@@ -1175,8 +959,7 @@ async def derive_edges(http: Request, request: DeriveRequest) -> dict:
         return {"written": 0, "dropped": {}, "note": "nothing written yet to read"}
 
     model = request.model or settings.openai_model
-    # `read_back` refuses fewer than two names itself, so there is no guard
-    # here to fall out of step with it.
+    # `read_back` itself refuses fewer than two names.
     edges, error = await generator.read_back(
         AsyncOpenAI(api_key=settings.openai_api_key),
         body=body,
@@ -1206,14 +989,8 @@ class NestRequest(BaseModel):
 def nest(http: Request, request: NestRequest) -> dict:
     """Put a section INSIDE another, or take it out of one.
 
-    SEQUENCE IS NOT TOUCHED. `/move` reorders; this re-parents; and a story has
-    both axes. Conflating them is what made "The Sea Battle Encounter" -- a
-    fight during The Sea Battle -- placeable only as its sibling, landing
-    before the scene it happens inside.
-
-    CHECKED AGAINST THE ONTOLOGY, and refused in a sentence rather than a code:
-    this reaches a person, and "an encounter goes inside a scene, not inside an
-    encounter" is the whole explanation.
+    Sequence is untouched (`/move` reorders; this re-parents). Checked against
+    the ontology and refused in a sentence, since it reaches a person.
     """
     guard(http, request.campaign)
     with neo4j_session() as session:
@@ -1258,14 +1035,8 @@ class RescanRequest(BaseModel):
 def rescan_campaign(http: Request, request: RescanRequest) -> dict:
     """Read every stored section's prose again, for this campaign.
 
-    NEW WRITES AND EDITS SCAN THEMSELVES, so this is for what predates that --
-    and for the day a name is added to a book's `global_names` and becomes
-    scannable outside its own chapter, which is not a campaign event at all.
-    Both cases are "the graph could see more of this prose than it does", and
-    neither announces itself.
-
-    Idempotent by construction: `rescan` reconciles rather than appends, so
-    running it twice is running it once.
+    For prose that predates write-time scanning, or after a book's `global_names`
+    grows. Idempotent: `rescan` reconciles rather than appends.
     """
     guard(http, request.campaign)
     with neo4j_session() as session:
@@ -1299,9 +1070,8 @@ class EditRequest(BaseModel):
 def edit_section(http: Request, request: EditRequest) -> dict:
     """Rewrite the prose of something this campaign already stored.
 
-    Refuses anything that is not this campaign's, which includes the book.
-    404 rather than 403: whether an id exists elsewhere is not this caller's
-    business.
+    Refuses anything not this campaign's, including the book, with a 404 so
+    existence elsewhere isn't disclosed.
     """
     guard(http, request.campaign)
     with neo4j_session() as session:
@@ -1342,8 +1112,7 @@ def skip(http: Request, request: OrderRequest) -> dict:
 def unskip(http: Request, request: OrderRequest) -> dict:
     """Put a cut section back at its BOOK position, not at the end.
 
-    The same rule reconciliation uses, deliberately: a section the DM has
-    expressed no opinion about where to put goes where the book puts it.
+    Same rule as reconciliation: with no DM opinion, the book's position wins.
     """
     guard(http, request.campaign)
     with read_only_session() as session:

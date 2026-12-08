@@ -1,26 +1,9 @@
 """A night of play, and the two lists that make it worth recording.
 
-THE REFERENT EVERYTHING TIME-INDEXED NEEDS. "Who held the Sunsword in session
-three", "what the party knew by session five", "which scenes we actually
-reached" are all functions of a session, and every one of them is a dangling
-pointer until sessions exist as nodes. This is why it is built before inventory
-and before player visibility rather than after them.
-
-PLANNED AND COVERED ARE TWO EDGES, NOT A STATUS. What a DM meant to run and
-what the table actually reached are different claims about the same scene, and
-a single `status` on the section would make one of them overwrite the other --
-losing exactly the comparison the roadmap is asking for. `PLANNED` is the DM's
-intention and is DM-only; `COVERED` is what happened.
-
-TIME IS A PROPERTY, NOT AN AXIS. `since_session` on an inventory edge and
-`at_session` on a reveal carry when, without the graph becoming versioned. The
-graph stays current-state-plus-history: what is true now, and enough stamps to
-say when it became true.
-
-`:Session` IS APPARATUS. A session is a container for an evening, not an
-assertion about the world, so it carries no `plane` -- see
-`schema.APPARATUS_LABELS`. It carries `campaign`, so `delete_campaign` sweeps
-it from `CAMPAIGN_OWNED_LABELS` along with everything else a table minted.
+Sessions are the referent every time-indexed fact needs (`since_session`, `at_session`);
+the graph stays current state plus stamps, not versioned. `PLANNED` (DM intention,
+DM-only) and `COVERED` (what happened) are two edges so neither overwrites the other.
+`:Session` is apparatus (no `plane`) but carries `campaign` for `delete_campaign`.
 """
 
 from __future__ import annotations
@@ -28,10 +11,7 @@ from __future__ import annotations
 PLANNED = "planned"
 PLAYED = "played"
 
-#: `hb:<campaign>:session-<n>`, the same self-identifying shape every campaign
-#: node uses. `transcript/processor.py` minted `session_<uuid4>` ids carrying no
-#: campaign at all, which made its debris invisible even to `ORPHANED_NODES` --
-#: that check filters on `n.campaign IS NOT NULL`.
+#: `hb:<campaign>:session-<n>`: carries the campaign so `ORPHANED_NODES` can see it.
 def session_id(slug: str, number: int) -> str:
     return f"hb:{slug}:session-{number}"
 
@@ -61,13 +41,7 @@ RETURN s.id AS id, s.number AS number, s.title AS title,
 ORDER BY s.number DESC
 """
 
-#: A DM tapping the close button twice must not see a failure -- so the
-#: `WHERE s.closed_at IS NULL` clause is what makes the second tap a no-op
-#: instead of moving the timestamp, and why it returns 0 rather than 1.
-#:
-#: MATCHED THE SAME WAY `PLAN`/`COVER`/`UNPLAN` ARE, on `{id, campaign}`
-#: rather than by walking `HAS_SESSION` from the campaign node: it is the
-#: existing idiom in this file, and it is one hop cheaper.
+#: Idempotent: `closed_at IS NULL` makes a second tap a no-op returning 0.
 CLOSE = """
 MATCH (s:Session {id:$id, campaign:$slug})
 WHERE s.closed_at IS NULL
@@ -94,12 +68,7 @@ SET r.campaign = $slug
 RETURN count(r) AS n
 """
 
-#: What was meant against what was reached, for one session.
-#:
-#: A DERIVED DIFF, NOT A SECOND LEDGER. Both lists already exist as edges, so
-#: "planned but not covered" is a set difference computed on read. A stored
-#: `outcome` field would be the second copy that drifts -- the defect this
-#: codebase names at every level.
+#: What was meant against what was reached: a set difference on read, never stored.
 DIFF = """
 MATCH (s:Session {id:$id, campaign:$slug})
 OPTIONAL MATCH (s)-[:PLANNED]->(p:Section)
@@ -114,8 +83,7 @@ def open_session(tx, *, slug: str, title: str = "", held_on: str = "",
                  number: int | None = None) -> dict:
     """Start the next session, or re-open one by number.
 
-    NUMBERED FROM WHAT EXISTS rather than counted by the caller: two clients
-    opening a session at once would otherwise both call it the fifth.
+    Numbered from what exists, so two clients cannot both open "the fifth".
     """
     if number is None:
         number = tx.run(NEXT_NUMBER, {"slug": slug}).single()["number"]
@@ -135,12 +103,7 @@ RETURN s.id AS id ORDER BY s.number DESC LIMIT 1
 
 
 def current(tx, *, slug: str) -> str:
-    """The session a table is in, or `""` before there is one.
-
-    THE HIGHEST NUMBER, not a flag on the node. "Which session is open" would
-    be a second piece of state to keep in step with the numbering, and it would
-    be wrong exactly when somebody forgot to close one.
-    """
+    """The session a table is in, or `""`: the highest number, not an "open" flag."""
     row = tx.run(CURRENT, {"slug": slug}).single()
     return str(row["id"]) if row else ""
 
@@ -151,13 +114,7 @@ def sessions(tx, *, slug: str) -> list[dict]:
 
 
 def close_session(tx, *, slug: str, session: str) -> int:
-    """The DM says the night is over.
-
-    A FACT ASSERTED, NEVER INFERRED. "Are we playing now" could be guessed
-    from a timestamp, and the guess would be wrong every time a session ran
-    long or a DM forgot to start one. A wrong answer here strands players in
-    a room that says the table is live when everyone has gone home.
-    """
+    """The DM says the night is over: asserted, never inferred from timestamps."""
     row = tx.run(CLOSE, {"slug": slug, "id": session}).single()
     return int(row["n"]) if row else 0
 
@@ -191,10 +148,7 @@ def diff(tx, *, slug: str, session: str) -> dict:
     return {
         "planned": planned,
         "covered": covered,
-        # THE TWO INTERESTING LISTS, and the reason this exists at all. A DM
-        # asking "what did we not get to" is asking for the first; "what did we
-        # end up doing that I never planned" is the second, and it is where a
-        # campaign actually diverges from the book.
+        # What we didn't get to, and where the table diverged from the plan.
         "missed": [p for p in planned if p["id"] not in covered_ids],
         "unplanned": [c for c in covered if c["id"] not in planned_ids],
     }

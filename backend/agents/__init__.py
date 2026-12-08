@@ -1,9 +1,4 @@
-"""DM Agent module.
-
-This module provides:
-- Unified DM agent for assisting and running games
-- DM Tools for rules lookup, campaign state, combat, etc.
-"""
+"""The DM agent, its tools (rules lookup, campaign state, combat) and conversation history."""
 
 from backend.agents.conversation import ConversationManager, Message, MessageRole
 from backend.agents.dm_agent import DMAgent, DMResponse

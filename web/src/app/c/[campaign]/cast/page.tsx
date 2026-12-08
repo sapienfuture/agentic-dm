@@ -11,36 +11,12 @@ import { tableAPI, type CastMember } from '@/lib/api'
 /**
  * Everyone the table has met, under the names the table learned.
  *
- * IT DID NOT EXIST BEFORE. A player had no way to browse who they had met
- * without opening a session and following a name through it -- this room is
- * the index that was missing.
+ * `name` is already the alias (`cast_for` resolves `as_name` server-side; the
+ * true name is not in the payload). Never rebuild a display name from other fields.
  *
- * `name` IS ALREADY THE ALIAS, AND IS NEVER RECONSTRUCTED. `cast_for` resolves
- * `as_name` server-side, so a member met under a false name shows only that
- * name here -- the true one is not even in the payload. Rendering anything
- * else, or building a display name out of other fields, is how a leak like
- * that gets reintroduced three files away from the query that prevents it.
- *
- * THE MARK READS `plane`, NOT `as_name`. `as_name` is a property of the
- * REVEALED edge -- what the DM chose to call this figure at reveal time -- and
- * says nothing about whether the figure itself is canon or homebrew. A canon
- * NPC met under a false name still has `as_name` set; a DM-authored NPC met
- * under their own name still has it empty. Reading `as_name` for provenance
- * printed BOOK on homebrew and TABLE on canon, both confidently wrong, and
- * could never print YOURS at all. `plane` is the field the rest of this
- * product already reads for exactly this question (`ENTITY_PLAYER` in
- * `reader.py`, `EntityProfile.tsx`), so the Cast room reads the same one:
- * `'campaign'` is YOURS, any other NON-EMPTY plane is BOOK.
- *
- * AN UNKNOWN PLANE ASSERTS NOTHING. `CAST_PLAYER` selects
- * `coalesce(e.plane, '') AS plane`, so a node the graph never recorded a plane
- * for arrives as `''` -- and mapping that to BOOK stamps "a published book
- * says this" on a figure whose origin nobody knows. `Tonight.tsx` already
- * renders no mark for exactly this case; two rooms that exist to agree may not
- * disagree about the one thing they both draw. No plane, no mark.
- *
- * N-SAFE GRID. `auto-fill`/`minmax` wraps at whatever width the viewport and
- * the cast size allow; nothing here counts to four.
+ * The mark reads `plane`, not `as_name` (a property of the reveal): 'campaign'
+ * is YOURS, any other non-empty plane is BOOK, and '' gets no mark, as in
+ * `Tonight.tsx`. The grid is `auto-fill`/`minmax`, so nothing counts to four.
  */
 export default function CastPage() {
   const params = useParams<{ campaign: string }>()
@@ -109,14 +85,12 @@ export default function CastPage() {
   )
 }
 
-/** The portrait, or initials in a circle when there is none. NEVER FETCHES
- *  FOR THE EMPTY CASE -- `tableAPI.cast` already joined the portrait id, so
- *  there is nothing to ask for and nothing to show a broken-image icon for. */
+/** The portrait, or initials when there is none. Never fetches for the empty
+ *  case: `tableAPI.cast` already joined the portrait id. */
 function Face({ name, portrait }: { name: string; portrait: string }) {
   if (portrait) {
     return (
-      // A PLAIN <img>: the bytes are content-addressed at our own API, which
-      // is already immutable and already cached forever.
+      // A plain <img>: content-addressed bytes from our own API, already immutable.
       /* eslint-disable-next-line @next/next/no-img-element */
       <img
         src={tableAPI.assetURL(portrait)}

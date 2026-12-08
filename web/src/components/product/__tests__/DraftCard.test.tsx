@@ -25,8 +25,7 @@ describe('DraftCard', () => {
     render(<DraftCard {...props} />)
     expect(screen.getByText(/§ BOOK/)).toBeDefined()
     expect(screen.getByText(/❝ TABLE/)).toBeDefined()
-    // Twice, deliberately: the header badge says the whole card is invented,
-    // and the list heading says which claims are.
+    // Twice on purpose: the badge marks the card, the heading the claims.
     expect(screen.getAllByText(/◇ INVENTED/)).toHaveLength(2)
     expect(screen.queryByText(/✎ YOURS/)).toBeNull()
   })

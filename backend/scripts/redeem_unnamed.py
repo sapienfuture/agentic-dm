@@ -4,42 +4,10 @@
     uv run python -m backend.scripts.redeem_unnamed --apply
     uv run python -m backend.scripts.redeem_unnamed --entity cos:gunther-arasek
 
-THE HALF `sync_authored_aliases` REFUSES TO DO, and it says so: adding a
-spelling fixes RESOLUTION immediately -- a lookup naming `Gunther` now reaches
-the man -- while the mentions "arrive with the next full write". That is the
-right caution for a re-write, which re-derives canon and re-seeds a running
-order the DM has edited. It is too much caution for this: an alias the book
-demonstrably writes, matched by the same scanner, in the same chapters, adding
-mentions that did not exist.
-
-WHY IT IS NEEDED. `Gunther Arasek` is a real man in a real stockyard and held
-no mention at all, because the book writes "Gunther and Yelena Arasek" and his
-own name is never one run of text. So did Davian Martikov's daughter
-`Stefania`, and `Brom`, and `Anna Krezkova` whose node dropped the feminine
-ending. Four people the graph could not cite a word about.
-
-IT ONLY EVER ADDS. Nothing is deleted, repointed or renamed, so an entity that
-already cites prose cannot lose any -- which is the difference between this and
-`homebrew.rescan`, whose whole job is to reconcile. A mention this creates is
-one the scanner would have produced on a full write and did not, because the
-spelling was not there to look for yet.
-
-CO-OCCURRENCE IS RECOMPUTED FOR THE SECTIONS THAT GAINED A MENTION, and only
-those. A redeemed entity that joined the mention triangle but gained no
-`CO_OCCURS_WITH` edge would be citable and disconnected -- present in a passage
-and absent from every sentence-level neighbourhood the retriever walks. The
-recomputation reads ALL of an affected section's mentions, not only the new
-one, because a pair is a fact about a sentence rather than about the mention
-that happened to arrive last. `_write_co_occurrence` MERGEs on the pair and
-carries no properties, so redoing a section's edges is idempotent.
-
-WHAT IT STILL DOES NOT UPDATE: passage derivations, which are computed on a
-full write. A redeemed entity is citable and connected; its passages are the
-ones the next write derives.
-
-THE DEFAULT TARGET IS `named_by_book: false` -- the entities `mark_unnamed`
-recorded as citing nothing. Those are exactly the ones an alias might redeem,
-and an entity that already has mentions has nothing to gain here.
+Does the half `sync_authored_aliases` defers to the next full write: mints the
+mentions a new alias makes findable. Only ever adds (unlike `homebrew.rescan`), and
+recomputes co-occurrence for every mention in each affected section. Passages wait
+for the next full write. Default target: entities marked `named_by_book: false`.
 """
 
 from __future__ import annotations
@@ -74,10 +42,8 @@ RETURN c.slug AS chapter, s.id AS id, s.heading AS heading, s.text AS text,
        coalesce(s.parent_index, -1) AS parent, coalesce(s.key, '') AS key
 """
 
-#: MERGE, never CREATE. Two runs of this are one run, and a mention that
-#: already exists is left exactly as the write that made it left it.
-#: Every mention already in a section, so a recomputed co-occurrence describes
-#: the whole sentence rather than only what just arrived.
+#: MERGE, never CREATE: re-runs are idempotent and existing mentions untouched.
+#: Every mention in a section, so recomputed co-occurrence covers the whole sentence.
 SECTION_MENTIONS = """
 MATCH (m:Mention {plane:$plane})-[:IN_SECTION]->(s:Section)
 WHERE s.id IN $sections
@@ -131,9 +97,7 @@ def main() -> int:
     found: list[tuple[EntityNames, object]] = []
     for entity in targets:
         for chapter, sections in by_chapter.items():
-            # `scan_mentions` applies `scannable_here` itself, so a
-            # chapter-scoped entity is looked for only in its own chapter and
-            # this loop cannot reintroduce the violations just repaired.
+            # `scan_mentions` applies `scannable_here`: chapter scope is kept.
             for mention in scan_mentions(sections, [entity], chapter_slug=chapter):
                 if mention_id(entity.id, mention.section_id) not in held:
                     found.append((entity, mention))
@@ -171,12 +135,7 @@ def main() -> int:
 
 
 def _recompute_co_occurrence(section_ids, by_chapter, plane: str) -> int:
-    """Redo the sentence-level pairs for the sections that gained a mention.
-
-    ALL OF A SECTION'S MENTIONS, not only the new one: a pair is a fact about a
-    sentence, and computing it from the arrival alone would record the new
-    entity's neighbours and silently drop everyone else's.
-    """
+    """Redo sentence-level pairs from all mentions of each section that gained one."""
     from backend.canon.writer import _write_co_occurrence
 
     if not section_ids:

@@ -1,8 +1,4 @@
-/**
- * The cast call. Thin, but the shape is the contract the rooms are written
- * against -- every field the Cast room reads, `plane` included -- so it is
- * worth pinning.
- */
+/** The cast call: its shape, `plane` included, is the rooms' contract. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 function withStorage() {
@@ -34,9 +30,7 @@ describe('the cast call', () => {
           cast: [{
             id: 'e-1', name: 'the coachman', kind: 'npc',
             as_name: 'the coachman', at_session: 's1', blurb: '', portrait: '',
-            // WHERE THE FIGURE CAME FROM. Not `as_name`: the Cast room draws
-            // its provenance mark from this field, so a fixture without it
-            // pins a payload the room cannot actually read.
+            // Where the figure came from (not `as_name`): the room's provenance mark.
             plane: 'canon',
           }],
         }),
@@ -50,9 +44,7 @@ describe('the cast call', () => {
   })
 
   it('returns the plane the room marks provenance from', async () => {
-    // `plane` joined the payload in the last fix round and this fixture did
-    // not follow it. The Cast room reads exactly this field to decide YOURS,
-    // BOOK or -- when it is empty -- no mark at all.
+    // The Cast room reads `plane` for yours, book, or (empty) no mark.
     vi.stubGlobal('fetch', async () =>
       new Response(
         JSON.stringify({

@@ -9,29 +9,15 @@ import { describeFailure, labAPI, type EntityRead } from '@/lib/api'
 import { useRuns } from '@/lib/role'
 
 /**
- * One entity, at its own address.
- *
- * A URL IS THE POINT. This is the first thing in the product a DM can bookmark,
- * send to a player, or reopen tomorrow -- the app had exactly one route and
- * kept everything in React state, so none of that was possible.
- *
- * THE SHELL SECTION FOLLOWS THE SEAT, the same fix `m/[id]` took and for the
- * same reason. `section="library"` was hardcoded -- a DM tab a player's nav
- * does not contain -- so a player landing here saw nothing lit at all. That is
- * not a rare landing: every Cast card and every learned row in the Journal
- * points at this route, so it is a player's most common click. `runs === true`,
- * never `!== false`: `useRuns` answers `null` while the seat resolves, and the
- * in-flight moment has to land on the narrower, player-safe tab rather than
- * flash the DM's and correct.
+ * One entity, at its own address, so it can be bookmarked and sent.
+ * The shell section follows the seat. `runs === true`, never `!== false`:
+ * `useRuns` is `null` while resolving and must land on the player-safe tab.
  */
 export default function EntityPage() {
   const params = useParams<{ campaign: string; id: string }>()
   const router = useRouter()
-  // DECODED HERE BECAUSE `useParams` DOES NOT. Entity and section ids carry a
-  // colon (`cos:strahd-von-zarovich`), so every link encodes them -- and Next
-  // 16 hands the raw `cos%3Astrahd-von-zarovich` back. Verified against a dev
-  // server rather than assumed; removing this decode breaks every link in the
-  // product.
+  // Decoded here because `useParams` does not, and ids carry a colon
+  // (`cos:strahd-von-zarovich`) that every link encodes.
   const campaign = decodeURIComponent(params.campaign)
   const entityId = decodeURIComponent(params.id)
 

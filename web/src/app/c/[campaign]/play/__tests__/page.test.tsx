@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-/**
- * QA finding 3/14's family, on Play: the sidebar's "Nothing yet." rendered
- * off `sessions.length === 0` alone, so a failed `sessions()` load asserted a
- * DM had never opened a session -- true or false, the load never actually
- * answered. This test fails against the pre-fix code because that render was
- * never gated on `!failed`.
- */
+/** Play's sidebar must not say "Nothing yet." when the sessions load failed. */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 

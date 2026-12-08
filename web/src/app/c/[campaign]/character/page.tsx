@@ -10,55 +10,25 @@ import { CHROME } from '@/lib/palette'
 import { useRefetchOnFocus } from '@/lib/refetch'
 import { humanizeWhen } from '@/lib/when'
 
-//: A CONDITION IS A CHIP, NOT A PARAGRAPH -- agrees with the backend's own
-//: `characters.CONDITION_MAX_LEN`. The two are not the same import (one is
-//: Python, one is TypeScript) so they are kept in sync by hand, the same way
-//: `VitalsRequest` and `characters.WRITABLE` already are across this
-//: boundary; a mismatch here only ever makes the client refuse EARLIER than
-//: the server would, never later.
+//: A condition is a chip, not a paragraph. Hand-synced with the backend's
+//: `characters.CONDITION_MAX_LEN`; a mismatch only makes the client refuse earlier.
 const CONDITION_MAX_LEN = 24
 
-//: A NAME BECOMES A URL PATH SEGMENT AND A GRAPH ID -- agrees with the
-//: backend's own `characters.NAME_MAX_LEN`, the same hand-kept agreement
-//: `CONDITION_MAX_LEN` above already makes for conditions. A generous cap,
-//: not a tight one: a name is prose a player chose, and the room that shows
-//: it (the Party roster) has room to spare today.
+//: A name becomes a URL segment and a graph id. Hand-synced with the backend's
+//: `characters.NAME_MAX_LEN`; generous, since a name is a player's prose.
 const NAME_MAX_LEN = 80
 
 /**
- * The live state IS the room. The sheet stays on D&D Beyond, where the
- * players already keep it; this room holds what changes on a Thursday --
- * hit points, temp, hit dice, death saves, conditions, your own notes --
- * and nothing that changes at level-up.
+ * The live state is the room: what changes at the table (HP, temp, hit dice,
+ * death saves, conditions, notes); the sheet stays on D&D Beyond.
  *
- * THE ATTRIBUTION LINE IS THE PRICE OF THE DM's PEN. The DM may write these
- * numbers ("take twelve damage" is a thing a table does), so whenever the
- * last writer was not the reader looking, the room says who it was --
- * otherwise a player finds their HP different with no explanation and no
- * way to ask. `by_me` is computed server-side, because the name handed to a
- * player is display-shaped and cannot be compared to a reader string here.
+ * When the last writer was not the reader, the room says who (`by_me` is
+ * server-side; display names cannot be compared here). The switcher appears
+ * only with something to switch, and offers only `mine` rows.
  *
- * THE SWITCHER APPEARS ONLY WITH SOMETHING TO SWITCH. One person at this
- * table plays two characters; everyone else would get a one-button control
- * that does nothing. Switching is own-seat-only on the server, so only
- * `mine` rows are offered.
- *
- * AN IDENTIFIED DM WITHOUT A SEAT NEVER SEES THE MINT DOOR. The campaign
- * owner is the DM by construction and unseated by construction (spec §6,
- * `roles.role_of`'s "the owner is the DM without being seated") --
- * `characters.create`'s `CREATE` query MATCHes a `:Player` node for the
- * named seat, and an unseated DM has none, so their own "make a character"
- * 400s every time (`_may_mint`'s "no seat for … at table …"). Rather than
- * offer a control that always fails, this room tells that DM the true
- * thing instead: their table's numbers live in the Party room. `whoami`,
- * NOT `useRuns` -- `useRuns` also answers `true` for the open deployment's
- * one unidentified local person (deliberately, elsewhere: `!identified`
- * reads as "runs the table" there too), and THAT reader's own mint is not
- * broken this way, so folding them into the same message would hide a
- * working door instead of an always-failing one. A DM who has ALSO been
- * given an explicit seat (`role_of` then answers with the SEAT's role, not
- * the ownership fallback) is not "identified dm" here and gets the normal
- * room, because their mint genuinely works.
+ * An identified, unseated DM gets a pointer to the Party room instead of a mint
+ * door that always 400s (no `:Player` node to match). `whoami`, not `useRuns`:
+ * the open deployment's unidentified reader can mint, and a seated DM too.
  */
 export default function CharacterPage() {
   const params = useParams<{ campaign: string }>()
@@ -95,14 +65,8 @@ export default function CharacterPage() {
 
   useEffect(load, [load])
 
-  // QA FINDING 16 -- STALE VITALS, INDEFINITELY. Nothing pushed a DM's mark
-  // to this screen; a player looking away for eight seconds saw the old
-  // number, did arithmetic on it, and silently overwrote the DM's write.
-  // Refetching on focus/visibility fixes the ordinary case -- the reader was
-  // looking away, not typing -- without touching the write contract; see
-  // `useRefetchOnFocus`'s own docstring for what this does not fix, and
-  // `NumberTile`/`Notes`/`Conditions` below for how an unsaved draft survives
-  // the fresh fetch this triggers instead of being clobbered by it.
+  // Refetch on focus/visibility so a player never does arithmetic on a stale
+  // number and overwrites the DM's write; unsaved drafts survive (see below).
   useRefetchOnFocus(load)
 
   const write = (patch: Record<string, number | string[] | string>) => {
@@ -136,10 +100,7 @@ export default function CharacterPage() {
           <>
             <div className="flex items-baseline gap-3">
               <h1 className="text-title font-medium text-ink">{one.name}</h1>
-              {/* THE SWITCHER SHOWS ONLY THE ALTERNATIVES, not the active
-                  character's own name again -- the H1 already says that,
-                  one line up, in the same line of sight. Repeating it
-                  beside itself read as a bug (QA finding 7). */}
+              {/* Only the alternatives; the H1 already names the active one. */}
               {mine !== null && mine.length > 1 && (
                 <span className="flex gap-2">
                   {mine
@@ -157,10 +118,7 @@ export default function CharacterPage() {
               )}
             </div>
 
-            {/* WHO MOVED MY NUMBERS. Only when it was not you. Said in
-                words a person would say ("a few minutes ago"), not the raw
-                ISO stamp the server sends -- the exact instant is still one
-                hover away in `title`. */}
+            {/* Who moved my numbers, only when it was not you; exact time in `title`. */}
             {one.by && !one.by_me && (
               <p className="mt-1 text-meta text-ink-faint" title={one.at || undefined}>
                 last changed by {one.by}
@@ -215,8 +173,8 @@ export default function CharacterPage() {
   )
 }
 
-/** One number, edited in place. The save button appears only once the draft
- *  is a whole number that differs from what the graph holds. */
+/** One number, edited in place. Save appears once the draft is a whole number
+ *  that differs from the graph. */
 function NumberTile({
   label,
   value,
@@ -238,11 +196,7 @@ function NumberTile({
           aria-label={label}
           value={draft ?? String(value)}
           onChange={(e) => setDraft(e.target.value)}
-          // A NUMBER PAD, NOT A QWERTY KEYBOARD -- a player marking damage
-          // does this on a PHONE, at a table, mid-fight. `type="text"` stays
-          // (not `type="number"`): its spinner arrows are almost certainly
-          // why text was chosen here, and `inputMode` gets the keyboard
-          // right without bringing them along.
+          // A number pad on a phone; `type="text"` avoids the spinner arrows.
           inputMode="numeric"
           pattern="[0-9]*"
           className="w-16 rounded-md bg-overlay px-2 py-1 text-ui text-ink"
@@ -302,14 +256,8 @@ function Conditions({
             if (e.key !== 'Enter' || !adding.trim()) return
             const next = adding.trim().toLowerCase()
             setAdding('')
-            // DEDUPE ON ADD, CASE-INSENSITIVELY. Adding a condition already
-            // on the sheet is a no-op, not a second row -- QA finding 8:
-            // three "poisoned" chips shared one React key (15 console
-            // errors) and clicking ONE `×` removed all three, because
-            // removal filters by value and value-based removal is only
-            // safe once every value on the sheet is unique. The backend's
-            // `characters._clean` dedupes too, in case a second client or a
-            // hand-built request ever bypasses this room.
+            // Dedupe on add, case-insensitively: removal filters by value, so
+            // values must be unique. The backend's `_clean` dedupes too.
             if (conditions.some((c) => c.toLowerCase() === next)) return
             onChange([...conditions, next])
           }}
@@ -347,10 +295,8 @@ function Notes({ notes, onSave }: { notes: string; onSave: (text: string) => voi
   )
 }
 
-/** What an unseated DM gets instead of a door that always 400s. TRUE, not
- *  just quiet: the Party room is where this table's numbers actually live
- *  for a DM, marked inline on every character's row (spec §4's "the DM's
- *  pen"), so this points there rather than merely saying no. */
+/** What an unseated DM gets instead of a door that always 400s: a pointer to
+ *  the Party room, where this table's numbers live for a DM. */
 function RunsTheTable({ campaign }: { campaign: string }) {
   return (
     <div className="max-w-sm">

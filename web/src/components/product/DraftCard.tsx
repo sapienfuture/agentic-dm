@@ -7,17 +7,9 @@ import { draftedStore, splitOf } from '@/lib/material'
 import { CHROME, SOURCE, SOURCE_EDGE, SOURCE_GLYPH, SOURCE_WORD } from '@/lib/palette'
 
 /**
- * One draft, with its sources kept apart, and the button that is the gate.
- *
- * NOT THE LAB'S CARD. That one carries cluster review, a model picker, depth
- * and a cost meter -- an instrument's concerns, in front of somebody who is
- * running a game for five waiting people. This shows the prose, the split, and
- * one action.
- *
- * IT IS INVENTED UNTIL IT IS STORED, and it says so in all three channels the
- * grammar requires. Re-marking before the write lands would put amber on
- * something that is not in the graph, which is the worst thing this product
- * could show.
+ * One draft, with its sources kept apart, and the button that is the gate. Not
+ * the lab's instrument card: prose, the split, one action. It reads as invented
+ * until the write lands; amber on something not in the graph is the worst lie.
  */
 export function DraftCard({
   campaign,
@@ -29,11 +21,8 @@ export function DraftCard({
   campaign: string
   reply: GeneratedReply
   anchor: string
-  // THE SAME SIGNATURE `WriteBlock` HAS, and for the same reason: the words
-  // that were stored live in this component's own state, so a callback that
-  // carries nothing back leaves the page to guess -- and it guessed `reply.body`,
-  // the model's untouched prose, which then rendered under the hue reserved for
-  // the DM's own material. What went into the graph comes back out here.
+  // Same signature as `WriteBlock`: what went into the graph comes back out,
+  // since the edited words live in this component's state.
   onStored: (title: string, body: string) => void
   onDiscard: () => void
 }) {
@@ -48,8 +37,8 @@ export function DraftCard({
       .store(draftedStore({ campaign, reply, body, anchor }))
       .then((stored) => {
         setBusy(false)
-        // AFTER THE WRITE, NEVER INSIDE IT. It costs a model call, and what it
-        // writes is a guess -- so a failure here must not read as a failed store.
+        // After the write, never inside it: a model call writing guesses, so its
+        // failure must not read as a failed store.
         labAPI.deriveEdges(campaign, stored.section_id).catch(() => undefined)
         onStored(reply.title, body)
       })

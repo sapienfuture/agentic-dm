@@ -4,13 +4,8 @@ import type { BookInfo, CampaignInfo, Depth, ModelInfo } from '@/lib/api'
 import { Card, Explain, Slider } from './ui'
 
 /**
- * Model and context depth: the two things this lab exists to vary.
- *
- * Every hint here is a measured claim rather than a description, and they are
- * carried over verbatim. "A sentence is cheap and often too narrow" is a fact
- * somebody established -- the tavern's owners really are named 3,300
- * characters after its first mention -- and losing it would leave a knob with
- * no reason attached.
+ * Model and context depth: the two things this lab exists to vary. Each hint is
+ * a measured claim, kept verbatim so no knob loses its reason.
  */
 export function Controls({
   campaigns,
@@ -37,17 +32,14 @@ export function Controls({
   onModel: (m: string) => void
   depth: Depth
   onDepth: (d: Depth) => void
-  /** Depth knobs exist "to vary" -- bench posture. At the table they should
-   *  sit at the defaults the harness measured, so they render only here. */
+  /** Depth knobs are bench posture; at the table they stay at measured defaults. */
   debug: boolean
 }) {
   const chosen = models.find((m) => m.id === model)
 
   return (
     <div className="space-y-4">
-      {/* FIRST, above the model: which world the answers come from matters
-          more than which model writes them. Every book here is one the graph
-          actually holds -- the list is counted, not written down. */}
+      {/* Book first: which world matters more than which model. Counted, not written down. */}
       <Card title="Book">
         <div className="space-y-1 p-2">
           {books.map((b) => (
@@ -69,9 +61,7 @@ export function Controls({
         </div>
       </Card>
 
-      {/* SEPARATE FROM THE BOOK, because they answer different questions: the
-          book is which world, the table is whose. Canon only is the DEFAULT
-          and is what every measurement this project reports is taken with. */}
+      {/* Separate from the book: which world vs whose. Canon only is the measured default. */}
       <Card title="Table — your campaign">
         <div className="space-y-1 p-2">
           <button
@@ -132,9 +122,7 @@ export function Controls({
           ))}
         </div>
 
-        {/* An unverified rate is SHOWN, not hidden: it is still what is about
-            to be spent. What must never happen is showing it as though it had
-            been checked. */}
+        {/* An unverified rate is shown, never as though it had been checked. */}
         {chosen && !chosen.last_verified && (
           <p className="border-t border-line px-3 py-2 text-meta text-ink-dim">
             <Explain text="Costs are arithmetic on an unchecked number. Correct backend/core/pricing.yaml and set last_verified.">

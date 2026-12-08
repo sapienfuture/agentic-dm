@@ -7,49 +7,13 @@
     uv run python -m backend.scripts.merge_duplicates --mention-ids          # plan
     uv run python -m backend.scripts.merge_duplicates --mention-ids --apply
 
-TWO QUESTIONS, ONE APPLY. The default asks "is this one place minted twice",
-which `duplicates.plan_merges` answers. `--globals` asks "did the anthology
-rule scope a name the book uses book-wide", which `duplicates.plan_globals`
-answers by reading that book's own exception list. They plan differently and
-move nodes identically, and the moving is the part that deletes things -- so it
-is written once here rather than twice in two scripts.
+Default: fold one place minted twice (`duplicates.plan_merges`). `--globals`:
+rescope names the book uses book-wide (`plan_globals`). `--mention-ids`: rename
+mentions whose `<entity>@<section>` id went stale after coreference. Edges move
+to the survivor and the loser's name becomes an alias; nothing is re-scanned.
 
-`--mention-ids` IS THE THIRD QUESTION, and the smallest. A mention's id is
-`<entity>@<section>` by construction -- `spine.mention_id` is exactly that pair,
-and composing it out of both endpoints is what makes a re-scan MERGE onto the
-same node instead of doubling it. Coreference breaks that: it repoints
-`REFERS_TO` from the entity a spelling minted to the entity the spelling MEANS,
-and nothing renames the node. `kftgv:reach-for-the-stars:markos@...` ends up
-pointing at `markos-delphi`. Harmless to read -- every query traverses the edge,
-none parses the id -- and not harmless to re-ingest, where the correct id is
-free and gets minted as a SECOND mention beside the stale one. 628 of them
-across both books.
-
-WHAT `--globals` DOES NOT DO: re-scan. A rescoped name becomes scannable in
-every chapter (`spine.scannable_in`, keyed on the id having one colon), so a
-fresh ingest would find mentions in chapters neither half held. This moves what
-is already there. Re-run it after a full re-ingest, not instead of one.
-
-`backend/canon/duplicates.py` decides WHAT is a duplicate and why, and is the
-file to read first; this one only carries the plan into Neo4j.
-
-DRY-RUN IS THE DEFAULT and `--apply` is spelled out, because this deletes
-nodes. Everything it deletes is regenerable by a re-write from the extraction
-artifacts, but "regenerable" is a thing to know before rather than after.
-
-WHY A REPAIR AND NOT A WRITE-PATH FIX. The two halves of a duplicate are minted
-by different chapters -- the unkeyed node by whichever chapter's extraction
-first named the place, the keyed one by the chapter that heads it as an area --
-so the chapter doing the writing cannot see the collision it is half of. A
-book-level pass is the only place both are visible at once, which puts this
-beside `sync_authored_aliases` and `backfill_display_names`: re-run after a
-full re-ingest.
-
-WHAT MOVES. Every edge of a loser is repointed at the survivor and the loser's
-name becomes an alias, so a question spelling it the old way still resolves.
-Mentions move rather than being re-scanned: a mention records that a SECTION
-named an entity, and that fact does not change because two nodes turned out to
-be one.
+THIS DELETES NODES: dry-run is the default (regenerable from extraction
+artifacts). A book-level repair: re-run after a full re-ingest.
 """
 
 from __future__ import annotations
@@ -67,25 +31,16 @@ from backend.graph.schema import RelationshipType
 
 _ENTITIES = "MATCH (e:Entity {plane:$plane}) RETURN e.id AS id, e.name AS name"
 
-#: The same entities with how often the book actually names each, which is how
-#: `plan_globals` picks which half survives. Scoped to one book because the
-#: exception list is one book's.
-#:
-#: THE MENTION CARRIES THE PLANE BECAUSE THE SENTENCE ABOVE SAYS "THE BOOK".
-#: `rescan` mints CAMPAIGN-plane mentions on canon entities whenever a DM's
-#: scene names one, so counting every mention would let the table's own prose
-#: decide which of two duplicate nodes the book keeps.
+#: One book's entities with their mention counts; `plan_globals` keeps the most named.
+#: Mentions are plane-scoped so campaign prose can't decide which canon node survives.
 _BOOK_ENTITIES = """
 MATCH (e:Entity {plane:$plane}) WHERE e.id STARTS WITH $prefix + ':'
 OPTIONAL MATCH (e)<-[:REFERS_TO]-(m:Mention {plane:$plane})
 RETURN e.id AS id, e.name AS name, count(m) AS mentions
 """
 
-#: The mention triangle and the alias edges, which have fixed types and so can
-#: be written once. `CO_OCCURS_WITH` is skipped where the mention already
-#: refers to the survivor: a sentence naming both halves of a duplicate named
-#: ONE entity, and carrying the pair over would make the graph say the place
-#: was named alongside itself.
+#: Fixed-type edges. `CO_OCCURS_WITH` is skipped where the mention already refers
+#: to the survivor, so a place never co-occurs with itself.
 _MOVE_FIXED = """
 MATCH (loser:Entity {id:$loser}), (survivor:Entity {id:$survivor})
 CALL (loser, survivor) {
@@ -110,11 +65,8 @@ CALL (loser, survivor) {
 RETURN mentions, pairs, aliases
 """
 
-#: Typed entity-to-entity edges, read out before they are rewritten. Neo4j
-#: cannot parameterise a relationship type, so the type has to reach the query
-#: as text -- and it is checked against `RelationshipType` first, so what is
-#: interpolated is a member of a fixed enum rather than a string that came out
-#: of the database.
+#: Typed entity edges. Neo4j can't parameterise a relationship type, so it is
+#: validated against `RelationshipType` before interpolation.
 _TYPED_EDGES = """
 MATCH (loser:Entity {id:$loser})-[r]->(far:Entity)
 RETURN type(r) AS rel_type, properties(r) AS props, far.id AS far, 'out' AS direction
@@ -125,12 +77,7 @@ RETURN type(r) AS rel_type, properties(r) AS props, far.id AS far, 'in' AS direc
 
 
 def _move_typed(tx, loser: str, survivor: str) -> int:
-    """Repoint the loser's typed edges. Returns how many moved.
-
-    A SELF-EDGE IS DROPPED, NOT MOVED. The loser and the survivor are one
-    place, so `Village of Barovia CONTAINS Village of Barovia` is what carrying
-    an edge between them over would assert.
-    """
+    """Repoint the loser's typed edges; an edge between loser and survivor is dropped."""
     rows = [dict(r) for r in tx.run(_TYPED_EDGES, {"loser": loser})]
     moved = 0
     for row in rows:
@@ -153,15 +100,8 @@ def _move_typed(tx, loser: str, survivor: str) -> int:
     return moved
 
 
-#: Two mentions of ONE entity in ONE section, which is what repointing
-#: `REFERS_TO` leaves behind: the section named the place twice, once under each
-#: spelling, and each spelling had its own mention node.
-#:
-#: A `:Mention` is one per (entity, section) by construction -- `mention_id` is
-#: exactly that pair -- so two of them is not a state the scan can produce and
-#: not one the read path expects. Left alone it double-counts: `MENTIONS`
-#: returns the section twice, so retrieval sees it twice and its occurrence
-#: count reads as double what the book says.
+#: Two mentions of one entity in one section, left by repointing `REFERS_TO`.
+#: Invariant: one `:Mention` per (entity, section); doubles double-count retrieval.
 _DOUBLED_MENTIONS = """
 MATCH (e:Entity {plane:$plane})<-[:REFERS_TO]-(m:Mention)-[:IN_SECTION]->(sec:Section)
 WITH e, sec, collect(m) AS ms WHERE size(ms) > 1
@@ -171,14 +111,7 @@ RETURN e.id AS entity, sec.id AS section,
 
 
 def _fold_mentions(tx, entity: str, section: str, mentions: list[dict]) -> int:
-    """Fold a section's duplicate mentions into one. Returns how many went.
-
-    OFFSETS ARE UNIONED rather than one node's being kept, though on this
-    corpus every observed pair carried IDENTICAL offsets -- both spellings
-    matched the same runs of text, because the scan attributes a run once
-    however many recorded forms match it. Unioning is what makes that an
-    observation rather than an assumption.
-    """
+    """Fold a section's duplicate mentions into one, unioning offsets. Returns how many went."""
     keep_id = f"{entity}@{section}"
     keep = next((m for m in mentions if m["id"] == keep_id), None) or min(
         mentions, key=lambda m: m["id"]
@@ -213,8 +146,7 @@ def _fold_mentions(tx, entity: str, section: str, mentions: list[dict]) -> int:
         "MATCH (m:Mention {id:$keep}) SET m.offsets = $offsets, m.occurrences = $n",
         {"keep": keep["id"], "offsets": offsets, "n": len(offsets)},
     )
-    # A mention that co-occurs with its OWN entity is what folding can leave:
-    # the two spellings were named in one sentence, and they are one place.
+    # Folding can leave a mention co-occurring with its own entity.
     tx.run(
         """
         MATCH (m:Mention {id:$keep})-[r:CO_OCCURS_WITH]->(e:Entity {id:$entity})
@@ -226,12 +158,7 @@ def _fold_mentions(tx, entity: str, section: str, mentions: list[dict]) -> int:
 
 
 def _apply(tx, merge: Merge, plane: str) -> dict:
-    """One group, one transaction.
-
-    A half-merged group is not a state to leave a graph in: the loser's
-    mentions would be gone and its node still there, which reads as a place the
-    book never names.
-    """
+    """One group, one transaction: a half-merged group must never be left behind."""
     tally = {"mentions": 0, "pairs": 0, "aliases": 0, "typed": 0, "renamed": 0}
     for loser in merge.losers:
         row = tx.run(_MOVE_FIXED, {"loser": loser, "survivor": merge.survivor}).single()
@@ -245,13 +172,7 @@ def _apply(tx, merge: Merge, plane: str) -> dict:
         "MATCH (e:Entity {id:$survivor}) SET e.name = $name",
         {"survivor": merge.survivor, "name": merge.survivor_name},
     )
-    # MERGE on `name`, which is what `alias_name` constrains. Keying on
-    # (normalized, plane) instead tried to make a SECOND node for a spelling
-    # that already had one and hit the constraint -- and it would have been
-    # wrong even without the constraint, since most of these already exist:
-    # every entity's own name is written as an alias, so a loser's name node is
-    # usually already here and `_MOVE_FIXED` has just repointed it. What is
-    # left for this loop is the spelling nobody recorded.
+    # MERGE on `name`, the key `alias_name` constrains; most already exist.
     for alias in merge.aliases:
         tx.run(
             """
@@ -270,23 +191,8 @@ def _apply(tx, merge: Merge, plane: str) -> dict:
     for loser in merge.losers:
         tx.run("MATCH (e:Entity {id:$loser}) DETACH DELETE e", {"loser": loser})
 
-    # THE MOVED MENTIONS TAKE THE SURVIVOR'S NAME. A mention's id is
-    # `<entity>@<section>` by construction, and `_MOVE_FIXED` has just
-    # repointed a loser's mentions without touching their ids -- so they still
-    # spell a node that no longer exists. Left alone they read fine (every
-    # query traverses the edge; none parses the id) and re-ingest badly, since
-    # the correct id is free and gets minted as a second mention beside the
-    # stale one. This is where the 628 `--mention-ids` found came from.
-    # NOT ONTO AN ID ALREADY TAKEN. Repointing brings the loser's mention into
-    # a section the survivor may already have one in, and both then want
-    # `survivor@section` -- which `mention_id` forbids. Those are exactly the
-    # doubles, and the fold below collapses them and sets the id then; renaming
-    # here would only race it into a constraint error.
-    #
-    # IT USED TO BE UNREACHABLE. Mentions written by the cluster paths carried
-    # no id at all, and `null <> 'x'` is null, so they were filtered out of this
-    # rename and never collided. Giving every mention the id its own convention
-    # always claimed made them eligible, and the latent case fired at once.
+    # Moved mentions take the survivor's `<entity>@<section>` id, or a re-ingest
+    # mints a second one. Skip ids already taken: those are doubles the fold handles.
     tally["renamed"] = tx.run(
         """
         MATCH (e:Entity {id:$survivor})<-[:REFERS_TO]-(m:Mention)-[:IN_SECTION]->(sec:Section)
@@ -303,16 +209,9 @@ def _apply(tx, merge: Merge, plane: str) -> dict:
 
 
 def _rescope(tx, old: str, new: str) -> int:
-    """Move the survivor onto the id a fresh ingest would mint. Returns mentions
-    renamed.
+    """Move the survivor and its mention ids onto the id a fresh ingest would mint.
 
-    THE MENTION IDS GO WITH IT. A mention's id is `<entity>@<section>` by
-    construction, so leaving them behind would mean the next ingest minted a
-    second mention for every pair this one already holds -- the repair quietly
-    creating the duplicates it exists to remove.
-
-    Called AFTER the doubled-mention fold, never before: two mentions of the
-    two halves in one section become one id here, and `mention_id` is unique.
+    Call only after the doubled-mention fold: `mention_id` is unique.
     """
     if tx.run("MATCH (e:Entity {id:$new}) RETURN e", {"new": new}).single():
         raise ValueError(f"{new} already exists; {old} cannot be renamed onto it")
@@ -383,9 +282,7 @@ def main() -> None:
 
     with read_only_session() as session:
         entities = [dict(r) for r in session.run(_ENTITIES, {"plane": args.plane})]
-    # EVERY COMMITTED SCHEME, not one named on the command line. This reads the
-    # whole plane, so a flag somebody forgets is a flag that folds a book-wide
-    # name into a keyed room -- the safe thing has to be the default thing.
+    # Every committed scheme, not a flag: the whole plane is read.
     schemes = {s.prefix: s for s in (load_book(f) for f in sorted(SEEDS.glob("*.yaml")))}
     merges = plan_merges(entities, schemes)
 
@@ -412,9 +309,7 @@ def main() -> None:
             for key, value in tally.items():
                 totals[key] += value
 
-        # AFTER every entity merge, not inside one. A section can name two
-        # halves of a duplicate, and the second mention only becomes a
-        # duplicate once its entity has been folded.
+        # After every merge: a mention only becomes a double once its entity folds.
         doubled = [
             dict(r) for r in session.run(_DOUBLED_MENTIONS, {"plane": args.plane})
         ]
@@ -432,9 +327,7 @@ def main() -> None:
     print(f"folded {folded} doubled mentions across {len(doubled)} sections")
 
 
-#: A mention whose id does not spell the pair it actually connects. Read as a
-#: plan first, because a rename is only safe while the correct id is free --
-#: and this reports both the ones that are and the ones that are not.
+#: Mentions whose id doesn't spell the pair they connect, and whether the right id is free.
 _STALE_MENTIONS = """
 MATCH (e:Entity)<-[:REFERS_TO]-(m:Mention)-[:IN_SECTION]->(sec:Section)
 WHERE m.id <> e.id + '@' + sec.id
@@ -450,9 +343,7 @@ def _run_mention_ids(args) -> None:
         rows = [dict(r) for r in session.run(_STALE_MENTIONS)]
 
     blocked = [r for r in rows if r["occupied"]]
-    # Two stale mentions wanting ONE id is the same obstruction wearing another
-    # shape, and renaming the first would make the second impossible. Counted
-    # rather than discovered halfway through a write.
+    # Two stale mentions wanting one id are blocked too.
     wanted = Counter(r["wanted"] for r in rows if not r["occupied"])
     contested = {name for name, n in wanted.items() if n > 1}
     movable = [

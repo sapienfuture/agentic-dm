@@ -1,19 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The room you open on a Thursday.
- *
- * MOCKS ARE TYPED THROUGH FACTORIES, not written as object literals. The
- * literals this file used to carry were structurally unchecked, so a rename in
- * `Held`, `SessionRow`, `Sitting` or `LogNight` left this suite green while the
- * room stopped rendering -- the exact failure mode the Cast page's test avoids
- * by spreading the real module and typing its rows. Every fixture below is a
- * `Partial<T>` over a real `T`, so a field that leaves the API breaks the test
- * that depends on it.
- *
- * IT PINS THE TWO COMPOSITION RULES the whole-branch review found broken: one
- * list of sittings over one fetch (this room drew a second, inert copy above
- * the answerable one), and every tile a door (it drew hover-highlighted rows
- * that went nowhere and dropped the entity links the home it replaced had).
+ * The room you open on a Thursday. Fixtures are `Partial<T>` over real types,
+ * so an API rename breaks the suite. Pins one list of sittings over one fetch,
+ * and every tile a door.
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -159,8 +148,7 @@ describe('Tonight', () => {
 
   it('links each trail row to that night in the Journal', async () => {
     render(<Tonight campaign="p13-home" who={PLAYER} />)
-    // "Ice and iron" is also the "Last time" heading, which is prose rather
-    // than a link -- so the row is found by role, not by text.
+    // Found by role: "Ice and iron" is also the "Last time" heading.
     await screen.findByText('The Silence breaks')
     expect(href(/Ice and iron/)).toBe('/c/p13-home/log#session-5')
     expect(href(/The Silence breaks/)).toBe('/c/p13-home/log#session-4')
@@ -178,11 +166,8 @@ describe('Tonight', () => {
   })
 
   it('mints no hit points of its own', async () => {
-    // WHAT THIS DOES AND DOES NOT COVER. Nothing in `tableAPI` returns a hit
-    // point -- no endpoint mints a `:PC` -- so no fixture can supply one and
-    // this cannot test that a supplied number is suppressed. What it does test
-    // is the failure that was actually available: the room adding an HP column
-    // of its own, filled with a placeholder a player would act on at a table.
+    // No endpoint returns HP, so this pins only that the room adds no HP
+    // column of its own filled with a placeholder.
     const { container } = render(<Tonight campaign="p13-home" who={PLAYER} />)
     await waitFor(() => expect(screen.getByText(/Thursday Sep 11/)).toBeTruthy())
     expect(container.textContent).not.toMatch(/\bHP\b/)

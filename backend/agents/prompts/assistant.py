@@ -80,9 +80,7 @@ itself. Those passages are the authority on what the book says.
   suggestion, so mark your own additions as such.
 """
 
-# ========================
 # Sub-prompts (mode-agnostic)
-# ========================
 
 RULES_LOOKUP_PROMPT = """Answer this D&D rules question accurately and concisely.
 

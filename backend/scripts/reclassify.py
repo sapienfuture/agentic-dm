@@ -1,28 +1,10 @@
 #!/usr/bin/env python3
 """Re-type an artifact's LLM edges with stage B, and measure what changed.
 
-AN EXPERIMENT, DELIBERATELY NOT WIRED INTO `extract_canon.py`. It reads an
-artifact that already exists and writes a new one, so the baseline stays
-untouched and the comparison isolates exactly one variable: same pairs, same
-evidence, different typing. No extraction is re-run, and nothing writes to Neo4j.
-
-WHAT IS RE-TYPED, AND WHAT IS NOT. Only the LLM edges. The derived structural
-edges (`evidence == STRUCTURAL_EVIDENCE`) pass through untouched: they are a
-deterministic function of the section keys, they are the one layer a fabrication
-check found clean, and they violate the type table at 3.6% against the LLM
-layer's 30.6%. Re-deciding them would spend money to put the clean layer at risk
-of a model's opinion.
-
-THE METRIC THAT WOULD LIE. Stage B offers only type-legal relations, so the
-constraint-violation rate of its output is ZERO BY CONSTRUCTION. It is printed
-here only as the tautology it is, labelled as such. The numbers that mean
-something are golden recall before and after, the decline rate, and the
-four-way agreement split.
-
-WHY THE SPLIT IS FOUR-WAY. "Agreed" is not one number: keeping the type but
-flipping the direction is a different event from changing the type, and both are
-different from declining. Reporting a single agreement rate would hide which of
-the two things stage B was built to re-decide it actually re-decided.
+An experiment, not wired into `extract_canon.py`: reads one artifact, writes a new
+one, writes nothing to Neo4j. Only LLM edges are re-typed; derived structural edges
+pass through. Stage B's zero violation rate is a tautology; the real numbers are
+golden recall, decline rate and the four-way agreement split.
 """
 
 import argparse
@@ -58,9 +40,7 @@ from backend.graph.schema import LAYER_MAP, RelationshipType
 
 logger = logging.getLogger(__name__)
 
-# gpt-4o-mini list price, USD per token, at the time of the run. Recorded as a
-# constant rather than folded into a printed number so a later reader can see
-# what the cost figure was computed from.
+# List price, USD per token, at the time of the run, so the cost figure is auditable.
 INPUT_USD_PER_TOKEN = 0.150 / 1_000_000
 OUTPUT_USD_PER_TOKEN = 0.600 / 1_000_000
 
@@ -73,11 +53,8 @@ NO_RELATION_LEGAL = "NONE (no legal relation)"
 SELF_LOOP = "NONE (self-loop)"
 FAILED = "no answer"
 
-#: Relations whose gloss states no asymmetry, so swapping their endpoints
-#: changes the stored tuple and nothing about the claim. `grade.py` matches
-#: edges direction-sensitively, so a flip on one of these costs golden recall
-#: WITHOUT being wrong. Reported so the recall delta can be read honestly;
-#: never used to silently repair anything.
+#: Symmetric relations: a flip costs golden recall (`grade.py` is direction-sensitive)
+#: without being wrong. Reported, never used to repair.
 SYMMETRIC_RELATIONS = frozenset({
     "RELATED_TO", "KNOWS", "ALLIED_WITH", "CONNECTED_TO", "IDENTITY_OF", "ENEMY_OF",
 })
@@ -106,16 +83,9 @@ def classify_outcome(
 ) -> str:
     """Which of the four ways stage B answered this edge.
 
-    The three `NONE`-shaped buckets are kept apart because they are decisions by
-    three different authorities: the MODEL declined, the type TABLE admitted
-    nothing, or the two endpoints were the same ENTITY. Folding any of them into
-    the decline rate would credit the model with declines it never made, which
-    is precisely how this experiment could report a precision mechanism it does
-    not have.
-
-    A type change and a direction flip are separate outcomes even though both
-    are "disagreement": they are the two different things stage B was built to
-    re-decide, and one number could not say which of them it did.
+    The `NONE` buckets stay apart (model declined, table admitted nothing, same
+    entity) so the model isn't credited with declines it never made. Type change
+    and direction flip are separate outcomes.
     """
     if decision.rel_type == NO_ANSWER:
         return FAILED
@@ -133,13 +103,8 @@ def classify_outcome(
 def retyped_edge(edge: CandidateEdge, decision: Decision) -> CandidateEdge:
     """The edge as stage B decided it.
 
-    `layer` is recomputed from LAYER_MAP: a spatial-pass edge re-typed SERVES is
-    a social edge now, and leaving the old label would make the layer field
-    describe which PASS found the pair rather than what the edge is -- silently
-    wrong for anything that groups by layer.
-
-    `votes` is deliberately preserved. It records how many EXTRACTION samples
-    found the pair, which re-typing does not change and must not appear to.
+    `layer` is recomputed from LAYER_MAP for the new type. `votes` is kept: it counts
+    extraction samples, which re-typing doesn't change.
     """
     layer = LAYER_MAP.get(RelationshipType(decision.rel_type))
     return replace(
@@ -230,9 +195,7 @@ async def run(
         share = count / len(llm_edges) if llm_edges else 0.0
         print(f"    {outcome:26s} {count:5d}  {share:6.1%}")
 
-    # The decline rate is the model's own, over the pairs it was actually asked
-    # about. A table decline, a self-loop and a failure are not evidence the
-    # model declines -- all are reported, none are counted in.
+    # The model's own decline rate, over pairs it was actually asked about.
     asked = (
         len(llm_edges)
         - split.get(NO_RELATION_LEGAL, 0)
@@ -318,8 +281,7 @@ async def run(
     }
 
     if out_path:
-        # A run that lost calls must not silently replace a good artifact: the
-        # missing answers would look like edges the model declined.
+        # A run that lost calls must not replace a good artifact.
         if classifier.failures and out_path.exists():
             print(f"  NOT writing {out_path}: {classifier.failures} pairs had no answer")
         else:
@@ -327,8 +289,7 @@ async def run(
                 "run": {**payload.get("run", {}), "stage_b": summary},
                 "nodes": [asdict(n) for n in nodes],
                 "edges": [asdict(e) for e in new_edges],
-                # Kept so the four-way split can be recomputed, and so a human
-                # can read what stage B decided against what it replaced.
+                # Kept so the split can be recomputed and a human can compare.
                 "stage_b_decisions": [
                     {
                         "before": asdict(edge),

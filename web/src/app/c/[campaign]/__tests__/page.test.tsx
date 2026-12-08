@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The one page two people open and see two products.
- *
- * IT HAD NO TEST AT ALL across the branch that rewrote it most. The fork
- * between "What's next" and `Tonight` lives here, as does the ruling that a
- * player keeps the RSVP buttons and the ask box -- a ruling made in a fix
- * round and, until this file, asserted nowhere.
- *
- * IT ALSO PINS WHAT IS NOT ASKED FOR. The running order and the DM's own cast
- * are refused to a player, and firing them anyway spent every player's first
- * load on two 403s printed to the console.
+ * The one page two people open and see two products: "What's next" or
+ * `Tonight`. A player keeps the RSVP buttons and the ask box, and is never
+ * sent the running order or the DM's cast (each a 403).
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,12 +33,7 @@ vi.mock('@/lib/api', async (orig) => {
       log: async () => ({ log: [] }),
       inventory: async () => ({ held: [] }),
       maps: async () => ({ maps: [] }),
-      // THE FIFTH LOAD, AND THE ONE THIS FILE FORGOT. Tonight's rail gained a
-      // character tile, so `Tonight` now calls `characters` too. Without it the
-      // spread above hands back the REAL function, which reaches the network in
-      // jsdom -- and these three tests failed in isolation from that day on
-      // while the full suite stayed green, because another file's timing hid
-      // it. Adding three test files elsewhere was enough to stop hiding it.
+      // `Tonight` calls `characters` too; unmocked, the real function hits the network.
       characters: async () => ({ characters: [] }),
     },
     labAPI: {
@@ -75,8 +63,7 @@ describe('a player at the table', () => {
 
   it('opens on Tonight, not on the DM prep column', async () => {
     render(<CampaignHome />)
-    // BY ROLE, not by text: 'Tonight' is also the player's nav tab, and a
-    // heading query is what distinguishes the room from the door to it.
+    // By role: 'Tonight' is also the nav tab.
     expect(await screen.findByRole('heading', { name: 'Tonight' })).toBeTruthy()
     expect(screen.queryByText(/What.s next/)).toBeNull()
     expect(screen.queryByText(/your cast/)).toBeNull()
@@ -88,15 +75,12 @@ describe('a player at the table', () => {
     for (const answer of ['yes', 'maybe', 'no']) {
       expect(screen.getByRole('button', { name: answer })).toBeTruthy()
     }
-    // ONE LIST, NOT TWO. The room used to draw its own read-only copy of every
-    // evening directly above this one.
+    // One list, not two.
     expect(screen.getAllByText(/Thursday Sep 11/).length).toBe(1)
   })
 
   it('keeps the ask box -- as a gesture now, not a panel on this page', async () => {
-    // FINDING 4 (whole-branch review): this used to render inline here AND
-    // over the page from `Shell`, so Tonight carried two independent copies.
-    // The room keeps the box; it no longer keeps a second one.
+    // The ask box lives in `Shell` only; no second inline copy.
     render(<CampaignHome />)
     await screen.findByRole('heading', { name: 'Tonight' })
     expect(screen.queryByPlaceholderText(/burgomaster/)).toBeNull()

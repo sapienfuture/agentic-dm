@@ -3,20 +3,9 @@
     uv run python -m backend.scripts.propose_aliases --book kftgv --dry-run
     uv run python -m backend.scripts.propose_aliases --book kftgv -o seed.yaml
 
-WRITES A FILE, NEVER THE GRAPH. The output is a seed with the same standing as
-`location-subtypes.yaml` and `structural-headings.yaml`: claims a person made,
-which a reader can argue with, applied by a separate step after somebody has
-read them. `backend/canon/coreference.py` holds the rules the model's answers
-are checked against and is the file to read first.
-
-`--dry-run` prints what would be asked and spends nothing, for the reason
-`extract_canon` has one: a run that costs money should be inspectable before it
-costs any.
-
-EVERY REFUSAL IS PRINTED. A model that invented a name, or picked a canonical
-outside its own group, is a fact about the prompt -- and a grouping silently
-dropped is indistinguishable from one never proposed, which is the shape of
-defect this package keeps finding in itself.
+Writes a seed file, never the graph; a person reads it before a separate step
+applies it. Read `backend/canon/coreference.py` first. Paid: `--dry-run` prints
+what would be asked and spends nothing. Every refusal is printed.
 """
 
 from __future__ import annotations
@@ -33,12 +22,10 @@ from backend.canon.coreference import PROMPT, blocks, merge_overlapping, parse
 from backend.core.config import settings
 from backend.core.database import read_only_session
 
-#: The extraction model, for the reason the extraction path chose it: this is a
-#: bounded reading task over a short list, not a reasoning one.
+#: The extraction model: a bounded reading task, not a reasoning one.
 MODEL = "gpt-4o-mini"
 
-#: Pinned, so two runs over an unchanged book propose the same groupings and a
-#: reader is reviewing a decision rather than a sample.
+#: Pinned, so an unchanged book gets the same proposals.
 SEED = 20260824
 CONCURRENCY = 8
 

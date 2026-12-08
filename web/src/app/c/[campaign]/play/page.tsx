@@ -18,18 +18,9 @@ import { CHROME, SOURCE, SOURCE_GLYPH } from '@/lib/palette'
 /**
  * A night of play: what you meant to run, and what you actually reached.
  *
- * TWO LISTS, NOT A STATUS. `sessions.py` keeps `PLANNED` and `COVERED` as
- * separate edges precisely so this screen can exist -- a single status per
- * scene would let one of the two claims overwrite the other, and the overwrite
- * would destroy the only interesting thing here.
- *
- * THE INTERESTING COLUMN IS "UNPLANNED". Every prep tool shows what you did
- * not get to. What a table did that nobody planned is where a campaign
- * actually leaves the book, and it is the raw material for the transcript
- * work: it is what a session was really about.
- *
- * COVERING IS ONE CLICK, MID-SESSION. A DM has five people waiting. Marking a
- * scene played may not be a form.
+ * `PLANNED` and `COVERED` are separate edges (`sessions.py`) so neither claim
+ * overwrites the other; "unplanned" is where the campaign leaves the book.
+ * Covering a scene is one click, mid-session.
  */
 export default function PlayPage() {
   const params = useParams<{ campaign: string }>()
@@ -51,8 +42,7 @@ export default function PlayPage() {
       .sessions(campaign)
       .then((r) => {
         setSessions(r.sessions)
-        // THE NEWEST IS THE ONE YOU ARE IN. `sessions` comes back newest
-        // first, and a DM opening this screen mid-game wants tonight.
+        // The newest is tonight: `sessions` comes back newest first.
         setOpen((was) => was || r.sessions[0]?.id || '')
       })
       .catch((error) => setFailed(describeFailure(error)))
@@ -65,9 +55,8 @@ export default function PlayPage() {
   }, [campaign])
 
   const loadDiff = useCallback(() => {
-    // NO SYNCHRONOUS CLEAR. Setting state in an effect body cascades a render;
-    // the screen already gates every use of `diff` on `open`, so a stale diff
-    // with no session selected is not reachable.
+    // No synchronous clear (it cascades a render); every use of `diff` is
+    // gated on `open`.
     if (!open) return
     tableAPI.diff(campaign, open).then(setDiff).catch(() => undefined)
   }, [campaign, open])
@@ -115,10 +104,7 @@ export default function PlayPage() {
 
   return (
     <Shell campaign={campaign} section="play">
-      {/* FULL WIDTH, WITH THE CONTENT KEPT TO A MEASURE. Play is operated
-          rather than read, so it takes the width -- but the scene list is
-          still a list of sentences and stretching it to 1440px would make
-          every row a tracking exercise. */}
+      {/* Full width, with the scene list kept to a readable measure. */}
       <div className="mx-auto grid max-w-7xl gap-8 px-6 py-12 md:grid-cols-[15rem_minmax(0,1fr)]">
         <aside>
           <div className="flex items-baseline justify-between">
@@ -144,11 +130,8 @@ export default function PlayPage() {
                 >
                   <span className="tabular-nums">#{s.number}</span>
                   <span className="truncate">{s.title || 'untitled'}</span>
-                  {/* DM PAYLOAD ONLY. `covered`/`planned` are absent from a
-                      player's rows -- not zero, absent -- so a player who
-                      navigates here directly sees no count rather than a
-                      false one. The span still reserves the row's height so
-                      the list does not jump when it is empty. */}
+                  {/* DM payload only: counts are absent for players, so they see none
+                      rather than a false one. The span keeps the row height. */}
                   <span className="ml-auto shrink-0 text-label tabular-nums text-ink-faint">
                     {s.covered !== undefined && s.planned !== undefined
                       ? `${s.covered}/${s.planned}`
@@ -175,10 +158,7 @@ export default function PlayPage() {
             Plan a scene before you run it; mark it played when you have.
           </p>
 
-          {/* ONE EMPTY STATE, NOT TWO. The sidebar said "No sessions yet" and
-              this said "Start a session to plan against it" -- the same fact,
-              twice, on one screen. The sidebar keeps the quiet version; this
-              is where the answer to it lives. */}
+          {/* One empty state, not two; the sidebar keeps the quiet version. */}
           {!open && (
             <div className="mt-10 max-w-md">
               <p className="text-body text-ink-dim">
@@ -198,9 +178,7 @@ export default function PlayPage() {
 
           {open && (
             <>
-              {/* WHAT ACTUALLY HAPPENED. A recording is the one document here
-                  that may not assert: it becomes prose and mentions, and every
-                  claim it seems to make stays a suggestion below. */}
+              {/* A recording may not assert: its claims stay suggestions below. */}
               <div className="mt-6 flex items-baseline gap-3">
                 <input
                   ref={file}
@@ -322,8 +300,7 @@ function Toggle({
     <button
       onClick={onClick}
       aria-pressed={on}
-      // CONTRAST, NEVER HUE -- `palette.ts` keeps every hue for a source, and
-      // "played" is not a source.
+      // Contrast, never hue: "played" is not a source.
       className={`rounded-md px-1.5 py-0.5 text-label transition-colors ${
         on ? CHROME.selected : 'text-ink-faint hover:text-ink-dim'
       }`}

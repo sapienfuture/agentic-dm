@@ -1,29 +1,9 @@
 """Flag extracted edges that are impossible by TYPE, not merely false in fact.
 
-The pipeline has no automatic precision signal: recall is monotone in candidate
-count, so it cannot rank extractors -- a regex shotgun outscores the tuned
-pipeline. The only precision measurement so far is a human reading 30 chapter-4
-edges, which found 16 false. Nine of those sixteen are wrong by construction
-rather than by fact: `Chapel -LOCATED_IN-> Donavich` puts a location inside a
-priest, and `Guards' Post -GUARDS-> Skeleton` has a room standing watch. Every
-candidate already carries an `entity_type`, so those nine cost nothing to catch
--- no LLM call, no external source, no sampling.
-
-TWO RULES SHAPE EVERYTHING HERE.
-
-An UNKNOWN endpoint type is UNCHECKED, never violating. `structure.py` emits
-edges without emitting nodes, so an endpoint with no type is normal and common,
-and those derived edges are the one part of the output a fabrication check found
-clean. Conflating "we could not type this" with "this is wrong" would make the
-check fire hardest on the most reliable layer, which is worse than no check at
-all. The two counts are therefore reported separately and never summed.
-
-A reversal is DETECTED, never PERFORMED. `reversal_would_pass` records that
-swapping the endpoints would satisfy the table -- `Chapel LOCATED_IN Donavich`
-fails while `Donavich LOCATED_IN Chapel` passes. Repairing it would manufacture
-an edge the model never proposed, and nothing here can yet tell a genuine
-inversion from a coincidence. The count is the evidence for whether a repair
-pass is worth building later, not a repair pass.
+Free precision signal from `entity_type` alone. Two rules: an UNKNOWN endpoint
+type is unchecked, never violating (structural edges carry no node types and are
+the most reliable layer), and a reversal is DETECTED, never PERFORMED: repairing
+it would manufacture an edge the model never proposed.
 """
 
 from collections import Counter
@@ -38,27 +18,18 @@ from backend.graph.schema import (
 )
 
 #: `Violation.reason` for a mutual-exclusion conflict, distinct from the
-#: domain/range family ("domain" | "range" | "both"). One value rather than a
-#: parallel violation type: everything downstream that already knows how to
-#: print, count and carry a Violation keeps working.
+#: domain/range family ("domain" | "range" | "both").
 EXCLUSIVE_REASON = "exclusive"
 
 
 @dataclass(frozen=True)
 class Violation:
-    """One edge the ontology forbids -- by its endpoint types, or by its company.
+    """One edge the ontology forbids, by its endpoint types or by its company.
 
-    `reason` says which check spoke: "domain" | "range" | "both" for the
-    endpoint-type table, and `EXCLUSIVE_REASON` for an edge that contradicts
-    another edge between the same ordered endpoints. The two are reported by
-    different functions and must not be summed: the first is a property of one
-    edge, the second of a pair, and one shared shape here is only so that
-    everything downstream can print and carry both.
-
-    `source_type` / `target_type` are `""` when that endpoint had no typed node,
-    and `"A|B"` when a name carried more than one type. An unknown endpoint can
-    appear here only on the OTHER side's violation: it never causes one itself.
-    Both are `""` on an exclusion violation, which does not consult types.
+    `reason`: "domain" | "range" | "both" for the type table, `EXCLUSIVE_REASON`
+    for a contradicting edge; never sum the two. Types are `""` when unknown (an
+    unknown endpoint never causes a violation) and `"A|B"` when ambiguous; both
+    `""` on an exclusion violation.
     """
 
     edge_index: int
@@ -75,11 +46,8 @@ class Violation:
 class ConstraintReport:
     """Violations plus the denominators that make them readable.
 
-    `checked` and `unchecked` partition the edge list: an edge is checked when
-    the table could say ANYTHING about it (a known rel_type and at least one
-    typed endpoint), and unchecked when it could say nothing. Reporting a
-    violation count without `unchecked` beside it would let a run in which
-    almost nothing was typed look clean.
+    `checked` and `unchecked` partition the edges; without `unchecked` a run
+    where almost nothing was typed would look clean.
     """
 
     violations: list[Violation] = field(default_factory=list)
@@ -90,10 +58,7 @@ class ConstraintReport:
     def reversals_would_pass(self) -> int:
         """How many violations would satisfy the table with endpoints swapped.
 
-        A field on the report rather than a number `format_report` alone
-        computes, because it is the stated evidence for whether a repair pass is
-        worth building later -- so it has to travel in the artifact, not only
-        across a terminal that scrolls away.
+        On the report so the evidence for a future repair pass travels in the artifact.
         """
         return sum(1 for violation in self.violations if violation.reversal_would_pass)
 
@@ -101,14 +66,8 @@ class ConstraintReport:
 def fold_name(name: str) -> str:
     """Case-insensitive on the stripped string, as `anchor_quests` folds names.
 
-    Deliberately NOT `grade.normalize_name`: extraction must not depend on the
-    module that scores it, and the grade fold is loose on purpose (it matches
-    "Ismark" to "Ismark the Lesser"), which would let one entity's type answer
-    for another's.
-
-    Public because `classify.py` resolves endpoint types the same way. Two
-    modules folding names differently would type the same endpoint differently,
-    so they share one function rather than agreeing by coincidence.
+    Not `grade.normalize_name`: extraction must not depend on its scorer, and that
+    fold is too loose. Shared with `classify.py` so both type endpoints alike.
     """
     return name.strip().casefold()
 
@@ -116,11 +75,8 @@ def fold_name(name: str) -> str:
 def types_by_name(nodes: list[CandidateNode]) -> dict[str, frozenset[EntityType]]:
     """Folded name -> every entity type some candidate node gave it.
 
-    A SET, not one type: a coined QUEST sharing a LOCATION's name is a measured
-    occurrence in this corpus (`anchor_quests` keys on `(name, type)` for the
-    same reason). Picking one of the two arbitrarily would charge the edge with
-    a type nothing asserted. An `entity_type` the ontology does not define
-    leaves the endpoint unknown -- that is a typing failure, not evidence.
+    A SET: a QUEST may share a LOCATION's name. An undefined `entity_type`
+    leaves the endpoint unknown.
     """
     types: dict[str, set[EntityType]] = {}
     for node in nodes:
@@ -137,19 +93,15 @@ def _render(types: frozenset[EntityType]) -> str:
 
 
 def _fits(types: frozenset[EntityType], allowed: frozenset[EntityType]) -> bool:
-    """Whether an endpoint may stand here. An unknown endpoint always may.
-
-    Any one of an ambiguous name's types satisfying is enough: the alternative
-    is a violation asserted against a type the edge may not even be about.
-    """
+    """Whether an endpoint may stand here. Unknown always may; any one type of
+    an ambiguous name suffices."""
     return not types or bool(types & allowed)
 
 
 def report_edges(nodes: list[CandidateNode], edges: list[CandidateEdge]) -> ConstraintReport:
     """Check every edge's endpoint types against RELATIONSHIP_DOMAIN_RANGE.
 
-    Endpoint types come from the candidate NODES, matched by folded name. Ids do
-    not exist yet at this stage -- names are all there is.
+    Types come from candidate NODES by folded name: no ids exist yet.
     """
     by_name = types_by_name(nodes)
     violations: list[Violation] = []
@@ -198,9 +150,8 @@ def check_edges(nodes: list[CandidateNode], edges: list[CandidateEdge]) -> list[
     return report_edges(nodes, edges).violations
 
 
-#: rel type -> every type it contradicts, expanded once from MUTUALLY_EXCLUSIVE.
-#: Built here rather than declared in the schema so there is one authored table
-#: and one derived index, never two authored tables that can disagree.
+#: rel type -> every type it contradicts, derived once from MUTUALLY_EXCLUSIVE
+#: so there is only one authored table.
 _EXCLUDES: dict[RelationshipType, frozenset[RelationshipType]] = {}
 for _pair in MUTUALLY_EXCLUSIVE:
     for _rel in _pair:
@@ -213,24 +164,10 @@ def exclusive_conflicts(
 ) -> list[tuple[int, int]]:
     """Index pairs `(i, j)`, i < j, whose types contradict between one ORDERED pair.
 
-    The endpoint keys are opaque strings, because the two callers key on
-    different things and both are right. `check_exclusive` keys on folded NAMES,
-    which is all that exists before ids are minted; `writer.plan_write` keys on
-    the minted IDS, because a name is not unique in canon -- a disputed
-    `entity_type` leaves `Tatyana` as two nodes, and a name-keyed conflict check
-    would charge an edge with contradicting an edge about a different node. One
-    algorithm serving both is the point: a second copy would drift, exactly as a
-    second slugifier or a second copy of LAYER_MAP would.
-
-    ORDERED, and that is the substance of the check rather than a detail.
-    `Church CONTAINS Undercroft` with `Undercroft LOCATED_IN Church` is the
-    ordinary inverse pair the derived structural layer emits in bulk, and
-    reading the endpoints unordered would report the cleanest layer in the graph
-    as self-contradictory.
-
-    Same type twice between one ordered pair is a DUPLICATE, which the writer
-    already counts, and never a conflict -- `_EXCLUDES` never contains a type's
-    own value, so this falls out rather than being special-cased.
+    Endpoint keys are opaque: folded names before minting, ids in the writer
+    (names are not unique in canon). One algorithm for both, so they cannot drift.
+    ORDERED is the substance: CONTAINS plus its inverse LOCATED_IN is normal.
+    Same type twice is a duplicate, never a conflict.
     """
     by_endpoints: dict[tuple[str, str], list[tuple[int, RelationshipType]]] = {}
     for index, (source, target, rel) in enumerate(triples):
@@ -251,22 +188,9 @@ def exclusive_conflicts(
 def check_exclusive(edges: list[CandidateEdge]) -> list[Violation]:
     """Report every edge taking part in a mutual-exclusion conflict.
 
-    TWO violations per conflict, one per edge, each carrying its own
-    `edge_index` and `rel_type`. Which of the pair is right is NOT decided here
-    and must not be decided anywhere automatic: there is no oracle -- recall
-    cannot rank extractors and the wiki has no page for 8 of the 13 core NPCs --
-    and a silent guess is how a wrong edge becomes indistinguishable from a
-    checked one. So both are reported, both are kept, and a human at gate G3
-    reads them.
-
-    An unknown relationship type cannot conflict, for the same reason
-    `report_edges` treats an unknown type as unchecked: "we could not parse
-    this" is not evidence that it is wrong.
-
-    Endpoint TYPES are not consulted, so `source_type`/`target_type` are empty
-    and `reversal_would_pass` is False. A reversal is meaningless here: swapping
-    the endpoints of one half of a contradiction does not resolve it, it just
-    makes a different claim.
+    Two violations per conflict, both kept: which is right is for a human at
+    gate G3, never decided automatically. Unknown rel types cannot conflict.
+    Endpoint types are not consulted, and a reversal is meaningless here.
     """
     triples: list[tuple[str, str, RelationshipType]] = []
     parsed: list[int] = []
@@ -305,11 +229,8 @@ def enforce(
 ) -> tuple[list[CandidateEdge], ConstraintReport]:
     """Returns `(surviving_edges, report)` -- the shape `anchor_quests` uses.
 
-    `reject=False` returns the input list untouched, and is the default
-    everywhere: the table is validated against one chapter's golden set only,
-    and this project has twice had silent filtering hide a defect for weeks.
-    The report is produced identically either way, so turning rejection on
-    cannot change what is measured -- only what is kept.
+    `reject=False` (the default everywhere) returns the input untouched: silent
+    filtering has hidden defects before. The report is identical either way.
     """
     report = report_edges(nodes, edges)
     if not reject:
@@ -321,9 +242,7 @@ def enforce(
 def format_report(report: ConstraintReport) -> str:
     """The block printed before the scores. Printed even when clean: a silent
     pass is indistinguishable from a check that never ran."""
-    # Counter, not a fixed dict: `EXCLUSIVE_REASON` is a reason this function has
-    # never seen, and a KeyError here would take down the extraction CLI rather
-    # than print a count.
+    # Counter, not a fixed dict: an unknown reason must not raise a KeyError.
     reasons = Counter(violation.reason for violation in report.violations)
     return (
         f"  constraint violations: {len(report.violations)} of {report.checked} typed edges "

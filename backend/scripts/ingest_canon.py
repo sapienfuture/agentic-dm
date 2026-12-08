@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI for transcribing a sourcebook PDF into canon chapter text."""
+"""Transcribe a sourcebook PDF into canon text. Paid: run `--estimate` first, await a go."""
 
 import argparse
 import asyncio
@@ -71,10 +71,7 @@ async def run(
         page_images = list(extractor.extract(pages=pages))
         print(f"Extracted {len(page_images)} page images")
 
-        # Determine cache hits before transcribing so the cost sum below can
-        # exclude them. Cached transcripts carry their *original* billed
-        # token counts (see TranscriptCache.get()), so summing indiscriminately
-        # would misreport a fully-cached re-run as costing money again.
+        # Cache hits carry their original billed tokens, so exclude them from cost.
         already_cached = {
             img.page_number
             for img in page_images

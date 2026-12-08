@@ -8,16 +8,8 @@ import { useRuns } from '@/lib/role'
 import { PaneHeader } from './ui'
 
 /**
- * The prose behind a heading, for a person to read at a table.
- *
- * THE THING A DM ACTUALLY DOES. The running order listed 547 headings and the
- * material panel listed a cast, and clicking either did nothing -- so "show me
- * the scene I wrote" meant asking the chat and hoping retrieval surfaced it,
- * for text sitting one query away.
- *
- * A DRAWER RATHER THAN A ROUTE. Reading a section is a glance mid-conversation,
- * not a place to navigate to and come back from, and the chat it interrupts is
- * still on screen behind it.
+ * The prose behind a heading, for a person to read at a table: the scene a DM
+ * wrote, one click away instead of a chat query.
  */
 export function SectionReader({
   sectionId,
@@ -33,22 +25,17 @@ export function SectionReader({
   onEdited?: () => void
   /** Follow a name to another section, without closing the drawer. */
   onJump: (sectionId: string) => void
-  /** What the DM is now looking at, so the chat can lean on it. FOLLOWS THE
-   *  ENTITY: clicking a name in the prose moves the focus onto that name,
-   *  because "give me a crew for this" then means his crew. */
+  /** What the DM is now looking at, so the chat can lean on it. Follows a
+     *  clicked name, so "a crew for this" means that entity's crew. */
   onFocus: (focus: { id: string; label: string }) => void
 }) {
   const [section, setSection] = useState<SectionRead | null>(null)
   const [failed, setFailed] = useState('')
-  //: What `section` is ABOUT. Compared against the requested id rather than
-  //  clearing state synchronously in the effect, which cascades renders --
-  //  and which would flash the previous section's prose under the new
-  //  heading for a frame, the one thing a provenance-first panel must not do.
+  //: What `section` is about. Compared against the requested id rather than
+  //  cleared in the effect, so the old prose never flashes under a new heading.
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
-  //: An entity the reader clicked a NAME to reach. Shown over the section
-  //  rather than instead of it: they were reading something, and a name is a
-  //  glance away from it and back — so the section stays underneath and the
-  //  back arrow returns to exactly where they were.
+  //: An entity reached by clicking a name, shown over the section so the
+  //  back arrow returns to where they were reading.
   const [entity, setEntity] = useState<EntityRead | null>(null)
   //: The edge being rejected, so its own control can say so and the rest of
   //  the list stays clickable.
@@ -63,9 +50,7 @@ export function SectionReader({
       setFailed(error instanceof Error ? error.message : String(error))
     }
   }
-  //: The draft, while a DM is rewriting. `null` means they are reading --
-  //  which is the state to be in by default, because this drawer is opened
-  //  mid-session to look something up far more often than to change it.
+  //: The draft while rewriting; `null` (reading) is the default.
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -91,9 +76,8 @@ export function SectionReader({
     }
   }, [sectionId, campaign, onFocus])
 
-  // Escape closes it, because a drawer that traps you is worse than no
-  // drawer. It backs out of EDITING first rather than out of the drawer: a
-  // reflex keystroke should not throw away a paragraph somebody just typed.
+  // Escape closes it, but backs out of editing first so a reflex keystroke
+  // doesn't throw away a typed paragraph.
   useEffect(() => {
     if (!sectionId) return
     const onKey = (event: KeyboardEvent) => {
@@ -112,18 +96,14 @@ export function SectionReader({
     setFailed('')
     try {
       await labAPI.editSection(campaign, sectionId, draft)
-      // THE PROSE CHANGED, SO WHAT IT SAYS ABOUT RELATIONSHIPS MAY HAVE. Read
-      // back after the write, never inside it. Failure here is not failure of
-      // the edit -- the words are saved either way -- so it is caught
-      // separately rather than surfacing as "your edit did not go through".
+      // The prose changed, so its relationships may have: re-derive after the
+      // write. A failure here doesn't fail the edit; the words are saved.
       try {
         await labAPI.deriveEdges(campaign, sectionId)
       } catch {
         /* the edit stands; the guesses can be re-derived later */
       }
-      // Re-read rather than patching state locally: `edited` is DERIVED on the
-      // server from whether the text still matches what the model wrote, and
-      // guessing at it here is how the two come to disagree.
+      // Re-read: `edited` is derived on the server, so don't guess it here.
       setSection(await labAPI.section(sectionId, campaign))
       setDraft(null)
       onEdited?.()
@@ -139,9 +119,8 @@ export function SectionReader({
     setRejecting(toId + rel)
     try {
       await labAPI.rejectEdge(campaign, fromId, rel, toId)
-      // RE-READ RATHER THAN SPLICING IT OUT HERE. The server decides what a
-      // reader may see -- an `authored` edge is refused rather than rejected --
-      // so dropping the row locally would show a verdict that was not reached.
+      // Re-read rather than splicing: the server decides the verdict (an
+      // `authored` edge is refused), so don't show one locally.
       setSection(await labAPI.section(sectionId!, campaign))
     } catch (error) {
       setFailed(error instanceof Error ? error.message : String(error))
@@ -153,16 +132,13 @@ export function SectionReader({
   // Only shown once it is the CURRENT section's content.
   const shown = loadedFor === sectionId ? section : null
   const yours = shown?.plane === 'campaign'
-  // Everything the prose names EXCEPT what the section is about. Derived
-  // rather than stored, so it cannot fall out of step with `shown.mentions`,
-  // which the underlining still needs whole.
+  // Everything the prose names except the subject; derived, so it can't
+  // drift from `shown.mentions`.
   const connected = (shown?.mentions ?? []).filter(
     (named) => named.entity_id !== shown?.describes
   )
 
-  // A PANE NOW, NOT A DRAWER. It was an overlay because the screen had one
-  // column to spare; with three it is the middle one, and reading no longer
-  // covers up the list you found it in or the conversation about it.
+  // A pane, the middle of three columns, so reading covers nothing.
   if (!sectionId) {
     return (
       <div className="flex h-full items-center justify-center rounded-md border border-line/60 bg-surface/20">
@@ -177,9 +153,7 @@ export function SectionReader({
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-md border border-line bg-surface/20">
       <PaneHeader title="Viewer" subtitle={shown?.heading ?? 'Loading…'}>
-            {/* ONLY YOUR OWN. The book is not editable and the server refuses
-                it either way; offering the button would be a lie the backend
-                then has to tell you about. */}
+            {/* Only your own: the book is not editable and the server refuses it. */}
             {yours && draft === null && (
               <button
                 onClick={() => setDraft(shown?.text ?? '')}
@@ -205,10 +179,8 @@ export function SectionReader({
           {shown?.heading ?? 'Loading…'}
         </h2>
 
-        {/* WHOSE WORD IT IS, said before the prose rather than after it. The
-            whole project rests on a DM being able to tell, and a drawer that
-            showed the book and their own invention in the same typeface would
-            undo that at the moment it matters most. */}
+        {/* Whose word it is, before the prose: a DM must always tell the book
+            from their own invention. */}
         <p className="mb-4 text-meta text-ink-dim">
           {yours ? (
             <>
@@ -249,9 +221,8 @@ export function SectionReader({
               </div>
             ) : (
               <div>
-                {/* THE RAW STORED TEXT, not what `forReading` renders. Editing
-                    a tidied copy would save the tidying over the original and
-                    quietly lose whatever it dropped. */}
+                {/* The raw stored text, not `forReading`'s: editing a tidied copy would
+                    lose what it dropped. */}
                 <textarea
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
@@ -297,11 +268,8 @@ export function SectionReader({
                   items={shown.from_canon.map((c) => `${c.claim} ${c.cite}`)}
                   tone="text-book"
                 />
-                {/* BETWEEN the book and the conversation, because that is
-                    where it sits: sourced, checkable, and not canon. A model
-                    shown one numbered list of passages files a campaign
-                    passage under the book, so this is derived from the cite's
-                    plane rather than taken from what the model called it. */}
+                {/* Between the book and the conversation: sourced, not canon. Derived
+                    from the cite's plane, not from what the model called it. */}
                 <Split
                   label="From your own material"
                   items={shown.from_yours.map((c) => `${c.claim} ${c.cite}`)}
@@ -320,24 +288,9 @@ export function SectionReader({
               </div>
             )}
 
-            {/* NOT THE SUBJECT ITSELF. A write-up of Captain Saltmarrow names
-                her, so she is among its mentions -- correct for underlining
-                her in her own prose, and wrong here: her page showed her name
-                three times, as the heading, in the text, and as something she
-                is connected to. The graph knows which entity a section is
-                about, so the reader does not have to infer it from the id.
-
-                ONE HOP FROM THIS SECTION, for reference while reading.
-                What a section is connected to IS the set of things it names --
-                that is the edge the graph actually holds from a section -- so
-                those are the list, with the relationships among them
-                underneath when there are any.
-
-                IT USED TO BE THE EDGES OF EVERYTHING NAMED, one hop further
-                out, and reading `The Corsair Ambush` that gave "Revel's End
-                contains Stables" and two more like it: true of Revel's End,
-                which the prose mentions in passing, and nothing to do with the
-                scene. */}
+            {/* Not the subject itself, which is among its own mentions. One hop
+                from this section: the things it names, with their relationships
+                among them underneath. */}
             {connected.length > 0 && (
               <div className="mt-6 border-t border-line pt-4">
                 <div className="text-label font-medium uppercase tracking-wide text-ink-dim">
@@ -363,9 +316,8 @@ export function SectionReader({
                   ))}
                 </ul>
 
-                {/* Guessed edges dimmed rather than hidden: the extractor is
-                    wrong about roughly a third, and a DM deciding whether to
-                    lean on one needs to see which kind it is. */}
+                {/* Guessed edges dimmed, not hidden: many are wrong, and a DM needs to
+                    see which kind it is. */}
                 {shown.connections.length > 0 && (
                   <ul className="mt-2 space-y-0.5 text-meta">
                     {shown.connections.map((edge, index) => (
@@ -392,12 +344,8 @@ export function SectionReader({
                         {edge.status !== 'accepted' && (
                           <span className="text-ink-faint"> · guessed</span>
                         )}
-                        {/* SAY NO, AND HAVE IT STAY SAID. Deleting a guess only
-                            removed it until the next read-back proposed the same
-                            thing again, so the review loop never closed. An
-                            `authored` or `accepted` edge is not a guess and the
-                            backend refuses to reject one, so no button is offered
-                            for it. */}
+                        {/* Reject so it stays rejected (deleting let read-back propose it
+                            again). Authored or accepted edges can't be rejected. */}
                         {edge.status !== 'accepted' && (
                           <button
                             onClick={() => reject(edge.from_id, edge.rel, edge.to_id)}
@@ -427,27 +375,19 @@ export function SectionReader({
 }
 
 /**
- * The stored text as a person reads it, not as the harvester stored it.
- *
- * A section's body is the markdown the book was harvested from, and two parts
- * of it are noise HERE rather than in the graph: the H1 repeats the heading
- * printed two lines above it, and an image is a D&D Beyond URL this app does
- * not display. Both stay in the graph -- retrieval and citation want the text
- * exactly as harvested. This is a rendering decision, so it lives at the
- * rendering edge.
+ * The stored text as a person reads it: drops a repeated first H1 and image
+ * URLs. Both stay in the graph, which retrieval and citation need verbatim.
  */
 export function forReading(text: string, heading: string) {
   const lines = text.split('\n')
-  // Only a FIRST heading, and only when it says what the drawer already says.
-  // A mid-section H1 is structure the reader should keep.
+  // Only a first heading that repeats the drawer's; a mid-section H1 stays.
   const first = lines.findIndex((line) => line.trim() !== '')
   if (first >= 0 && lines[first].replace(/^#+\s*/, '').trim() === heading.trim()) {
     lines.splice(0, first + 1)
   }
   return lines
     .map((line) => {
-      // The alt text the harvester carries is the literal word "image", so
-      // there is nothing to repeat -- the book's caption is the next line.
+      // The harvested alt text is just "image"; the caption is the next line.
       return /^!\[.*?\]\(.*?\)\s*$/.test(line) ? '[illustration]' : line
     })
     .join('\n')
@@ -455,23 +395,12 @@ export function forReading(text: string, heading: string) {
 }
 
 /**
- * The prose, with the names the GRAPH says are in it made clickable.
+ * The prose, with the names the graph says are in it made clickable.
  *
- * WHICH names is not decided here. The mention triangle already records that
- * this section refers to this entity, so the surfaces arrive with the section
- * and this only has to locate them; a reader scanning for names of its own
- * would disagree with retrieval the first time two things shared a spelling,
- * and would light up every "guard" in the book.
- *
- * MATCHED IN THE RENDERED TEXT, not by stored offset. `forReading` drops the
- * H1 and rewrites image lines, so an offset into the raw body points somewhere
- * else by the time a person sees it. Searching for a surface the graph has
- * already vouched for is exact enough: the only thing being guessed is WHERE a
- * confirmed name sits, and a surface that fell inside a dropped line simply
- * is not found, which is the right answer.
- *
- * LONGEST FIRST, so `Captain Saltmarrow` wins over `Saltmarrow` and the short
- * match cannot eat the start of the long one.
+ * Which names comes from the mention records, not a local scan (that would
+ * light up every "guard"). Matched in rendered text, not stored offsets,
+ * since `forReading` shifts them. Longest first, so `Captain Saltmarrow`
+ * wins over `Saltmarrow`.
  */
 function Named({
   text,
@@ -545,27 +474,13 @@ function Split({
 }
 
 /**
- * What the graph holds about a name somebody clicked.
+ * What the graph holds about a clicked name: the record and every section
+ * that names it, not prose.
  *
- * NOT PROSE, and it says so. Most entities have no write-up — a canon place
- * exists because the book named it, and the honest answer is the record: what
- * it is, whose it is, and every section that names it. That last list is the
- * useful half: a name on its own is a dictionary entry, and the sections are
- * what let a DM follow a thread through the book and their own material at
- * once.
- *
- * `◇ INVENTED` IS THE DM'S NOTE TO THEMSELVES, per `reader.py`, and this
- * popout is opened by clicking a NAME in a section -- reachable from `/lab`,
- * which a player reaches too, token in hand, through the same `Door`. Nothing
- * in the payload stops it: `named_by_book` IS sent to a player, right beside
- * the deliberate `null AS invented`, so a card built only from what it
- * received would tell a player "no section of the book says this name" --
- * the DM's own note, verbatim, about the one figure a player can least
- * afford to doubt. The gate is `runs === true`, never `!== false`: `role.ts`
- * documents `null` as "not known yet", so the in-flight state fails closed
- * and a player never sees the mark blink in and out. No campaign selected
- * (`canon only`, in the lab's own words) means there is no table to ask, so
- * that fails closed too -- `useRuns` is handed `''` and never resolves.
+ * `◇ invented` is the DM's note and never shown to a player, though players
+ * reach this via `/lab` and `named_by_book` is in their payload. Gate is
+ * `runs === true`, never `!== false`, so `null` (unknown) and no campaign
+ * fail closed.
  */
 function EntityCard({
   entity,
@@ -580,14 +495,9 @@ function EntityCard({
 }) {
   const runs = useRuns(campaign ?? '')
   const yours = entity.plane === 'campaign'
-  // THE ONE THING A DM MUST BE ABLE TO TELL. A canon entity that no section
-  // names reads exactly like one the book prints, and the card used to assert
-  // "The book." over both. 154 of them are kept on purpose -- the extractor
-  // title-cased common nouns and described things the book never named -- so
-  // the card says which it is rather than the graph quietly deciding. NEVER
-  // to a player, which is the `runs === true` clause doing the same job it
-  // does on `EntityProfile.tsx` and `Portraits.tsx`: one gate, so the mark
-  // above and the paragraph below cannot disagree about who is looking.
+  // A canon entity no section names reads like one the book prints, so the
+  // card says which. Never to a player: the same `runs === true` gate as
+  // `EntityProfile.tsx` and `Portraits.tsx`.
   const unnamed = !yours && !entity.named_by_book && runs === true
   return (
     <div className="mb-5 rounded-md border border-line bg-surface/60 p-4">
@@ -620,10 +530,7 @@ function EntityCard({
           </>
         ) : unnamed ? (
           <>
-            {/* INVENTED, per `palette.SOURCE`: the model supplied this name and
-                nothing stands behind it. It borrowed `sky`, which names the
-                TABLE -- something said in conversation -- and no one said
-                these. */}
+            {/* Invented (`palette.SOURCE`): the model supplied this name. */}
             <span className={SOURCE.invented}>Not named in the book.</span>{' '}
             {entity.labels.join(' · ').toLowerCase() || 'from extraction'}
           </>
@@ -661,13 +568,8 @@ function EntityCard({
         </button>
       )}
 
-      {/* WHAT EACH PLACE SAYS, not just that it says something. A list of
-          headings tells a DM where to go looking; the sentences tell them what
-          the thing IS, and they were one hop away the whole time.
-
-          THE BOOK FIRST. Canon is the part they cannot change, and a DM
-          checking what is established wants that before what they invented on
-          top of it. */}
+      {/* What each place says, not just that it does. The book first: canon
+          is what a DM checks before their own additions. */}
       {entity.named_in.length > 0 && (
         <div className="mt-3 space-y-3 border-t border-line pt-2">
           {[...entity.named_in]

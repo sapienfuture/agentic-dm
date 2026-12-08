@@ -4,12 +4,8 @@ import type { Cost, RetrievalReport, Usage } from '@/lib/api'
 import { Explain } from './ui'
 
 /**
- * What a call cost and what retrieval did.
- *
- * Every label here is terse and every one has its reason on hover. That pairing
- * is the point: a DM acting on an answer needs to know at a glance whether a
- * passage was found by a resolved name or by a keyword score, and needs the
- * long version available without leaving the page.
+ * What a call cost and what retrieval did. Labels are terse, each with its
+ * reason on hover.
  */
 
 export function CallMeter({ usage, cost }: { usage: Usage; cost: Cost }) {
@@ -29,12 +25,8 @@ export function CallMeter({ usage, cost }: { usage: Usage; cost: Cost }) {
 }
 
 /**
- * The one line of a retrieval report that is TRUST rather than mechanism.
- *
- * An answer that retrieved nothing is not a diagnostic detail -- it is the
- * difference between a grounded answer and a model talking from memory, which
- * is the thing this product exists to keep visible. So it survives the debug
- * flip while the anchors, terms and counts around it do not.
+ * The one line of a retrieval report that is trust, not mechanism: an answer
+ * that retrieved nothing is ungrounded, so this survives the debug flip.
  */
 export function MissReason({ report }: { report: RetrievalReport | null }) {
   if (!report?.miss_reason) return null
@@ -161,8 +153,7 @@ export function SessionMeter({
         <dt className="text-ink-dim">estimated</dt>
         <dd className="text-right text-ink-dim">${running.usd.toFixed(4)}</dd>
       </dl>
-      {/* A total built partly from unchecked rates has to say so, or the
-          number reads as though somebody confirmed it. */}
+      {/* A total built partly from unchecked rates has to say so. */}
       {running.unverified && running.calls > 0 && (
         <p className="border-t border-line px-3 py-2 text-meta text-ink-dim">
           Includes rates nobody has verified.
@@ -174,15 +165,8 @@ export function SessionMeter({
 
 
 /**
- * The session total, as one header chip.
- *
- * WAS A RAIL CARD, and cost a rail card's worth of a 288px column to answer a
- * question asked once an afternoon. The number a DM glances at is the dollar;
- * the breakdown behind it is bench data, so it goes where bench data goes.
- *
- * THE UNVERIFIED MARK STAYS ON THE CHIP AND NOT BEHIND THE FLIP. A number
- * nobody has checked is not a diagnostic detail -- it is the difference
- * between a figure and a guess, and money is exactly where that has to show.
+ * The session total, as one header chip; the breakdown is bench data. The
+ * unverified mark stays on the chip: an unchecked number is a guess.
  */
 export function SpendChip({
   running,

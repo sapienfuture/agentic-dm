@@ -1,23 +1,9 @@
 """Reading and writing a campaign's chain. The only module that runs Cypher for it.
 
-`chain.py` decides what SHOULD change and can be tested without a database;
-this applies the decision and re-asserts it. The split is `plan_write`'s, and
-the reason is the same: a rule that only exists inside a transaction cannot be
-argued with.
-
-EVERY MUTATION RE-ASSERTS INTEGRITY BEFORE COMMITTING, with the membership the
-caller intended. A chain is pointers, and a half-applied rewire leaves a
-running order that is quietly wrong rather than obviously broken -- so the
-check runs inside the same transaction and a violation rolls the whole thing
-back. `integrity` is given `expected` for the failure it otherwise cannot see:
-a section that fell out of the chain completely leaves the remaining links
-perfectly sound.
-
-EVERY APPLIED MUTATION IS LOGGED, one JSON line, `write_log_record`'s pattern.
-The log is what makes a linked list survivable: homebrew sections and SKIPPED
-records are nodes and edges and outlive any corruption, but the POSITIONS of a
-DM's decisions live only in pointers. Re-seed from the spine, replay the log,
-and nothing is lost.
+`chain.py` decides what should change (pure); this applies it. Every mutation
+re-asserts integrity, against the intended membership, inside the same
+transaction, so a bad rewire rolls back. Every applied mutation is logged as a
+JSON line: positions live only in pointers, so re-seed plus replay recovers them.
 """
 
 from __future__ import annotations
@@ -41,8 +27,7 @@ from backend.graph.schema import CAMPAIGN_OWNED_LABELS
 
 logger = logging.getLogger(__name__)
 
-#: Where chain mutations are recorded. Beside `query-log.jsonl` and for the
-#: same reason: the interesting history of a system is not in its final state.
+#: Where chain mutations are recorded, beside `query-log.jsonl`.
 DEFAULT_LOG_PATH = Path("data/campaign-log.jsonl")
 
 
@@ -91,12 +76,7 @@ ORDER BY c.slug
 
 
 def spine_order(session, book: str) -> list[str]:
-    """The book's sections in the order the book prints them.
-
-    `ORDER BY chapter_index, section_index` IS the pre-order walk of the
-    document's tree -- `index` was assigned as the headings were read -- so no
-    tree traversal happens here or anywhere. See `chain.seed_plan`.
-    """
+    """The book's sections in print order (chapter, section index = pre-order)."""
     return [dict(r)["id"] for r in session.run(SPINE, {"book": book, "plane": CANON_PLANE})]
 
 
@@ -123,17 +103,9 @@ RETURN DISTINCT a.normalized AS normalized, e.id AS id
 def canon_aliases(session, books) -> frozenset[tuple[str, str]]:
     """Every canon name the drawn books use, folded, with the entity it names.
 
-    Read for the cluster planner's collision scan. `hb:` and `<book>:` are
-    different namespaces, so a generated "Varrin Axebreaker" would otherwise
-    mint happily and leave two nodes answering to one name through
-    `resolve_name` -- exactly the silent duplication the anthology work spent a
-    day undoing.
-
-    THE FOLD IS `aliases.normalize`, READ OFF THE STORED PROPERTY, never a
-    second normaliser computed here. `a.normalized` is what `BY_ALIAS` matches
-    on; a scan folding names its own way would miss precisely the collisions
-    that matter -- the curly apostrophe in `Vidorant's Vault` is the standing
-    example.
+    For the cluster planner's collision scan (`hb:` and `<book>:` ids differ, so
+    a duplicate name would otherwise mint). Reads the stored `a.normalized`, never
+    a second normaliser, so it folds exactly as `BY_ALIAS` matches.
     """
     found: set[tuple[str, str]] = set()
     for book in books:
@@ -158,13 +130,7 @@ def read_campaigns(session) -> list[Campaign]:
 def set_parent(tx, slug: str, section_id: str, parent_id: str) -> dict:
     """Record what a campaign section sits INSIDE. `""` puts it at top level.
 
-    ONE PARENT AT A TIME: the edge is deleted before it is written, because two
-    would make "what is this inside" a question with two answers, and the
-    running order would draw the thing twice.
-
-    Says nothing about ORDER. That is the chain's job, and keeping them apart
-    is the whole reason this exists -- re-parenting must not shuffle the new
-    neighbours, and reordering must not change what anything is inside.
+    One parent at a time. Says nothing about order, which is the chain's job.
     """
     tx.run(
         f"MATCH (s:Section {{id:$id}})-[r:{PART_OF}]->() DELETE r", {"id": section_id}
@@ -197,10 +163,8 @@ def running_order(session, slug: str) -> list[str]:
 def create(tx, campaign: Campaign, owner: str = "") -> None:
     """The Campaign node and what it draws on. No chain yet.
 
-    `owner` IS A READER'S NAME, the same string the gate identifies a request
-    by, and it is empty on an open deployment where nobody is identified. Set
-    ON CREATE only: re-running `create` for an existing table must not hand it
-    to whoever ran it last. See `campaign/ownership.py`.
+    `owner` is the reader name (empty on an open deployment), set ON CREATE
+    only so re-running cannot transfer ownership.
     """
     tx.run(
         """
@@ -224,54 +188,28 @@ def create(tx, campaign: Campaign, owner: str = "") -> None:
 def delete_campaign(tx, slug: str) -> dict:
     """Remove a campaign and everything it ever wrote. Counted, never silent.
 
-    THE INVERSE `create` NEVER HAD. A table could be made and not unmade, so
-    an abandoned one left its running order on the book forever: 542 `NEXT`
-    links between CANON sections, each carrying a slug for a campaign that no
-    longer existed. Deleting the `:Campaign` node does not touch them, because
-    they join two nodes it does not own -- the same shape that let edges and
-    then mentions outlive the prose that made them, one level up.
-
-    CANON IS NEVER MUTATED, which is the invariant that makes this possible at
-    all. Everything removed here was created by the campaign: its own entities
-    and sections, the mentions it wrote, the edges it asserted, and the chain
-    it laid over the book's own order. The book's nodes survive with their
-    campaign-plane attachments gone and nothing else changed.
-
-    ORDERED SO NOTHING IS ORPHANED ON THE WAY. Mentions before the sections
-    they sit in, aliases after the entities that answer to them, the chain
-    before the campaign that owns it -- each step leaving nothing for the next
-    to trip over.
+    Canon is never mutated: only campaign-created nodes and edges go, including
+    its chain over canon sections. Ordered so nothing is orphaned on the way.
     """
     counts: dict[str, int] = {}
 
     def run(key: str, cypher: str) -> None:
         counts[key] = tx.run(cypher, {"slug": slug, "plane": CAMPAIGN_PLANE}).single()["n"]
 
-    # The mention triangle first: a mention outlives its section otherwise,
-    # which is exactly the defect this ordering exists to avoid.
+    # Mentions first, or they outlive their sections.
     run("mentions", "MATCH (m:Mention {campaign:$slug}) DETACH DELETE m RETURN count(m) AS n")
-    # Every relationship the campaign wrote, wherever it lands. This is the one
-    # that catches the chain over canon sections and the edges between canon
-    # entities -- neither has an endpoint the campaign owns.
+    # Every campaign-written relationship, including ones between canon nodes.
     run("relationships", "MATCH ()-[r]->() WHERE r.campaign = $slug DELETE r RETURN count(r) AS n")
     run("sections",
         "MATCH (s:Section {plane:$plane, campaign:$slug}) DETACH DELETE s RETURN count(s) AS n")
     run("entities",
         "MATCH (e:Entity {plane:$plane, campaign:$slug}) DETACH DELETE e RETURN count(e) AS n")
-    # EVERY APPARATUS LABEL THIS CAMPAIGN MINTED, iterated from the one
-    # registry rather than listed here. A stored conversation, a player's seat,
-    # an image, a map: none is canon or campaign MATERIAL, and all of them are
-    # about a table that is being removed. Left behind, a `:SessionMemory`
-    # would restore a subgraph naming entities this delete just took, and an
-    # `:Asset` would leave a portrait of somebody who no longer exists.
-    #
-    # The registry is shared with the test that asserts the sweep covers it, so
-    # adding a label without adding its delete fails rather than accumulating.
+    # Every apparatus label, from the one registry a test also checks, so a
+    # new label cannot be left behind.
     for label in CAMPAIGN_OWNED_LABELS:
         run(label, f"MATCH (n:{label} {{campaign:$slug}}) DETACH DELETE n "
                    "RETURN count(n) AS n")
-    # AFTER the entities, since an alias is orphaned by their going and the
-    # `:Alias` node is shared -- it goes only when nothing answers to it.
+    # After entities: a shared `:Alias` goes only when nothing answers to it.
     run("aliases",
         "MATCH (a:Alias {plane:$plane}) WHERE NOT (a)-[:ALIAS_OF]->() "
         "DETACH DELETE a RETURN count(a) AS n")
@@ -339,8 +277,7 @@ def apply_rewire(
 def mark_skipped(tx, slug: str, section_id: str) -> None:
     """Record that the DM cut this, as a fact and not as an absence.
 
-    Without it, reconciliation cannot tell a section the DM removed from one
-    the book gained after seeding -- and those want opposite repairs.
+    Reconciliation must tell a DM cut from a section the book gained later.
     """
     tx.run(
         f"""

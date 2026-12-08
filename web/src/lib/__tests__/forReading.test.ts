@@ -1,10 +1,6 @@
 /**
- * The one client code that ALTERS the book's text before a DM reads it.
- *
- * Everything else on this screen renders what the API sent. `forReading` drops
- * a heading and rewrites image lines, so a bug here changes what the book
- * appears to say -- and it had no test at all, in a project whose whole claim
- * is that a DM can tell the book from everything else.
+ * The one client code that alters the book's text before a DM reads it, so a
+ * bug here changes what the book appears to say.
  */
 import { describe, expect, it } from 'vitest'
 

@@ -25,9 +25,8 @@ import {
 } from '@/lib/api'
 
 
-/** Used only until `/lab/config` answers. The server owns the real defaults --
- *  they are read from `canon_context.Depth`, so the number the evaluation
- *  harness measures is the number the lab shows. */
+/** Used only until `/lab/config` answers; the server's real defaults come
+ *  from `canon_context.Depth`, matching the eval harness. */
 const FALLBACK_DEPTH: Depth = {
   passages: 8,
   max_edges: 12,
@@ -52,46 +51,34 @@ function accumulate(running: Running, usage: Usage, cost: Cost): Running {
 export default function Lab() {
   const [config, setConfig] = useState<LabConfig | null>(null)
   const [failed, setFailed] = useState('')
-  //: Whether the API has refused us. STARTS UNKNOWN (`null`) rather than
-  //  false, because the answer takes a round trip and rendering the lab for
-  //  that instant flashes a screenful of book text at somebody who may turn
-  //  out not to be allowed to see it.
-  // THIS BROWSER'S OWN CONVERSATION. Read once, in a state initialiser, so
-  // the id is stable across renders and the same one reaches every request.
+  //: Whether the API has refused us. Starts `null` (unknown), not false, so
+  //  book text never flashes at someone who may not be allowed to see it.
+  // This browser's own conversation id, stable across renders.
   const [session] = useState(sessionId)
   const [locked, setLocked] = useState<boolean | null>(null)
   const [model, setModel] = useState('')
   const [book, setBook] = useState('')
   const [campaign, setCampaign] = useState<string | null>(null)
   const [campaigns, setCampaigns] = useState<CampaignInfo[]>([])
-  //: Bumped whenever something changes the chain, so the panel re-reads it.
-  //  The order is derived from the graph, never mirrored in React state: two
-  //  copies of a running order are two running orders.
+  //: Bumped when the chain changes so the panel re-reads it; the order is
+  //  derived from the graph, never mirrored in React state.
   const [orderVersion, setOrderVersion] = useState(0)
-  //: A draft raised from the material panel rather than from a conversation.
-  //  It lands in the chat pane as a card, so there is ONE review surface
-  //  however a draft was raised.
+  //: A draft raised from the material panel; it lands in the chat pane so
+  //  there is one review surface.
   const [raised, setRaised] = useState<GeneratedReply | null>(null)
-  //: Which section a DM is reading. A drawer rather than a route: reading is a
-  //  glance mid-conversation, and the chat it interrupts stays behind it.
+  //: Which section a DM is reading.
   const [reading, setReading] = useState<string | null>(null)
-  //: Setup is a once-per-session act. It held 1,512px at the top of a 288px
-  //  rail -- taller than the viewport -- so the two panels a DM actually works
-  //  in could never be on screen at the same time as the pickers above them.
-  //  Switching book or table RESETS the conversation anyway, so there is no
-  //  mid-session cost to putting them one click away.
+  //: Setup is once per session and too tall for the rail, so it sits one
+  //  click away (switching book or table resets the conversation anyway).
   const [setupOpen, setSetupOpen] = useState(false)
-  //: WHAT THE DM IS LOOKING AT, biasing what the chat retrieves. Held here
-  //  rather than in the reader because it must OUTLIVE the drawer: they open a
-  //  scene, close it, and go on asking about it. Cleared explicitly, never by
-  //  a component unmounting.
+  //: What the DM is looking at, biasing chat retrieval. Held here so it
+  //  outlives the drawer; cleared explicitly, never by unmount.
   const [focus, setFocus] = useState<{ id: string; label: string } | null>(null)
   const [debug, setDebug] = useDebug()
   const [depth, setDepth] = useState<Depth>(FALLBACK_DEPTH)
   const [running, setRunning] = useState<Running>(ZERO)
 
-  //: Pulled out of the mount effect so the door can call it again on the way
-  //  in, rather than the page needing a remount to notice it was opened.
+  //: Callable again by the door, so opening it needs no remount.
   const open = useCallback(() => {
     labAPI
       .config()
@@ -99,15 +86,12 @@ export default function Lab() {
         setLocked(false)
         setConfig(c)
         setModel(c.default_model)
-        // The first book the graph holds, rather than a slug written here:
-        // this list is counted, and a hardcoded default outlives the book.
+        // The first book the graph holds; a hardcoded slug would outlive the book.
         setBook(c.books[0]?.slug ?? '')
         setDepth(c.defaults ?? FALLBACK_DEPTH)
         labAPI.campaigns().then((r) => setCampaigns(r.campaigns)).catch(() => undefined)
       })
-      // A 401 IS NOT A FAILURE TO REACH THE API, and showing it as one told a
-      // reader with a revoked token that the backend was down. `send` has
-      // already flipped `locked` through `onRefused` by the time this runs.
+      // A 401 is not "API unreachable": `onRefused` has already set `locked`.
       .catch((e) => {
         const message = e instanceof Error ? e.message : String(e)
         if (!message.includes('401')) setFailed(message)
@@ -115,9 +99,7 @@ export default function Lab() {
   }, [])
 
   useEffect(() => {
-    // REGISTERED BEFORE THE FIRST REQUEST, so a 401 from that request is the
-    // thing that raises the door -- the app never has to guess whether this
-    // deployment is gated, it finds out by asking.
+    // Registered before the first request, so its 401 raises the door.
     auth.onRefused(() => setLocked(true))
     auth.load()
     open()
@@ -163,11 +145,8 @@ export default function Lab() {
   return (
     <TooltipProvider>
       <div className="flex h-full flex-col">
-        {/* IDENTITY, SPEND, AND THE FLIP -- the three things that are true of
-            the whole screen rather than of any panel on it. The book and table
-            phrase replaces two rail cards: it has to stay VISIBLE (the lab once
-            said "Curse of Strahd" while answering out of a heist anthology) but
-            it does not have to stay EDITABLE. */}
+        {/* Identity, spend and the flip: true of the whole screen. The book
+            and table must stay visible, not editable. */}
         <header className="flex shrink-0 items-baseline gap-4 border-b border-line px-6 py-3">
           <h1 className="text-body font-medium">Agent Lab</h1>
           <button
@@ -192,15 +171,8 @@ export default function Lab() {
           </div>
         </header>
 
-        {/* THREE PANES, NOT A TAB BAR. A DM does the same three things all
-            session -- find something, read it, ask about it -- and tabbing
-            between them made two of the three invisible while doing the
-            third. Explorer, viewer, chat: what an editor would do, because
-            the shape of the work is the same shape.
-
-            RESIZABLE, for the reason the chat/subgraph split already is: two
-            hardcoded widths are two guesses about what somebody wants to
-            read, and both are wrong. */}
+        {/* Three resizable panes, not tabs: explorer, viewer, chat, so all
+            three stay visible. */}
         <Group orientation="horizontal" className="min-h-0 flex-1 p-4">
           <Panel defaultSize="20%" minSize="14%">
             <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">

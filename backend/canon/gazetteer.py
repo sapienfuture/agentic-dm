@@ -1,16 +1,8 @@
 """Look names up in the harvested canon gazetteer.
 
-The gazetteer exists to *reject* things. A candidate node named `skeleton` or `K20` is
-not a canon entity, and the only way a lookup table can say so is by refusing to match
-anything it was not told about. So matching is exact, then case-insensitive, then
-recorded aliases, and it stops there -- no fuzzy distance, no token subsets, no
-substring containment. The grader learned that lesson the expensive way: token-subset
-matching let a candidate `Ireena` credit both the NPC and the quest `Escort Ireena to
-Vallaki`, which is how a regex shotgun came to outscore a real extractor. A gazetteer
-that matched as loosely as that would launder junk into legitimacy.
-
-Deliberately does not import `backend/canon/grade.py`: the pipeline must not depend on
-the module that scores it, so the normalisation below is this module's own.
+The gazetteer exists to reject non-canon names, so matching is exact, then
+case-insensitive, then recorded aliases: no fuzzy, token-subset or substring matching.
+Does not import `grade.py`: the pipeline must not depend on the module that scores it.
 """
 
 from __future__ import annotations
@@ -21,9 +13,8 @@ from pathlib import Path
 
 from backend.graph.schema import RelationshipType
 
-#: Infobox field -> relationship type. `home` is where the entity lives; the kinship
-#: fields are all RELATED_TO because the ontology has no parent/spouse/sibling edges and
-#: inventing a direction the schema does not define would be worse than saying "related".
+#: Infobox field -> relationship type. Kinship is RELATED_TO: the ontology has no
+#: parent/spouse/sibling edges, and inventing a direction would be worse.
 FIELD_RELATIONS: dict[str, RelationshipType] = {
     "home": RelationshipType.LOCATED_IN,
     "parents": RelationshipType.RELATED_TO,
@@ -75,11 +66,7 @@ class Gazetteer:
         return len(self.entries)
 
     def lookup(self, name: str) -> GazetteerEntry | None:
-        """Exact, then case-insensitive, then recorded aliases. Nothing else.
-
-        A canonical name always wins over another entry's alias: the wiki chose the
-        canonical name, an alias is only a pointer to one.
-        """
+        """Exact, then case-insensitive, then recorded aliases; a canonical name beats an alias."""
         key = normalize(name)
         return self._exact.get(name) or self._by_name.get(key) or self._by_alias.get(key)
 
@@ -93,9 +80,7 @@ class Gazetteer:
     def relations(self, name: str) -> list[tuple[str, str, str]]:
         """Infobox relations as (source, rel_type, target), markup already stripped.
 
-        Targets are the wiki's own display names. They are not re-pointed at whichever
-        entry they happen to resemble -- that would be resolution, which is a later
-        stage's job and not something a lookup table should quietly do.
+        Targets stay the wiki's display names; resolving them is a later stage's job.
         """
         entry = self.lookup(name)
         if entry is None:

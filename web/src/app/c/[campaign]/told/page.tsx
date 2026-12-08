@@ -9,21 +9,9 @@ import { describeFailure, tableAPI, type Found, type Grant } from '@/lib/api'
 import { SOURCE, SOURCE_GLYPH } from '@/lib/palette'
 
 /**
- * Everything the table knows, in one place, with the switch beside it.
- *
- * A LIST OF WHAT THEY KNOW, NOT OF WHAT THEY DO NOT. That is the readable
- * direction and the reason grants are positive: this screen fits on a page,
- * while "everything they have not been told" is the whole graph minus a set
- * nobody can hold in their head.
- *
- * THE PER-ENTITY CONTROL STAYS WHERE THE READING HAPPENS. A DM decides what
- * the players know while reading the scene it comes up in, so `Reveal` lives
- * on the profile and on the section. This is the other question -- "wait, what
- * DO they know?" -- which the profile cannot answer because it only ever shows
- * one thing.
- *
- * TAKING SOMETHING BACK IS NOT UNDO, and the screen says so once, plainly,
- * rather than on every row.
+ * Everything the table knows, with the switch beside it: a list of what they
+ * know (it fits a page), not what they don't. Per-entity `Reveal` stays on the
+ * profile and section. Taking something back is not undo; said once.
  */
 export default function ToldPage() {
   const params = useParams<{ campaign: string }>()
@@ -99,8 +87,7 @@ export default function ToldPage() {
           </ul>
         )}
 
-        {/* NO HAIRLINE PER ROW. Rhythm separates them; a rule per row at any
-            length beyond a handful stops dividing and starts fogging. */}
+        {/* No hairline per row; rhythm separates them. */}
         <ul className="mt-8 flex flex-col">
           {grants.map((grant) => (
             <li
@@ -124,9 +111,7 @@ export default function ToldPage() {
               )}
               {grant.at_session && (
                 <span className="shrink-0 text-label text-ink-faint">
-                  {/* A BARE NUMBER IS NOT A DATE. The id ends in the session
-                      number, and "1" on its own reads as a count of
-                      something. */}
+                  {/* A bare number would read as a count, so say "session". */}
                   session {grant.at_session.split('-').pop()}
                 </span>
               )}

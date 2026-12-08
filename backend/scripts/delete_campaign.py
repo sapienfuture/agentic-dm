@@ -3,22 +3,11 @@
     uv run python -m backend.scripts.delete_campaign --slug qa-scratch
     uv run python -m backend.scripts.delete_campaign --slug qa-scratch --apply
 
-THE INVERSE `create_campaign` NEVER HAD. A table could be made and not unmade,
-so an abandoned one left its running order lying on the book: 542 `NEXT` links
-between CANON sections, each carrying the slug of a campaign that no longer
-existed. Deleting the `:Campaign` node does not touch them, because they join
-two nodes it does not own -- the same shape that let edges, and then mentions,
-outlive the prose that made them.
+Also removes campaign edges between canon nodes (e.g. `NEXT` links), which
+deleting the `:Campaign` node alone leaves behind. Canon is never mutated.
 
-CANON IS NEVER MUTATED, which is what makes this safe to offer at all. Every
-node this removes was created by the campaign. The book's own sections and
-entities survive with their campaign-plane attachments gone and nothing else
-changed, which is the same invariant `homebrew.delete` relies on.
-
-DRY-RUN IS THE DEFAULT and `--apply` is spelled out, as in `merge_duplicates`
-and `apply_aliases`. Unlike those, nothing here is regenerable: a campaign's
-prose is the DM's own writing and no re-ingest brings it back. So the plan
-prints what will go, and how much of it is writing rather than bookkeeping.
+DELETES THE DM'S OWN WRITING, which no re-ingest brings back: dry-run is the
+default, and the development database needs Seth's go.
 """
 
 from __future__ import annotations
@@ -38,9 +27,7 @@ RETURN c.name AS name, count(DISTINCT e) AS entities,
        count(DISTINCT s) AS sections, count(DISTINCT m) AS mentions
 """
 
-#: Prose the DM wrote, which is the part no re-ingest brings back. Counted
-#: separately from the node total because "12 sections" and "9,400 characters
-#: of your own writing" are different sentences to read before saying yes.
+#: DM-written prose, counted apart from nodes: it is what can't be recovered.
 _WRITING = """
 MATCH (s:Section {plane:'campaign', campaign:$slug})
 RETURN count(s) AS sections, sum(size(coalesce(s.text,''))) AS characters
@@ -84,8 +71,7 @@ def main() -> int:
         counts = session.execute_write(store.delete_campaign, args.slug)
     print("\nremoved " + ", ".join(f"{v} {k}" for k, v in counts.items()))
 
-    # SAID OUT LOUD, because "the book is untouched" is the promise this whole
-    # design rests on and a reader should not have to take it on faith.
+    # Stated, not assumed: the book is untouched.
     with read_only_session() as session:
         left = session.run(
             "MATCH (n) WHERE n.campaign = $slug RETURN count(n) AS n", {"slug": args.slug}

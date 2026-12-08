@@ -7,49 +7,11 @@
         --relate MEMBER_OF --move-edge GAVE_QUEST                 # plan
     uv run python -m backend.scripts.split_entity ... --apply
 
-THE INVERSE OF `merge_duplicates`, AND THE REASON IT HAS TO EXIST. That script
-folds two nodes together and the survivor keeps the loser's aliases; when the
-fold was wrong there is nothing left to un-fold, because the node that should
-have survived is gone. `Varrin`, `Varrin Axebreaker`, `Clan Axebreaker` and
-`Axebreaker dwarves` reached the coreference model in one block and came back
-as one thing, so the dwarf who hires the party became his own clan: seven
-mentions of a person filed under a faction, and asking the graph about Varrin
-answered with the clan.
-
-WHY NOT JUST RE-WRITE THE CHAPTER. That is the honest repair and it is refused,
-correctly: `write_canon --replace` will not delete canon nodes while campaign
-data hangs off them, and forcing past it re-seeds the running order -- which
-destroys every insertion, skip and move the DM made in it. Trading a table's
-session prep for one alias is not a trade. This deletes only the mentions that
-were mis-attributed.
-
-IT READS THE SECTION TEXT, NOT `display_name`. A mention is one node per
-(entity, section), so a section naming both the man and the clan kept only one
-of the two spellings -- and four of the twelve did exactly that. Deciding from
-the stored spelling would have moved seven sections and left four behind.
-A SECTION THAT NAMES BOTH KEEPS BOTH: the person gains a mention there, and
-the clan does not lose the one it already had.
-
-DRY-RUN IS THE DEFAULT and `--apply` is spelled out, as in `merge_duplicates`.
-This one deletes less than that one does, but it deletes.
-
-`--move-edge` IS NOT OPTIONAL POLISH, and leaving it out the first time made
-this tool ship half-finished. Aliases and mentions say what a node is CALLED
-and where it is NAMED; the typed edges say what it DOES, and a merge folded
-those in too. Varrin resolved to a person and still did not hire anybody,
-because `GAVE_QUEST` was left on the clan -- and "who hires the party" is the
-first question a DM asks about a heist.
-
-WHICH EDGES MOVE IS A HUMAN'S CALL, by type, and that is the point. Nothing
-here can read a book and know whether the clan or the dwarf hires the party.
-The convention this repo already keeps -- a model proposes, a human reads, a
-script applies -- puts that decision on the command line rather than in a
-heuristic.
-
-WHAT IT DOES NOT DO: fix the seed. `data/aliases/<book>.yaml` still carries the
-grouping that caused the merge, and re-applying it would undo this. Correct the
-seed first; `coreference._partition` keeps the next proposal from making the
-same one, by never offering a FACTION in the same block as anything else.
+The inverse of `merge_duplicates`, which leaves nothing to un-fold. Deletes only
+mis-attributed mentions: `write_canon --replace` would destroy the DM's running order.
+Decides from section text, not `display_name`; a section naming both keeps both.
+Dry-run by default; `--apply` deletes. Which typed edges move (`--move-edge`) is a human's call.
+Fix `data/aliases/<book>.yaml` first, or re-applying it undoes this.
 """
 
 from __future__ import annotations
@@ -62,10 +24,8 @@ from backend.canon.assembler import slugify
 from backend.core.database import neo4j_session, read_only_session
 from backend.graph.schema import LAYER_MAP, RelationshipType
 
-#: The source's typed edges, read out before any are moved. Neo4j cannot
-#: parameterise a relationship type, so the type reaches the query as text --
-#: and it is checked against `RelationshipType` first, so what is interpolated
-#: is a member of a fixed enum rather than a string out of the database.
+#: The source's typed edges. Neo4j can't parameterise a type, so it is interpolated
+#: only after a check against `RelationshipType`.
 _TYPED_EDGES = """
 MATCH (src:Entity {id:$source})-[r]->(far:Entity)
 WHERE type(r) IN $types
@@ -87,13 +47,7 @@ ORDER BY sec.id
 def names_present(text: str, surfaces: list[str], kept: list[str]) -> tuple[bool, bool]:
     """Which side's names this text actually uses, longest name winning.
 
-    LONGEST MATCH FIRST, because a plain substring test makes a short name
-    match inside a long one. `Xeluan` is contained in `Order of Xeluan` and in
-    `Shard of Xeluan`, so splitting the giant out of his own order claimed all
-    twenty of the order's sections -- including the ones that only ever write
-    the order's name. Both sides are matched against ONE scan of the text with
-    the longer name taking the position, so a name is only credited where no
-    longer name already covers it.
+    One scan, longest name first, so a short name never matches inside a longer one.
     """
     ordered = sorted(
         [(s, True) for s in surfaces] + [(k, False) for k in kept],
@@ -117,9 +71,7 @@ def names_present(text: str, surfaces: list[str], kept: list[str]) -> tuple[bool
 def plan(rows: list[dict], surfaces: list[str], kept: list[str]) -> dict:
     """Which sections name the thing being split out, which name what is left.
 
-    `kept` is what the ORIGINAL entity still answers to. A section naming
-    neither is left alone rather than guessed at -- it is a mention some other
-    spelling put there, and this pass has no opinion about it.
+    `kept` is what the original entity still answers to. A section naming neither is left alone.
     """
     out: dict[str, list[dict]] = {"moves": [], "stays": [], "both": [], "neither": []}
     for row in rows:
@@ -141,9 +93,7 @@ def _write(tx, args, grouped: dict, edges: list[dict]) -> tuple[int, int, int]:
         """,
         {"source": args.source, "new": args.new_id, "name": args.name},
     )
-    # THE LABEL IS INTERPOLATED, so it is checked against the enum first and
-    # what reaches the query is a member of a fixed set rather than a string
-    # that came off the command line.
+    # The label is interpolated, so it is checked against the enum first.
     tx.run(f"MATCH (e:Entity {{id:$new}}) SET e:{args.label}", {"new": args.new_id})
     for alias in args.aliases:
         tx.run(
@@ -167,8 +117,7 @@ def _write(tx, args, grouped: dict, edges: list[dict]) -> tuple[int, int, int]:
             """,
             {
                 "new": args.new_id, "sec": row["sec"], "name": args.name,
-                # `id` and `display_name` are set explicitly above; carrying the
-                # source's would name the new mention after the old entity.
+                # `id` and `display_name` are set above, not copied from the source.
                 "mid": f"{args.new_id}@{row['sec']}",
                 "props": {k: v for k, v in row["props"].items()
                           if k not in ("id", "display_name")},
@@ -183,9 +132,7 @@ def _write(tx, args, grouped: dict, edges: list[dict]) -> tuple[int, int, int]:
         ).single()["n"]
     moved = 0
     for row in edges:
-        # A SELF-EDGE IS DROPPED, NOT MOVED, as in `merge_duplicates`. An edge
-        # already joining the two of them would become the new entity pointing
-        # at itself.
+        # An edge joining the two is dropped, not moved, or it becomes a self-edge.
         if row["far"] in (args.new_id, args.source):
             continue
         rel = RelationshipType(row["rel_type"])
@@ -199,8 +146,7 @@ def _write(tx, args, grouped: dict, edges: list[dict]) -> tuple[int, int, int]:
             """,
             {"new": args.new_id, "far": row["far"], "props": row["props"]},
         )
-        # DELETED FROM THE SOURCE, not left beside the copy. A split that only
-        # copied would leave the clan still hiring the party.
+        # Deleted from the source, not left beside the copy.
         direction = ("(src)-[r:%s]->(f)" if row["direction"] == "out"
                      else "(f)-[r:%s]->(src)") % rel.value
         tx.run(
@@ -221,12 +167,7 @@ def _write(tx, args, grouped: dict, edges: list[dict]) -> tuple[int, int, int]:
             """,
             {"new": args.new_id, "source": args.source,
              "layer": layer.value if layer else "",
-             # IT SAYS WHERE IT CAME FROM, because every other canon edge does.
-             # The writer stamps the sentence it read the claim out of; this one
-             # was read out of no sentence at all -- a person decided it while
-             # undoing a merge -- and without saying so it sat in the graph
-             # looking exactly like the book's own. The `a canon claim carries
-             # its evidence` invariant found the two that already had.
+             # Stamps its provenance: a person decided it, no sentence of the book did.
              "evidence": f"proposed by split_entity, pulling {args.name!r} out "
                          f"of {args.source}"},
         )
@@ -262,9 +203,7 @@ def main() -> None:
         except ValueError:
             sys.exit(f"{rel} is not a relationship this graph writes")
     if not args.new_id:
-        # THE BOOK'S OWN SLUGIFY, not a local one. Splitting on whitespace left
-        # the apostrophe in `wylie-van-timmel's-lyre`, which is an id no other
-        # part of this graph could have minted.
+        # The book's own slugify, so the id matches what the graph would mint.
         args.new_id = args.source.rsplit(":", 1)[0] + ":" + slugify(args.name)
     surfaces = args.aliases or [args.name]
 

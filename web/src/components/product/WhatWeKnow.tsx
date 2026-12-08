@@ -7,29 +7,10 @@ import { tableAPI, type Known } from '@/lib/api'
 import { SOURCE, SOURCE_GLYPH, SOURCE_WORD } from '@/lib/palette'
 
 /**
- * What the table has been told, searched and quoted back.
- *
- * NO MODEL IN THE LOOP. These are the passages the players were actually
- * shown, in the book's own words. A generated summary here would be the one
- * screen where invented prose sits in front of the people least able to check
- * it -- and the retrieval that feeds it is the safe half of a player
- * assistant, not the whole of one.
- *
- * IT IS THE SHARED MEMORY, which is the thing six adults actually lose between
- * sessions. Not "ask the DM's assistant" -- "what did we learn about the
- * burgomaster", answered out of what they heard.
- *
- * AN EMPTY ANSWER SAYS WHY. "Nothing your table has been told about covers
- * that" is a different sentence from "no results", and it is the true one: the
- * book may well cover it.
- *
- * IT DOES NOT NAME ITSELF. `AskOverlay` -- its only mount, since reference
- * became a gesture rather than a page -- puts "What we know" at the top of the
- * panel with the retrieval promise under it, and this component printed the
- * same heading again directly below. Two identical `<h2>`s, one of them
- * invisible to `AskOverlay`'s own test because the child was mocked. Whoever
- * mounts this box is responsible for saying what it is; the box itself starts
- * at the question.
+ * What the table has been told, searched and quoted back: the shared memory.
+ * No model in the loop: invented prose here would sit before the people least
+ * able to check it. An empty answer says why ("nothing your table has been told
+ * covers that"). It does not name itself; whoever mounts it does.
  */
 export function WhatWeKnow({ campaign }: { campaign: string }) {
   const [q, setQ] = useState('')
@@ -85,11 +66,7 @@ export function WhatWeKnow({ campaign }: { campaign: string }) {
         <ul className="mt-3 flex flex-col gap-4">
           {found.passages.map((p) => (
             <li key={p.section_id}>
-              {/* THE FULL GRAMMAR, because this is the screen where the
-                  promise faces a player. It was a colour-only label above a
-                  13px line of app-face text, which made the book's own
-                  sentences and the DM's writing typographically identical --
-                  on the one screen whose entire job is telling them apart. */}
+              {/* The full grammar: here the promise faces a player. */}
               <p className="label">
                 <span
                   className={p.origin === 'campaign' ? SOURCE.yours : SOURCE.book}
@@ -105,9 +82,7 @@ export function WhatWeKnow({ campaign }: { campaign: string }) {
                   {p.heading}
                 </Link>
               </p>
-              {/* QUOTED, NEVER SUMMARISED -- and in the book's own face when
-                  they are the book's words. Trimmed for length only; the link
-                  above goes to the whole of it. */}
+              {/* Quoted, never summarised; book words in the book's face. */}
               <p
                 className={`mt-1 line-clamp-4 ${
                   p.origin === 'campaign'

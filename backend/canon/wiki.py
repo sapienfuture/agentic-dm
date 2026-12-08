@@ -1,10 +1,7 @@
 """Parse Forgotten Realms Wiki content into gazetteer records.
 
-This module is pure: it turns MediaWiki API payloads that somebody else fetched into
-plain data. Nothing here opens a socket, calls an LLM, reads a clock or touches Neo4j --
-`backend/scripts/harvest_gazetteer.py` does the fetching and passes the fetch date in.
-
-The wiki is third-party content under CC-BY-SA; see `LICENCE` and `ATTRIBUTION`.
+Pure: no sockets, LLMs, clocks or Neo4j; `backend/scripts/harvest_gazetteer.py`
+fetches and passes the date in. Wiki text is third-party CC-BY-SA (`LICENCE`).
 """
 
 from __future__ import annotations
@@ -19,10 +16,8 @@ INDEX_PAGE = "Curse of Strahd"
 LICENCE = "CC-BY-SA"
 ATTRIBUTION = "Forgotten Realms Wiki (forgottenrealms.fandom.com), text under CC BY-SA"
 
-#: The `==Index==` subsections of the Curse of Strahd page, mapped onto the project's
-#: entity vocabulary. Keys are wiki headings, values are `EntityType` members -- never
-#: bare strings, so a renamed or removed member breaks here instead of silently
-#: producing an entity type the graph does not know about.
+#: The `==Index==` subsections of the Curse of Strahd page, mapped to `EntityType`
+#: members (never bare strings, so a schema change breaks here, not silently).
 INDEX_SECTION_TYPES: dict[str, EntityType] = {
     "Characters": EntityType.NPC,
     "Creatures": EntityType.MONSTER,
@@ -47,15 +42,13 @@ MULTI_VALUED_FIELDS = (
 )
 INFOBOX_FIELDS = (*SINGLE_VALUED_FIELDS, *MULTI_VALUED_FIELDS)
 
-# A source book can only contain the canon types. Checked at import so a schema change
-# that drops one of them fails loudly here rather than writing an unusable gazetteer.
+# A source book can only contain canon types; checked at import so a schema
+# change fails here rather than writing an unusable gazetteer.
 _NON_CANON = sorted(t.value for t in set(INDEX_SECTION_TYPES.values()) - CANON_ENTITY_TYPES)
 if _NON_CANON:  # pragma: no cover - guards a schema edit, not a runtime path
     raise RuntimeError(f"INDEX_SECTION_TYPES maps to non-canon entity types: {_NON_CANON}")
 
-# An infobox is lead content: it sits above the first section heading. Anything further
-# down that happens to look like one (`{{Appearances}}`) is not an infobox, and a page
-# with nothing above the first heading simply has none.
+# An infobox is lead content, above the first section heading.
 _HEADING = re.compile(r"^==", re.M)
 _P_TEMPLATE = re.compile(r"\{\{P\|(.*?)\}\}")
 _LINK = re.compile(r"\[\[([^\[\]]+)\]\]")
@@ -92,11 +85,7 @@ class WikiPage:
 
 
 def split_top_level(text: str, separator: str = "|") -> list[str]:
-    """Split on `separator` occurrences that are not nested inside `[[…]]` or `{{…}}`.
-
-    Infobox values routinely contain `[[Target|display]]`, so a naive `split("|")`
-    corrupts them -- the same goes for commas inside a piped link's display text.
-    """
+    """Split on `separator` occurrences that are not nested inside `[[…]]` or `{{…}}`."""
     parts: list[str] = []
     buf: list[str] = []
     depth = 0
@@ -143,8 +132,7 @@ def strip_markup(value: str) -> str:
 def split_values(value: str) -> list[str]:
     """Split a multi-valued infobox field into cleaned, de-duplicated values.
 
-    Real pages separate values with commas *and* with `<br/>`, so both count. References
-    go first because their page ranges (`|11-12,181,221`) are full of commas.
+    Commas and `<br/>` both separate; refs go first (their page ranges hold commas).
     """
     text = _LINE_BREAK.sub(",", _REF.sub("", value))
     values: list[str] = []
@@ -156,11 +144,7 @@ def split_values(value: str) -> list[str]:
 
 
 def _section_bodies(wikitext: str, level: int) -> list[tuple[str, str]]:
-    """Return (heading, body) for each heading at `level`.
-
-    A body runs to the next heading of the same or higher rank, so a `==Index==` body
-    keeps its `===Characters===` subsections instead of stopping at the first of them.
-    """
+    """Return (heading, body) for each heading at `level`; a body keeps its subsections."""
     marks = "=" * level
     heading = re.compile(rf"^{marks}(?!=)\s*(.+?)\s*{marks}\s*$", re.M)
     terminator = re.compile(rf"^={{2,{level}}}(?!=)", re.M)
@@ -207,11 +191,7 @@ def _named_params(template_body: str) -> dict[str, str]:
 
 
 def parse_index(wikitext: str) -> list[IndexEntry]:
-    """Read the `==Index==` section of the Curse of Strahd page.
-
-    Subsections outside `INDEX_SECTION_TYPES` (`===Trivia===`, `===Connections===`) are
-    not entity categories and are skipped rather than guessed at.
-    """
+    """Read the `==Index==` section; subsections outside `INDEX_SECTION_TYPES` are skipped."""
     index_section = ""
     for title, body in _section_bodies(wikitext, 2):
         if title.strip().lower() == "index":
@@ -256,9 +236,8 @@ def _parse_index_row(
 def parse_infobox(wikitext: str) -> dict[str, str]:
     """Return the raw parameters of a page's lead infobox template.
 
-    Maintenance templates (`{{Otheruses4|…}}`, `{{Split|…}}`) sit above the infobox but
-    carry positional arguments, so "the first lead template with several named
-    parameters" picks the infobox out without a hardcoded list of template names.
+    The first lead template with several named parameters: maintenance templates
+    above it are positional, so no hardcoded template list is needed.
     """
     heading = _HEADING.search(wikitext)
     lead = wikitext[: heading.start()] if heading else wikitext
@@ -280,8 +259,7 @@ def parse_redirect(wikitext: str) -> str | None:
 def parse_cited_pages(basicrefs: str) -> list[str]:
     """Pull Curse of Strahd page citations out of an infobox `basicrefs` value.
 
-    `{{Cite book/Curse of Strahd|45-46}}` cites pages 45-46; citations of other books
-    are somebody else's page numbering and are dropped.
+    Citations of other books use their own page numbering and are dropped.
     """
     pages: list[str] = []
     for args in _COS_CITE.findall(basicrefs):
@@ -295,9 +273,7 @@ def parse_cited_pages(basicrefs: str) -> list[str]:
 def parse_pages_response(payload: dict) -> dict[str, WikiPage]:
     """Turn one batched `action=query` response into pages keyed by *requested* title.
 
-    MediaWiki normalises titles it was asked for (`bag of tricks` -> `Bag of tricks`),
-    so the response is re-keyed by the title the caller asked about; otherwise the join
-    back onto the index silently loses every entry the wiki capitalised.
+    MediaWiki normalises titles, so re-keying keeps the join back onto the index intact.
     """
     query = payload.get("query", {})
     requested_by_returned = {n["to"]: n["from"] for n in query.get("normalized", [])}
@@ -324,9 +300,7 @@ def parse_pages_response(payload: dict) -> dict[str, WikiPage]:
 def _entry_aliases(index_entry: IndexEntry, infobox: dict[str, str]) -> list[str]:
     """Recorded aliases only: the index's display form and the infobox `aliases` field.
 
-    Nothing inferred. `titles` ("Lord", "Duchess of Daggerford") and the `othernames`
-    used by non-person infoboxes are captured as data but are not alias keys -- matching
-    a candidate on a bare honorific is exactly the junk-laundering to avoid.
+    `titles` and `othernames` are data, not alias keys: a bare honorific is junk.
     """
     aliases: list[str] = []
     candidates = [index_entry.display or ""] + split_values(infobox.get("aliases", ""))

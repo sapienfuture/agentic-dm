@@ -1,12 +1,6 @@
-"""Who a person is, as distinct from what they may reach.
+"""Who a person is, as distinct from what they may reach (that is `auth.py`).
 
-`auth.py` answers "may this credential read the books at all", and its answer
-is a DM's key. This answers "which person is this", which is the question a
-character sheet needs and a shared key cannot answer.
-
-SCRYPT FROM THE STDLIB, NOT A NEW DEPENDENCY. The alternative is argon2-cffi,
-which is better in the abstract and not better enough to add a wheel to a
-project whose whole password surface is one login form for a table of nine.
+Passwords use stdlib scrypt rather than a new dependency.
 """
 
 from __future__ import annotations
@@ -16,8 +10,7 @@ import hmac
 import os
 import secrets
 
-#: Deliberately slow. n=2^14 is ~50ms on the deployment's hardware, which is
-#: nothing on a login and a great deal across a stolen table of hashes.
+#: Deliberately slow: ~50ms per login, costly across a stolen table of hashes.
 SCRYPT_N = 2**14
 SCRYPT_R = 8
 SCRYPT_P = 1
@@ -28,9 +21,8 @@ _SALT_BYTES = 16
 def hash_password(password: str, *, salt: bytes | None = None) -> str:
     """The stored form. `salt` is a seam for tests, never for callers.
 
-    SELF-DESCRIBING, so the parameters travel with the hash. Raising the work
-    factor later must not invalidate every existing row -- `verify_password`
-    reads n, r and p back out of the string it is checking against.
+    Self-describing: n, r and p travel with the hash, so raising the work factor
+    later doesn't invalidate existing rows.
     """
     salt = salt if salt is not None else os.urandom(_SALT_BYTES)
     dk = hashlib.scrypt(
@@ -42,10 +34,8 @@ def hash_password(password: str, *, salt: bytes | None = None) -> str:
 def verify_password(password: str, stored: str) -> bool:
     """Whether this password produced that stored form.
 
-    ANY MALFORMED STORED VALUE IS A NO, not an exception. A half-written row
-    or a hash from a scheme we no longer use must read as a failed login, so
-    the failure surfaces as "wrong password" rather than as a 500 that tells a
-    stranger something about the shape of the database.
+    A malformed stored value is a failed login, never a 500 that leaks the
+    database's shape to a stranger.
     """
     parts = stored.split("$")
     if len(parts) != 6 or parts[0] != "scrypt":
@@ -68,8 +58,6 @@ def verify_password(password: str, stored: str) -> bool:
 def mint_account_token() -> str:
     """A session credential for one account, printed once and stored hashed.
 
-    A DIFFERENT PREFIX FROM `auth.mint_token`, whose `dm-` says what it is.
-    Two credential kinds reach `identify()` and a support conversation about
-    "my key stopped working" goes better when the key says which kind it is.
+    `tbl-` (vs a DM key's `dm-`) so a key says which credential kind it is.
     """
     return f"tbl-{secrets.token_urlsafe(32)}"

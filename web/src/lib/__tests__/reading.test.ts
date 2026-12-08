@@ -1,12 +1,5 @@
-/**
- * Splitting a section into what a reader sees.
- *
- * The book shipped 286 illustrations inside its own prose and the app replaced
- * every one with the string "[illustration]". Restoring them is the first half
- * of image support, and it is a discard to stop rather than a pipeline to
- * build — so the rules for where a figure sits deserve the same care as the
- * text around it.
- */
+/** Splitting a section into what a reader sees, including where the book's
+ *  own illustrations sit. */
 import { describe, expect, it } from 'vitest'
 
 import { readingBlocks } from '@/lib/reading'
@@ -41,8 +34,8 @@ describe('the book’s own figures', () => {
   })
 
   it('leaves an image inside a sentence alone', () => {
-    // Only a figure on its own line is the book placing a plate; anything
-    // inline is part of the sentence and splitting there would break it.
+    // Only a figure on its own line is a plate; an inline one stays in the
+    // sentence.
     const text = 'The sign reads ![image](a.png) and nothing else.'
     expect(readingBlocks(text, 'H')).toEqual([{ kind: 'prose', text }])
   })

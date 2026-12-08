@@ -1,22 +1,12 @@
 #!/usr/bin/env python3
 """Harvest an owned D&D Beyond book into a local markdown cache.
 
-This replaces the vision-transcription stage for good. That stage rendered
-`data/cos.pdf` to page images and asked a vision model to transcribe each one,
-which cost money per run, served exactly one book, and produced markdown whose
-heading levels were assigned essentially at random. The D&D Beyond MCP server
-returns the publisher's own markup, so heading levels, tables and boxed
-read-aloud text arrive intact, and the same reader serves every book the user
-owns.
+Harvest only books you own. Output is markdown plus a JSON sidecar per chapter
+under gitignored `data/`: the text is copyrighted and must never be committed.
+No Neo4j writes, no LLM calls. Sidecars make the walk resumable: a `complete`
+chapter whose character count still matches is skipped without a network call.
 
-Nothing here writes to Neo4j and nothing here calls an LLM. The output is a
-directory of markdown files plus one JSON sidecar per chapter, under a
-gitignored path -- the text is copyrighted and must never be committed.
-
-Resumability is the point of the sidecars. A 25-chapter walk takes minutes of
-browser navigation, so a transient failure on chapter 20 must not cost the
-first nineteen: a chapter whose sidecar says `complete` and whose character
-count still matches the file on disk is skipped without a network call.
+    uv run python -m backend.scripts.harvest_ddb --book dnd/cos
 """
 
 import argparse
@@ -32,44 +22,32 @@ from pathlib import Path
 
 DEFAULT_ROOT = Path("data/ddb")
 
-# Where per-book slug overrides live. These files hold slugs only -- no book
-# text -- so they are committed, unlike everything under `data/`.
+# Slug overrides hold slugs only, no book text, so they are committed (unlike `data/`).
 SLUG_DIR = Path(__file__).parent / "ddb_slugs"
 
-# The MCP server renders D&D Beyond's 404 page like any other page, so a wrong
-# slug comes back as a successful call whose body says this. There is no status
-# code to check: this string is the only signal.
+# A wrong slug returns a successful call with the 404 page; this string is the only signal.
 PAGE_NOT_FOUND = "Page Not Found"
 
-# `readBook`'s own default block size. Matching it means the pagination loop is
-# exercised on exactly the chapters the server would have truncated anyway.
+# `readBook`'s own default block size.
 DEFAULT_PAGE_SIZE = 50000
 
-# The two-line preamble every readBook response carries: "# <book> / <chapter>"
-# then "URL: ...".
+# The two-line preamble of every readBook response.
 _HEADER_LINES = 2
 
-# Emitted only when a final block started at a non-zero offset -- i.e. on the
-# last block of a paginated read. Matched after the header's trailing blank
-# line has been removed, which is why it is not itself newline-prefixed.
+# On the last block of a paginated read; matched after the header's blank line is gone.
 _RANGE_NOTE = re.compile(r"\A\[Characters \d+-\d+ of \d+\. End of chapter\.\]\n\n\n")
 
-# Emitted whenever a block was cut short. The numbers are character positions
-# in the chapter's fully rendered markdown, which is what makes exact
-# reassembly checkable: the parts must sum to the stated total.
+# On a truncated block. Character positions, so parts must sum to the stated total.
 _TRUNCATION = re.compile(
     r"\n\n\[Content truncated: characters (\d+)-(\d+) of (\d+) total rendered "
     r"characters\. To continue, call [^\]]*\]\Z"
 )
 
-# A slug is lowercase alphanumerics joined by single hyphens. Apostrophes are
-# dropped rather than hyphenated -- D&D Beyond spells chapter 11
-# "van-richtens-tower", not "van-richten-s-tower".
+# Apostrophes are dropped, not hyphenated, as D&D Beyond does ("van-richtens-tower").
 _APOSTROPHES = re.compile(r"[’']")
 _NON_SLUG = re.compile(r"[^a-z0-9]+")
 
-# "Ch. 4: Castle Ravenloft" -> "Castle Ravenloft". Appendices keep their
-# prefix, because their slugs do too ("appendix-b-death-house").
+# "Ch. 4: Castle Ravenloft" -> "Castle Ravenloft". Appendices keep their prefix, as slugs do.
 _CHAPTER_PREFIX = re.compile(r"^ch\.?\s*\d+\s*[:.]\s*", re.IGNORECASE)
 
 _TOC_HEADING = re.compile(r"^###\s+(?!#)(.+?)\s*$", re.MULTILINE)
@@ -79,9 +57,7 @@ _CONTENTS = re.compile(r"^##\s+Contents\s*$", re.MULTILINE | re.IGNORECASE)
 # `book_slug` is a path ("dnd/cos"), so it cannot name a file directly.
 _PATH_SEP = re.compile(r"[/\\]+")
 
-# (book_slug, chapter_slug, offset, limit) -> rendered block. Async so the
-# production reader can hold one MCP session open across the whole walk;
-# tests pass a plain coroutine and never touch the network.
+# (book_slug, chapter_slug, offset, limit) -> rendered block. Tests pass a plain coroutine.
 Reader = Callable[[str, str | None, int, int], Awaitable[str]]
 
 
@@ -89,10 +65,8 @@ Reader = Callable[[str, str | None, int, int], Awaitable[str]]
 class TocGroup:
     """One `###` entry in a table of contents, with its bullet children.
 
-    A group is usually a chapter whose children are in-page anchors ("Special
-    Events"). Sometimes -- "Appendices" -- the group is a container with no
-    page of its own and the children are the real chapters. Which one it is
-    cannot be read off the text, so `harvest` finds out by asking.
+    Usually a chapter with in-page anchors; sometimes ("Appendices") a container whose
+    children are the chapters. The text can't tell which, so `harvest` asks.
     """
 
     title: str
@@ -128,10 +102,7 @@ def slug_filename(book_slug: str) -> str:
 def derive_slug(title: str) -> str:
     """Guess a chapter's URL slug from its table-of-contents title.
 
-    Right for 24 of Curse of Strahd's 25 chapters. The twenty-fifth, whose
-    title is "Foreword" and whose slug is "foreword-ravenloft-revisited", is
-    why `overrides` exists -- no derivation recovers words that are not in the
-    title.
+    Not always right (e.g. a foreword whose slug has words not in its title): see `overrides`.
     """
     stripped = _CHAPTER_PREFIX.sub("", title)
     return _NON_SLUG.sub("-", _APOSTROPHES.sub("", stripped).lower()).strip("-")
@@ -140,8 +111,7 @@ def derive_slug(title: str) -> str:
 def parse_toc(markdown: str) -> list[TocGroup]:
     """Read a book's table of contents into groups of chapter candidates.
 
-    Only the part after the `## Contents` heading is considered when that
-    heading is present, so the marketing blurb above it cannot mint chapters.
+    Only text after `## Contents` counts, so the blurb above can't mint chapters.
     """
     contents = _CONTENTS.search(markdown)
     body = markdown[contents.end():] if contents else markdown
@@ -163,11 +133,7 @@ def is_missing_page(text: str) -> bool:
 def strip_block(text: str) -> Block:
     """Remove a readBook response's framing, keeping the rendered text exactly.
 
-    The slices returned across a paginated read are exact substrings of one
-    rendered chapter, so they concatenate back into it byte for byte -- but
-    only if the framing is removed by matching the known strings rather than
-    by stripping whitespace. A slice can legitimately begin or end with a
-    newline, and losing it would shift every later offset.
+    Strips known strings, never whitespace: slices must concatenate byte for byte.
     """
     lines = text.split("\n")
     body = "\n".join(lines[_HEADER_LINES:])
@@ -196,10 +162,8 @@ async def read_chapter(
 ) -> tuple[str, int]:
     """Read one chapter to completion, paging until the server stops truncating.
 
-    Returns the full markdown and the number of calls it cost. The server
-    states the chapter's total character count in every truncation notice, so
-    the reassembled text is checked against it; a mismatch means the page
-    re-rendered differently between calls and the result is not trustworthy.
+    Returns the markdown and the call count. The text is checked against the stated
+    total; a mismatch means the page re-rendered between calls.
     """
     parts: list[str] = []
     offset = 0
@@ -231,17 +195,8 @@ async def read_chapter(
 def exit_code(manifest: dict) -> int:
     """0 only when every chapter in the table of contents actually landed.
 
-    UNRESOLVED FAILS THE RUN, exactly as `failed` does, and for a stronger
-    reason: `failed` means the page was found and the fetch broke, which is
-    loud. Unresolved means the chapter was never located at all, so the book is
-    quietly short one chapter and every count downstream still looks
-    self-consistent. Keys from the Golden Vault sat in the graph missing its
-    Introduction -- the chapter defining the Golden Vault itself, and the only
-    place Meera Raheer or the rival-crew rules appear -- because this returned
-    0 and the warning printed above it scrolled past.
-
-    A named function rather than an expression inside `main` so it can be
-    tested without a network or an argv.
+    Unresolved fails the run like `failed`: a never-located chapter leaves the book
+    quietly short and every downstream count still looks consistent.
     """
     return 1 if manifest["failed"] or manifest["unresolved"] else 0
 
@@ -257,9 +212,7 @@ def load_overrides(book_slug: str, path: Path | None = None) -> dict[str, str]:
 def cached_record(out_dir: Path, slug: str) -> ChapterRecord | None:
     """Return the sidecar for an already-complete chapter, else None.
 
-    The character count is re-checked against the file rather than trusted,
-    so a half-written markdown file from a killed run is re-fetched instead
-    of being silently accepted as the chapter.
+    The character count is re-checked, so a half-written file is re-fetched.
     """
     sidecar = out_dir / f"{slug}.json"
     markdown = out_dir / f"{slug}.md"
@@ -277,11 +230,7 @@ def cached_record(out_dir: Path, slug: str) -> ChapterRecord | None:
 
 
 def write_chapter(out_dir: Path, record: ChapterRecord, markdown: str) -> None:
-    """Write a chapter and its sidecar, markdown first.
-
-    Order matters for resumability: the sidecar is the completeness claim, so
-    it must not exist before the text it describes.
-    """
+    """Write a chapter, then its sidecar: the sidecar claims completeness."""
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{record.slug}.md").write_text(markdown)
     (out_dir / f"{record.slug}.json").write_text(json.dumps(asdict(record), indent=2) + "\n")
@@ -298,11 +247,8 @@ async def harvest(
 ) -> dict:
     """Walk a book's table of contents and cache every chapter it can resolve.
 
-    A `###` group is tried as a chapter first. If its slug 404s, its bullet
-    children are tried instead -- which is how "Appendices" yields six
-    chapters and no page of its own. Groups that resolve to nothing are
-    reported rather than skipped silently, because a missing chapter is
-    exactly the kind of loss this corpus exists to avoid.
+    A `###` group is tried as a chapter first, then its children if it 404s.
+    Groups that resolve to nothing are reported, never skipped silently.
     """
     overrides = overrides or {}
     toc = parse_toc(await reader(book_slug, None, 0, page_size))
@@ -320,11 +266,7 @@ async def harvest(
     async def take(title: str) -> str:
         """Cache one chapter, returning what happened.
 
-        `"duplicate"` deliberately does not count as resolving a group. Curse
-        of Strahd's "Poster Map" entry lists a bullet called "Castle
-        Ravenloft", which derives the slug of chapter 4 -- a real page, but
-        not this group's page. Treating that as a resolution would report a
-        group as harvested when nothing of it was.
+        `"duplicate"` does not resolve a group: a child can derive another chapter's slug.
         """
         nonlocal probe_calls
         slug = overrides.get(title) or derive_slug(title)
@@ -389,9 +331,7 @@ async def harvest(
 class MCPReader:
     """A `Reader` backed by one long-lived `dndbeyond` MCP session.
 
-    One session per harvest, not one per chapter: the server drives a real
-    browser, and paying its startup and D&D Beyond's login check 25 times over
-    would dominate the run.
+    One session per harvest: the server drives a real browser with a login check.
     """
 
     def __init__(self, command: str, args: list[str]) -> None:

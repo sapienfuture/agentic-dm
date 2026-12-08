@@ -3,56 +3,12 @@
     uv run python -m backend.scripts.measure_citations --dry-run
     uv run python -m backend.scripts.measure_citations --apply
 
-THE LAST UNCHECKED LINK. `homebrew.py` has said so in its own docstring since
-it was written: "Nothing here confirms that a `from_canon` claim is supported
-by the passage it cites." Two links either side of it are now checked --
-`cited_sections` refuses a citation pointing at a slot that was never shown,
-and `split_by_origin` re-files a claim whose cite lands on the DM's own prose
-rather than on the book. Both of those were written after a real failure. This
-measures the one still standing on trust.
+Measures the last unchecked link: whether a cited passage supports its claim.
+Two failures reported apart: a claim the book never makes (the split leaks) and
+a real claim on the wrong passage (the numbering does). The judge sees only the
+claim and passage and must answer "no" when unsure.
 
-WHAT A CITATION IS FOR. The card says it in as many words: "Each cites a
-passage. A pointer for you to check, not a proof." That framing is honest only
-if the pointer usually points somewhere useful. A DM at a table does not chase
-every `[6]`; they read the green list and believe it, and the citation's whole
-job is to make that belief checkable rather than blind. So the number that
-matters is how often the pointer survives being followed.
-
-TWO FAILURES, NOT ONE, AND THEY ARE NOT WORTH THE SAME. A claim the book never
-makes anywhere is an invention wearing a citation. A claim the book DOES make,
-attached to the wrong passage, is a filing error -- the DM who follows it finds
-nothing, but the fact is real and some other shown passage carries it. Reported
-apart, because the first would mean the split is leaking and the second would
-mean the numbering is.
-
-THE JUDGE IS SHOWN THE PASSAGE AND THE CLAIM AND NOTHING ELSE. Not the body it
-came from, not the subject, not the other passages -- those are what let a
-judge reconstruct the writer's reasoning and agree with it. It is asked to
-refute, and told to answer "no" when unsure, because a support measurement that
-rounds uncertainty up is measuring its own agreeableness.
-
-WHAT THE FIRST RUN SAID, so a later one has something to move against: 47
-claims, 96% supported by the passage they cite (95% CI 86-99%), nothing citing
-a slot that was never shown. All three gates passed, so no gate was built --
-this link was the one still standing on trust and it turned out to be holding.
-
-READ THE TWO FAILURES BEFORE TRUSTING THE 96%. One is a COMPOUND claim -- "the
-Lords' Alliance controls Revel's End, and the prison has 75 guards on
-eight-hour shifts" -- where the cite covers the first half and the second half
-lives elsewhere. One citation was asked to carry two facts.
-
-The other WAS an artifact of this script and is fixed here. `Castle Ravenloft
--CONTAINS-> Tower Roof` is a claim the model took from the graph EDGES in its
-context, and the judge saw passages only -- so it could not be supported by
-construction, and "unsupported anywhere" read high by however many edge-derived
-claims a run turned up. The relationships a generation was shown are now part
-of what the judge reads for that question, which is what the generation
-actually had in front of it. The FIRST judgement is unchanged and still asks
-only about the cited passage: a claim citing `[6]` is a claim about `[6]`, and
-letting an edge elsewhere rescue it would measure something else.
-
-COSTS MONEY, so `--dry-run` is the default and prints the plan, and the cap is
-enforced in the loop rather than hoped for.
+Paid: `--dry-run` is the default and prints the plan; the cap is enforced in the loop.
 """
 
 from __future__ import annotations
@@ -75,11 +31,8 @@ from backend.core.pricing import Usage, estimate
 
 DEFAULT_REPORT = Path("evals/baselines/citation-measurement.json")
 
-#: Twenty subjects rather than the ten `measure_manifest` uses, because this
-#: counts CLAIMS and not generations -- three or so per card, so ten subjects
-#: would resolve nothing. Half are reused verbatim from that file so the two
-#: measurements can be read against each other; the rest are the same kind of
-#: ask, and none was chosen for how well it is expected to go.
+#: Twenty subjects (this counts claims, not generations); half reused verbatim from
+#: `measure_manifest` so the two read against each other. None chosen for outcome.
 SUBJECTS = [
     ("kftgv", "scene", "a sea battle on the voyage to Revel's End"),
     ("kftgv", "scene", "a storm that scatters the crew during the trek to the prison"),
@@ -103,9 +56,7 @@ SUBJECTS = [
     ("cos", "scene", "the party's first sight of Castle Ravenloft"),
 ]
 
-#: Written down BEFORE the run. A threshold chosen after seeing the number is
-#: not a threshold, and this file exists because an unmeasured assumption in
-#: exactly this area shipped to a DM's table.
+#: Written down before the run: a threshold chosen after the number is not one.
 GATES = {
     "supported_rate": (
         0.90,
@@ -127,8 +78,7 @@ GATES = {
     ),
 }
 
-#: A hard stop, not a suggestion. Twenty generations plus a judge call per
-#: claim, plus a second judge call per claim that fails the first.
+#: A hard spending stop: generations plus one or two judge calls per claim.
 DEFAULT_CAP_USD = 2.00
 
 _CITE = re.compile(r"\[(\d+)\]")
@@ -163,9 +113,7 @@ def wilson(hits: int, n: int) -> tuple[float, float]:
 async def judge(client, model: str, passage: str, claim: str) -> tuple[bool, str, Usage]:
     """One claim against one passage. Returns `(supported, why, usage)`.
 
-    A response that will not parse counts as UNSUPPORTED, not as a skip. The
-    measurement is of how often a citation survives checking, and a check that
-    could not be completed did not survive.
+    An unparseable response counts as unsupported, not a skip.
     """
     response = await client.chat.completions.create(
         model=model,
@@ -236,9 +184,7 @@ async def main() -> None:
         shown = canon_context.apply(retrieval, canon_context.Depth())
         text_of = {p.section_id: p.text for p in shown.passages}
         slots = by_slot(list(card.sources))
-        # Only what the split still calls canon. A claim it re-filed is not a
-        # claim about the book, and judging it against a canon passage would
-        # count a defect this project already fixed.
+        # Only what the split still calls canon; re-filed claims are not about the book.
         canon_claims, _yours = split_by_origin(card.from_canon, card.sources)
 
         for claim in canon_claims:
@@ -262,16 +208,11 @@ async def main() -> None:
             spent += estimate(args.model, usage).usd or 0.0
             row.update(supported=supported, why=why)
 
-            # Only for a claim that failed: is the BOOK wrong about it, or just
-            # the pointer? Two different defects and only one of them is the
-            # split leaking.
+            # For a failed claim: is the book wrong about it, or just the pointer?
             if supported:
                 row["anywhere"] = True
             else:
-                # THE EDGES TOO, because they were in the model's context and a
-                # claim drawn from one is not an invention. What this asks is
-                # "did the graph put this in front of it anywhere", and the
-                # graph speaks in both prose and relationships.
+                # The edges too: they were in the model's context.
                 everything = "\n\n".join(
                     [p.text for p in shown.passages if p.origin == "canon"]
                     + [canon_context.render(shown, max_edges=canon_context.Depth().max_edges)]
@@ -307,9 +248,7 @@ async def main() -> None:
     print(line("cite resolves nowhere", unresolvable, "unresolvable_cite_rate", False))
     print(f"  {'right fact, wrong pointer':26s} {misfiled:3d}/{total:<3d}")
 
-    # EVERY FAILURE IS PRINTED, not summarised into a rate. A number decides
-    # whether to act; the claims decide what to do, and this project has twice
-    # found the useful thing by reading the cases rather than the total.
+    # Every failure is printed: the rate decides whether to act, the cases what to do.
     failures = [r for r in rows if not r["supported"]]
     if failures:
         print(f"\n{len(failures)} to read by hand:")
