@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from backend.canon.aliases import normalize
 from backend.canon.lookup import CANON_PLANE, EDGES, MENTIONS, type_labels
-from backend.canon.retrieval import BY_ALIAS
+from backend.canon.retrieval import BY_ALIAS, book_prefix
 from backend.core.database import read_only_session
 
 #: What one call may return; a model reads the first few rows of a long list.
@@ -62,7 +62,7 @@ def resolve(name: str, plane: str = CANON_PLANE,
                     "plane": plane,
                     # Scoped to the session's book, so no cross-book entity
                     # reaches the subgraph.
-                    "book": book,
+                    "book": book_prefix(book),
                     "campaign_prefix": None,
                 },
             )
@@ -88,6 +88,8 @@ def expand(entity_id: str, limit: int = DEFAULT_LIMIT,
     Both directions, with `direction` so the arrow is written the right way.
     Accepted first, then proposed, so a truncated list shows facts before guesses.
     """
+    if book and not entity_id.startswith(book_prefix(book)):
+        return Result(())
     with read_only_session() as session:
         rows = [
             dict(record)
@@ -96,7 +98,7 @@ def expand(entity_id: str, limit: int = DEFAULT_LIMIT,
     if book:
         # Kept inside the session's book (filtered here, since `EDGES` is the
         # lookup's), so an edge's far end cannot pull another book into the subgraph.
-        rows = [r for r in rows if str(r.get("other_id", "")).startswith(f"{book}:")]
+        rows = [r for r in rows if str(r.get("other_id", "")).startswith(book_prefix(book))]
     rows.sort(key=lambda r: (r.get("status") != "accepted", str(r.get("other"))))
     return _bounded(rows, limit)
 
