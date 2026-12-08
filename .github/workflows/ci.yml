@@ -168,6 +168,8 @@ jobs:
         env:
           BASELINE: ${{ hashFiles('evals/baselines/rules-first-hit-blended.json') != '' && 'evals/baselines/rules-first-hit-blended.json' || '' }}
       - name: Print the saved runs (ids and outcomes only), so a baseline can be copied from the log
+        # Also when the gate fails: a RISE fails it, and that is when a baseline is copied.
+        if: always()
         run: cat rules-run.json rules-run-blended.json
       - uses: actions/upload-artifact@v4
         if: always()

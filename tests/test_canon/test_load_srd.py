@@ -21,7 +21,8 @@ def _wipe(session):
                 {"p": PREFIX}).consume()
     # An alias is global; drop only the ones this file wrote and nothing answers to.
     session.run(
-        "MATCH (a:Alias) WHERE a.name IN ['Fireball', 'Blinded', 'Blinded [Condition]'] "
+        "MATCH (a:Alias) WHERE a.name IN ['Fireball', 'Blinded', 'Blinded [Condition]', "
+        "'Potions of Healing', 'Potion of Healing', 'Tiers of Play', 'Tier of Play'] "
         "AND NOT (a)-[:ALIAS_OF]->() DETACH DELETE a").consume()
 
 
@@ -119,3 +120,24 @@ def test_the_same_name_in_two_chapters_keeps_a_plain_id_in_each(session):
     write(report, DOCUMENTS["srd52"], prefix=PREFIX)
     assert _section_ids(session) == {
         f"{PREFIX}:spells/resistance", f"{PREFIX}:rules-glossary/resistance"}
+
+
+def test_a_plural_item_name_answers_to_its_singular_too(session):
+    """`Potions of Healing` is the entry; a player asks about a Potion of Healing."""
+    report = Report(chapters=["Magic Items"], entries=[
+        Entry("Potions of Healing", "ITEM", "Magic Items", 1, "Glows red.")])
+    write(report, DOCUMENTS["srd52"], prefix=PREFIX)
+    names = {r["n"] for r in session.run(
+        "MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity) WHERE e.id STARTS WITH $p "
+        "RETURN a.name AS n", {"p": PREFIX})}
+    assert names == {"Potions of Healing", "Potion of Healing"}
+
+
+def test_only_an_item_gets_a_singular_name(session):
+    report = Report(chapters=["Rules Glossary"], entries=[
+        Entry("Tiers of Play", "RULE", "Rules Glossary", 1, "Levels.")])
+    write(report, DOCUMENTS["srd52"], prefix=PREFIX)
+    names = {r["n"] for r in session.run(
+        "MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity) WHERE e.id STARTS WITH $p "
+        "RETURN a.name AS n", {"p": PREFIX})}
+    assert names == {"Tiers of Play"}

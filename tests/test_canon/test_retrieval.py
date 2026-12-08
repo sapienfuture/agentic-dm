@@ -641,10 +641,9 @@ class TestRetrievingFromTheGraph:
         assert found.path == PATH_GRAPH
         assert found.score is None
 
-    def test_the_section_id_matches_the_one_the_write_path_minted(self, written):
-        """`_section_id` rebuilds the id from parts rather than reading it, so
-        the format has to be pinned against real sections in the graph."""
-        rebuilt = set(
+    def test_every_cited_section_id_names_a_real_section(self, written):
+        """Every cited id must name a real section in the graph."""
+        cited = set(
             CanonRetriever(book="pytest").retrieve(f"Who is {named('Donavich')}?").section_ids
         )
         real = {
@@ -653,7 +652,7 @@ class TestRetrievingFromTheGraph:
                 "MATCH (s:Section {chapter_slug:$c}) RETURN s.id AS id", {"c": CHAPTER}
             )
         }
-        assert rebuilt and rebuilt <= real
+        assert cited and cited <= real
 
     def test_the_loudest_section_ranks_first_even_when_the_book_puts_it_later(self, written):
         """Section 1 names the priest twice; section 0 names him once.
