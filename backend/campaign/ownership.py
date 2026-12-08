@@ -11,10 +11,13 @@ OWNER_OF = """
 MATCH (c:Campaign {slug:$slug}) RETURN coalesce(c.owner, '') AS owner
 """
 
+# Lock first, then look: a WHERE checked before the lock let a racing claim overwrite.
 CLAIM = """
 MATCH (c:Campaign {slug:$slug})
-WHERE c.owner IS NULL OR c.owner = ''
-SET c.owner = $reader
+SET c._claiming = true
+REMOVE c._claiming
+WITH c
+SET c.owner = CASE WHEN coalesce(c.owner, '') = '' THEN $reader ELSE c.owner END
 RETURN c.owner AS owner
 """
 
@@ -36,9 +39,9 @@ def owner_of(tx, slug: str) -> str:
 
 
 def claim(tx, slug: str, reader: str) -> str:
-    """Record this reader as the owner if nobody holds it yet.
+    """Record this reader as the owner if nobody holds it yet; return who owns it now.
 
-    First write wins; MATCH not MERGE, so a slug typo cannot create a table.
+    First commit wins; MATCH not MERGE, so a slug typo cannot create a table.
     """
     if not reader:
         return ""
