@@ -120,5 +120,5 @@
   "backend/transcript/__init__.py": 0.467,
   "backend/transcript/models.py": 0.185,
   "backend/transcript/parser.py": 0.162,
-  "scripts/check_no_weakening.py": 0.123
+  "scripts/check_no_weakening.py": 0.102
 }
