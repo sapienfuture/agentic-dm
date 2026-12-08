@@ -27,7 +27,7 @@ Deeper prompt: ran
 | 3 | Solo play screen | DM chat moves from the Lab into Play beside the Party sheet and a dice tray; rolls are real; HP and conditions change only through the sheet | In a 30-minute solo test session, every roll and HP change in chat matches the sheet's log |
 | 4 | Maps in solo play | The DM uses maps and pins for places and combat positions | The DM's description of where things are matches the pins in a test scene |
 
-Design guard for other game systems: game-system specifics (rule books, sheet fields, conditions, dice) live in one place per system; each campaign names its system. Only D&D 5e is built now.
+Design guard for other game systems: game-system specifics (rule books, sheet fields, conditions, dice) live in one place per system; each campaign names its system. 13th Age 2e comes first and D&D 5e second; add no others.
 
 ## After the solo game
 

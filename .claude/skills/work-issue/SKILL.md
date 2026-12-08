@@ -25,7 +25,7 @@ Restate the issue's **Done when** and **Verify by**; if missing, work them out a
 
 ## 3. Build
 
-- Branch `claude/<n>-<short-slug>` cut from the latest `origin/main`, or this session's designated branch.
+- Branch `claude/<n>-<short-slug>` cut from the latest `origin/main`, or this session's designated branch. If the issue or brief names a green, unmerged parent PR, branch from the parent instead; when it merges, merge main in. Never rebase or force-push a pushed branch.
 - Behavior change or bug: `test-driven-development`, failing test first.
 - Broken and unexplained: `debugging-and-error-recovery`.
 - Keep to the issue. Note anything else as a follow-up; don't fix it here.

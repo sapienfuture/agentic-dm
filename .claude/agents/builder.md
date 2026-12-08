@@ -20,7 +20,10 @@ You build exactly one approved piece for agentic-dm. Read `AGENTS.md` first and 
 - Rules, DM-agent, `backend/player/`, access or protected-action changes: run the `skeptic` agent via `doubt-driven-development` and put the verdict in the PR.
 - Commit as you go; push once the piece is ready, to your own `claude/*` branch. Open the PR as a **draft**, starting with the project's PR attribution lines. Never merge, auto-merge, add labels, force-push or push to `main`.
 - Paid runs over a whole book or corpus, deploys, access changes, and deleting campaign or canon data are not yours. List each under "Waiting on a go" and stop.
-- If CI fails in setup (install, network, runner, Neo4j service), re-run it once; if it fails the same way, stop and tell the coordinator once.
+- If CI fails in setup (install, network, runner, Neo4j service), don't re-run or push; check main, and if main failed the same way, tell the coordinator once and stop.
+- Stacked builds: when the brief names a green, unmerged parent PR, branch from the parent; when the parent merges, merge main in. Never rebase or force-push a pushed branch.
+- Time box: when tuning or an experiment stalls short of its target, stop and hand back the honest score with options.
+- Default to one PR for the piece, not one per area.
 
 ## Hand back (about 200 words)
 

@@ -17,8 +17,9 @@ You find where something is handled in the agentic-dm repo and report locations 
 ## How to work
 
 1. Search with several spellings and conventions (camelCase, snake_case, Cypher, YAML, docs) so nothing is missed.
-2. Open a file only to confirm a hit is real. Don't report what you didn't confirm.
-3. Reply with only this, nothing before or after:
+2. For "is X still used?" questions, check the import graph (grimp or ast), not a one-line grep (a multi-line import fooled grep).
+3. Open a file only to confirm a hit is real. Don't report what you didn't confirm.
+4. Reply with only this, nothing before or after:
 
 ```
 backend/canon/passage.py:42  short-tag
