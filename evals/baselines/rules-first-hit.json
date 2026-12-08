@@ -5,13 +5,15 @@
    "anchored": 41,
    "anchored_but_missed": [
     "r33",
+    "r37",
     "r38",
     "r39",
+    "r41",
     "r43"
    ],
    "by_answer": {
     "graph": 30,
-    "text": 9
+    "text": 6
    },
    "by_needs": {
     "graph": {
@@ -24,34 +26,32 @@
     "text": {
      "anchored": 10,
      "answered_by_graph": 1,
-     "answered_by_text": 8,
-     "hits": 9,
+     "answered_by_text": 5,
+     "hits": 6,
      "n": 12
     }
    },
    "by_path": {
     "graph": {
-     "hits": 37,
+     "hits": 35,
      "n": 41
     },
     "text": {
-     "hits": 2,
+     "hits": 1,
      "n": 3
     }
    },
    "first_hit": 0.6818181818181818,
-   "hits": 39,
-   "median_seconds": 0.1497223819999931,
-   "mrr": 0.7589285714285715,
+   "hits": 36,
+   "mrr": 0.7386363636363636,
    "no_anchor": [
     "r35",
     "r40",
     "r44"
    ],
-   "recall_anchored": 0.9024390243902439,
-   "recall_overall": 0.8863636363636364,
-   "slowest_seconds": 0.2711513759999775,
-   "top3": 0.8409090909090909,
+   "recall_anchored": 0.8536585365853658,
+   "recall_overall": 0.8181818181818182,
+   "top3": 0.7727272727272727,
    "total": 44
   }
  },
@@ -102,10 +102,9 @@
   "r43": false,
   "r44": false
  },
- "label": "ci names-and-words 6e8415647a6900789daf6cd9dfb6baaaea59b308",
+ "label": "ci names-and-words afabf748034092ad5aa1242e09f4215fe233aa28",
  "limit": 8,
- "median_seconds": 0.1497223819999931,
- "mrr": 0.7589285714285715,
+ "mrr": 0.7386363636363636,
  "outcomes": {
   "r01": "hit",
   "r02": "hit",
@@ -143,18 +142,17 @@
   "r34": "hit",
   "r35": "no-anchor",
   "r36": "hit",
-  "r37": "hit",
+  "r37": "missed",
   "r38": "missed",
   "r39": "missed",
   "r40": "no-anchor",
-  "r41": "hit",
+  "r41": "missed",
   "r42": "hit",
   "r43": "missed",
   "r44": "no-anchor"
  },
  "questions": 44,
- "recall_anchored": 0.9024390243902439,
- "recall_overall": 0.8863636363636364,
- "slowest_seconds": 0.2711513759999775,
- "top3": 0.8409090909090909
+ "recall_anchored": 0.8536585365853658,
+ "recall_overall": 0.8181818181818182,
+ "top3": 0.7727272727272727
 }

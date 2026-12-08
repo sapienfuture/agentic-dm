@@ -99,13 +99,13 @@ def summarize(rows: list[dict]) -> dict:
         "top3": sum(1 for r in rows if r.get("top3")) / total if total else 0.0,
         "no_anchor": [r["id"] for r in rows if not r["anchored"]],
         "anchored_but_missed": [r["id"] for r in rows if r["anchored"] and not r["hit"]],
-        # How the question anchored, not which path answered.
         # Wall time per lookup. The median is the typical wait, the slowest the worst.
         "median_seconds": (
             statistics.median(r["seconds"] for r in rows if "seconds" in r)
             if any("seconds" in r for r in rows) else 0.0
         ),
         "slowest_seconds": max((r["seconds"] for r in rows if "seconds" in r), default=0.0),
+        # How the question anchored, not which path answered.
         "by_path": {
             path: {
                 "n": len(group),
@@ -323,6 +323,8 @@ def _run(questions: list[dict], limit: int, embeddings: str | None) -> list[dict
         book = book_of(question)
         if book not in retrievers:
             retrievers[book] = CanonRetriever(limit=limit, book=book, embeddings=switch)
+            # Untimed: the model load and first query plans are paid once at startup.
+            retrievers[book].retrieve(question["question"])
         started = time.perf_counter()
         result = retrievers[book].retrieve(question["question"])
         seconds = time.perf_counter() - started

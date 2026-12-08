@@ -220,3 +220,28 @@ def test_a_question_with_no_gold_counts_as_a_hit_when_nothing_comes_back():
     empty, full = score(question, _result([])), score(question, _result(["a"]))
     assert empty["hit"] is True and full["hit"] is False
     assert summarize([empty])["recall_overall"] == 1.0
+
+
+def test_the_one_time_warm_up_is_not_counted_as_a_lookup(monkeypatch):
+    """Loading the embedding model and planning the first queries happen once per run.
+
+    A running DM pays that at startup, not on every question, so the eval warms each
+    retriever with one untimed lookup and times only the questions themselves.
+    """
+    import time
+
+    from backend.scripts import eval_retrieval
+
+    class Cold(_Retriever):
+        warmed = False
+
+        def retrieve(self, question):
+            if not Cold.warmed:
+                Cold.warmed = True
+                time.sleep(0.3)
+            return super().retrieve(question)
+
+    monkeypatch.setattr(eval_retrieval, "CanonRetriever", Cold)
+    questions = [{"id": "r01", "question": "?", "sections": ["srd52:spells/fireball"]}]
+    rows = eval_retrieval._run(questions, limit=8, embeddings="on")
+    assert len(rows) == 1 and rows[0]["seconds"] < 0.1
