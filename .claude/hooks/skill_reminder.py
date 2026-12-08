@@ -43,6 +43,6 @@ def output():
 if __name__ == "__main__":
     try:
         sys.stdout.write(output())
-    except Exception:  # never block a prompt over a reminder
-        pass
+    except Exception as exc:  # never block a prompt over a reminder
+        sys.stderr.write(f"skill_reminder: {exc}\n")
     sys.exit(0)
