@@ -103,8 +103,8 @@ def test_the_gate_says_so_when_nothing_moved(tmp_path, capsys):
 class _Retriever:
     """Stands in for the graph retriever: the scorer's own flow is under test."""
 
-    def __init__(self, **_):
-        pass
+    def __init__(self, **options):
+        self.options = options
 
     def retrieve(self, _question):
         return _result(["srd52:spells/fireball"])
@@ -134,8 +134,8 @@ def test_the_command_saves_a_run_and_gates_on_it(tmp_path, monkeypatch, capsys):
     assert eval_retrieval.main() == 0
 
     monkeypatch.setattr(eval_retrieval, "CanonRetriever", type(
-        "R", (), {"__init__": lambda self, **_: None,
-                  "retrieve": lambda self, q: _result(["other"])}))
+        "R", (), {"__init__": lambda self, **_options: None,
+                  "retrieve": lambda self, _q: _result(["other"])}))
     assert eval_retrieval.main() == 1
 
 
@@ -146,13 +146,13 @@ def test_the_command_refuses_to_score_when_a_gold_id_names_no_section(
     from backend.scripts import eval_retrieval
 
     monkeypatch.setattr(eval_retrieval, "_missing_gold",
-                        lambda qs: [("r01", "srd52:spells/fireball")])
+                        lambda _questions: [("r01", "srd52:spells/fireball")])
     monkeypatch.setattr(sys, "argv", ["x", "--questions",
                                       str(_write_questions(tmp_path)), "--check-gold"])
     assert eval_retrieval.main() == 1
     assert "srd52:spells/fireball" in capsys.readouterr().out
 
-    monkeypatch.setattr(eval_retrieval, "_missing_gold", lambda qs: [])
+    monkeypatch.setattr(eval_retrieval, "_missing_gold", lambda _questions: [])
     monkeypatch.setattr(eval_retrieval, "CanonRetriever", _Retriever)
     assert eval_retrieval.main() == 0
 
