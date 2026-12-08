@@ -213,3 +213,10 @@ def test_the_command_saves_the_timing_and_enforces_the_budget(tmp_path, monkeypa
     monkeypatch.setattr(sys, "argv", ["x", "--questions", str(questions),
                                       "--max-median", "-1"])
     assert eval_retrieval.main() == 1
+
+
+def test_a_question_with_no_gold_counts_as_a_hit_when_nothing_comes_back():
+    question = _q([], qid="r43")
+    empty, full = score(question, _result([])), score(question, _result(["a"]))
+    assert empty["hit"] is True and full["hit"] is False
+    assert summarize([empty])["recall_overall"] == 1.0

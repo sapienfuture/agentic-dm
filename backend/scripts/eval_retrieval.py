@@ -48,7 +48,8 @@ def hit_path(result: Retrieval, gold: list[str]) -> str:
 def score(question: dict, result: Retrieval) -> dict:
     gold = list(question.get("sections") or [])
     retrieved = result.section_ids
-    hit = any(section_id in gold for section_id in retrieved)
+    # No gold means the books cannot answer it: right only when nothing comes back.
+    hit = any(section_id in gold for section_id in retrieved) if gold else not retrieved
     if gold:
         first_hit = bool(retrieved) and retrieved[0] in gold
         top3 = any(section_id in gold for section_id in retrieved[:3])
@@ -75,6 +76,9 @@ def score(question: dict, result: Retrieval) -> dict:
         "miss_reason": result.miss_reason,
         "path": result.path or "-",
         "terms": list(result.terms),
+        # Raw scores before fusion, so the "not in your books" cutoff can be calibrated.
+        "top_meaning": getattr(result, "top_meaning", None),
+        "top_words": getattr(result, "top_words", None),
     }
 
 
@@ -188,6 +192,18 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
     out.append("")
     out.append(f"  no anchor            {summary['no_anchor'] or '-'}")
     out.append(f"  anchored but missed  {summary['anchored_but_missed'] or '-'}")
+
+    scored = [r for r in rows if r.get("top_meaning") is not None or r.get("top_words")]
+    if scored:
+        out.append("")
+        out.append("  -- raw scores of the unanchored searches (answerable? meaning, words)")
+        for row in scored:
+            meaning = row["top_meaning"]
+            out.append(
+                f"  {row['id']:<5} {'answerable' if row['gold'] else 'no-answer':<10} "
+                f"meaning {'-' if meaning is None else f'{meaning:.3f}':>6}  "
+                f"words {row['top_words']:>7.2f}"
+            )
 
     if verbose:
         out.append("")

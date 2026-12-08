@@ -144,6 +144,13 @@ CHAPTER_WEIGHT = 4
 #: slack. 1 because larger reserves bought nothing measurable.
 TEXT_SLOTS = 1
 
+#: "Not in your books": a question that names nothing, whose best section is both far by
+#: meaning (raw cosine score of the nearest section) and weak by words (raw Lucene score),
+#: gets no passages. Read before fusion, because fused rank scores cannot be thresholded.
+#: Calibrated on the eval sets (docs/plans/rules-reader-free-fixes.md); 0.0 is off.
+MEANING_CUTOFF = 0.0
+WORDS_CUTOFF = 0.0
+
 
 @dataclass(frozen=True)
 class ExtraNames:
@@ -234,6 +241,10 @@ class Retrieval:
     campaign_entities: tuple[dict, ...] = ()
     #: The book's display name, so prompts never hard-code a book title.
     book_title: str = ""
+    #: The best raw meaning (cosine) and word (Lucene) scores of an unanchored search,
+    #: so a "not in your books" cutoff can be calibrated and traced. `None`: not searched.
+    top_meaning: float | None = None
+    top_words: float | None = None
 
     @property
     def found(self) -> bool:
@@ -785,15 +796,21 @@ class CanonRetriever:
             path=path,
         )
 
-    def _fused(self, session, question: str, terms: list[str], limit: int) -> list[Passage]:
+    def _fused(
+        self, session, question: str, terms: list[str], limit: int
+    ) -> tuple[list[Passage], float | None, float | None]:
+        """The fused passages, with the best raw meaning and word scores before fusion."""
         words = self._text_passages(session, terms, limit)
         meaning = self._by_meaning(session, question, limit)
+        top_words = words[0].score if words else 0.0
+        top_meaning = meaning[0].score if meaning else None
         if not meaning:
-            return words
+            return words, top_meaning, top_words
         found = {p.section_id: p for p in [*meaning, *words]}
         merged = reciprocal_rank_fusion(
             [[p.section_id for p in words], [p.section_id for p in meaning]])
-        return [replace(found[i], score=score, path=PATH_FUSED) for i, score in merged[:limit]]
+        fused = [replace(found[i], score=score, path=PATH_FUSED) for i, score in merged[:limit]]
+        return fused, top_meaning, top_words
 
     def _text_passages(self, session, terms: list[str], limit: int) -> list[Passage]:
         """The prose search itself, shared by the fallback and the `TEXT_SLOTS` reservation.
@@ -833,7 +850,19 @@ class CanonRetriever:
         entities those sections name. Passages anchor at offset 0, as in `_text_passages`.
         """
         terms = content_terms(question)
-        passages = self._fused(session, question, terms, limit)
+        passages, top_meaning, top_words = self._fused(session, question, terms, limit)
+        scores = {"top_meaning": top_meaning, "top_words": top_words}
+        if (
+            passages and top_meaning is not None
+            and top_meaning < MEANING_CUTOFF and top_words < WORDS_CUTOFF
+        ):
+            return Retrieval(
+                question=question, terms=tuple(terms), **scores,
+                miss_reason=(
+                    "this looks like it is not in your books: nothing in them is close "
+                    "in meaning or shares the question's words"
+                ),
+            )
         if not terms and not passages:
             return Retrieval(
                 question=question,
@@ -859,6 +888,7 @@ class CanonRetriever:
             passages=tuple(passages),
             path=_path_of(passages),
             terms=tuple(terms),
+            **scores,
             miss_reason=(
                 ""
                 if passages

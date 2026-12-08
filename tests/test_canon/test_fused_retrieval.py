@@ -235,3 +235,47 @@ def test_apply_schema_rebuilds_a_text_index_made_with_the_wrong_analyzer(book):
         "RETURN options.indexConfig['fulltext.analyzer'] AS analyzer").single()["analyzer"]
     assert analyzer == "english"
     assert rebuild_stale_text_index(book) is False
+
+
+class FarEmbedder(FakeEmbedder):
+    """Puts every question in a direction no section uses, so meaning finds nothing near."""
+
+    def embed_query(self, text):
+        vector = [0.0] * DIMS
+        vector[DIMS - 2] = 1.0
+        return vector
+
+
+def _cutoffs(monkeypatch, meaning, words):
+    from backend.canon import retrieval
+
+    monkeypatch.setattr(retrieval, "MEANING_CUTOFF", meaning)
+    monkeypatch.setattr(retrieval, "WORDS_CUTOFF", words)
+
+
+def test_a_question_far_from_every_section_by_meaning_and_words_comes_back_empty(
+        book, monkeypatch):
+    embed_book(BOOK, embedder=FakeEmbedder())
+    _cutoffs(monkeypatch, meaning=0.9, words=99.0)
+    result = CanonRetriever(book=BOOK, embedder=FarEmbedder()).retrieve(
+        "what about the zork gizmo")
+    assert result.passages == ()
+    assert "not in" in result.miss_reason and "books" in result.miss_reason
+    assert result.top_meaning is not None and result.top_meaning < 0.9
+
+
+def test_a_close_meaning_or_a_strong_word_match_keeps_its_answer(book, monkeypatch):
+    embed_book(BOOK, embedder=FakeEmbedder())
+    _cutoffs(monkeypatch, meaning=0.9, words=99.0)
+    near = CanonRetriever(book=BOOK, embedder=FakeEmbedder()).retrieve(LOOSE_QUESTION)
+    assert near.found
+    _cutoffs(monkeypatch, meaning=0.9, words=0.0)
+    word_only = CanonRetriever(book=BOOK, embedder=FarEmbedder()).retrieve("is it zzhold")
+    assert word_only.found
+
+
+def test_the_cutoff_never_applies_without_meaning_scores(book, monkeypatch):
+    """With embeddings off there is no cosine to read, so the words alone never empty it."""
+    _cutoffs(monkeypatch, meaning=0.9, words=99.0)
+    result = CanonRetriever(book=BOOK, embeddings=False).retrieve("is it zzhold")
+    assert result.found
