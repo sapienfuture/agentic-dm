@@ -85,6 +85,14 @@ RETURN s.field AS field, s.from AS from, s.to AS to, s.by AS by, s.at AS at,
 ORDER BY s.seq DESC
 """
 
+#: The first logged change to any of `fields` at or after `seq`: what a later undo meets.
+FIRST_SINCE = """
+MATCH (:Entity:PC {id:$pc, campaign:$slug})-[:SHEET_CHANGE]->(s:SheetChange)
+WHERE s.seq >= $seq AND s.field IN $fields
+RETURN s.field AS field, s.to AS to, s.by AS by, s.at AS at, s.why AS why, s.seq AS seq
+ORDER BY s.seq LIMIT 1
+"""
+
 ROSTER = """
 MATCH (p:Player {campaign:$slug})-[r:PLAYS]->(pc:Entity:PC {campaign:$slug})
 MATCH (pc)-[:VITALS]->(v:Vitals)
@@ -174,10 +182,13 @@ def write_state(tx, *, slug: str, pc: str, fields: dict, by: str,
         raise ValueError(
             f"{pc!r} at table {slug!r} exists but has no vitals to write")
     before = sheet.decode(declared, row["stored"])
+    changes = _changes(before, clean)
     tx.run(WRITE_STATE, {"slug": slug, "pc": pc, "by": by, "at": at, "why": why,
                          "fields": sheet.encode(declared, clean),
-                         "changes": _changes(before, clean)}).consume()
-    return {"vitals": {**before, **clean}}
+                         "changes": changes}).consume()
+    # The log entries this write made carry seq `log[0]` up to, not including, `log[1]`.
+    base = int(row["stored"].get("log_seq") or 0)
+    return {"vitals": {**before, **clean}, "log": [base, base + len(changes)]}
 
 
 def change_log(tx, *, slug: str, pc: str) -> list[dict]:
@@ -185,6 +196,12 @@ def change_log(tx, *, slug: str, pc: str) -> list[dict]:
     rows = tx.run(CHANGE_LOG, {"slug": slug, "pc": pc})
     return [{**dict(r), "from": json.loads(r["from"]), "to": json.loads(r["to"])}
             for r in rows]
+
+
+def first_change_since(tx, *, slug: str, pc: str, seq: int, fields: list[str]) -> dict | None:
+    """The earliest logged change to any of `fields` with seq `seq` or later, or None."""
+    row = tx.run(FIRST_SINCE, {"slug": slug, "pc": pc, "seq": seq, "fields": fields}).single()
+    return {**dict(row), "to": json.loads(row["to"])} if row else None
 
 
 def _decoded(fields: tuple[SheetField, ...], row) -> dict:

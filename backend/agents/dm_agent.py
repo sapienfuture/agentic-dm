@@ -110,11 +110,15 @@ class DMAgent:
         temperature: float = _TEMPERATURE,
         system: str | None = None,
         rule_books: Callable[[str], rules_tool.RuleBook] | None = None,
+        tools: Sequence[Tool] = (),
+        briefing: Callable[[], str] | None = None,
+        memory_turns: int = 0,
     ):
         """Set up the agent; `canon` and `rule_books` are injectable for tests.
 
         `system` is the game system's key; when None it is the campaign's own (a
-        campaign that names none, or no campaign, is the default system).
+        campaign that names none, or no campaign, is the default system). `tools` add
+        to (or replace, by name) the DM's own; solo play uses `briefing` and `memory_turns`.
         """
         self.campaign_id = campaign_id
         self.campaign_context = campaign_context
@@ -137,6 +141,9 @@ class DMAgent:
             self.system_key, **({"retriever_for": rule_books} if rule_books else {})
         )
         self._roll = roll_tool.roll_tool()
+        self._extra_tools = tuple(tools)
+        self._briefing = briefing
+        self._memory_turns = memory_turns
         self.conversation = ConversationManager()
         #: What this conversation is holding; how a follow-up knows who "him" is.
         self.subgraph = Subgraph()
@@ -252,13 +259,6 @@ class DMAgent:
         # tables with no canon or provenance. Both phrasings go through the grounded
         # path, where generation yields a card a person approves.
 
-        if input_lower.startswith(("/combat", "start combat")):
-            return {"type": "combat_start", "result": None}
-
-        if input_lower.startswith(("/next", "next turn")):
-            result = self.tools.next_turn()
-            return {"type": "combat_next", "result": result}
-
         return None
 
     async def _generate_tool_response(
@@ -283,19 +283,6 @@ class DMAgent:
 
         elif tool_type == "dice_error":
             return DMResponse(message=result)
-
-        elif tool_type == "combat_next":
-            if result:
-                current = result["current"]
-                message = f"**Round {result['round']}** - {current['name']}'s turn"
-                message += f" ({current['hp']}/{current['max_hp']} HP)"
-            else:
-                message = "No combat active. Use /combat to start."
-
-            return DMResponse(
-                message=message,
-                tool_results=[{"type": "combat", "result": result}] if result else [],
-            )
 
         return DMResponse(message="Command processed.")
 
@@ -423,6 +410,8 @@ class DMAgent:
         blocks = [m["content"] for m in self.conversation.get_context(include_system=True)
                   if m["role"] == "system"]
         blocks.append(self._ontology())
+        if self._briefing is not None:
+            blocks.append(self._briefing())
         if shown is not None:
             blocks.append(canon_context.render(shown, max_edges=self.depth.max_edges))
             blocks.append(self.subgraph.render(self.depth.include_proposed))
@@ -589,7 +578,9 @@ class DMAgent:
             ]
         for built in (self._lookup_rule, self._roll):
             offered.append(replace(built, handler=self._guarded(built.name, built.handler)))
-        return offered
+        extra = {t.name: replace(t, handler=self._guarded(t.name, t.handler))
+                 for t in self._extra_tools}
+        return [extra.pop(t.name, t) for t in offered] + list(extra.values())
 
     @staticmethod
     def _guarded(name: str, handler: Callable[[dict], object]) -> Callable[[dict], str]:
@@ -809,7 +800,7 @@ class DMAgent:
         """
         system = [m for m in context if m["role"] == "system"]
         rest = [m for m in context if m["role"] != "system"]
-        keep = 1  # the current question
+        keep = 1 + 2 * self._memory_turns  # the current question, and any exchanges kept
         return system + rest[-keep:] if keep < len(rest) else system + rest
 
 

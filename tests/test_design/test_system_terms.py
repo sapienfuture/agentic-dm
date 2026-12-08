@@ -67,11 +67,7 @@ HOMONYMS = frozenset({"md", "level", "class"})
 
 #: Shrink-only: known offenders and where they go. Each must still offend, so a cleanup
 #: removes its line in the same change.
-KNOWN = frozenset({
-    # The DM agent's CombatState tracker; milestone 3 piece 2 deletes it.
-    "agents/tools.py: ac",
-    "agents/tools.py: initiative_bonus",
-})
+KNOWN: frozenset[str] = frozenset()
 
 
 def offenders(root: Path = BACKEND, names: set[str] | None = None) -> list[str]:
