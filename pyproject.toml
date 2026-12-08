@@ -35,6 +35,7 @@ dependencies = [
     "en-core-web-sm",
     # Audio transcription
     "deepgram-sdk>=3.0.0",
+    "pandas>=3.1.2",
 ]
 
 [project.optional-dependencies]
