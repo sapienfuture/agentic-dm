@@ -66,5 +66,6 @@ select = ["E", "F", "I", "UP"]
 markers = [
     "neo4j: test requires a running Neo4j (docker compose up -d); deselect with -m 'not neo4j'",
     "ci_only: guard test that is slow or needs git history; runs in CI, not in the Stop hook's fast tier",
+    "srd52: test reads the real SRD 5.2.1 PDF, fetched into data/ (CI fetches it first; locally the first run downloads it).",
     "corpus: test reads the ingested book and asserts what it says; skipped when the database holds no canon. These only read, so a populated database is safe to point them at.",
 ]
