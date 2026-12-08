@@ -41,10 +41,15 @@ describe('the sheet is drawn from the declaration', () => {
     expect(onEdit).toHaveBeenCalledWith({ moves: [{ title: 'Flame lash', spent: 1 }] })
   })
 
-  it('suggests the declaration\'s conditions when typing a list of words', () => {
+  it('offers conditions only on the list whose vocabulary is conditions', () => {
     const { container } = render(<SheetPanel system={AGE} values={AGE_VALUES} onEdit={vi.fn()} />)
-    const options = Array.from(container.querySelectorAll('datalist option')).map((o) => o.getAttribute('value'))
-    expect(options).toContain('Weakened')
+    const listOf = (label: string) => screen.getByLabelText(label).getAttribute('list')
+    expect(listOf('Add to Tags')).toBeNull()
+    const id = listOf('Add to Status')
+    expect(id).toBeTruthy()
+    const options = Array.from(container.querySelectorAll(`datalist[id="${id}"] option`))
+      .map((o) => o.getAttribute('value'))
+    expect(options).toEqual(['Dazed', 'Weakened'])
   })
 
   it('adds a word to a list', () => {

@@ -2,7 +2,7 @@ import type { SystemDeclaration } from '@/lib/solo'
 
 const base = {
   default: null, min: null, max: null, max_len: null, in_play: true,
-  choices: [], subfields: [], group: 'Core',
+  choices: [], subfields: [], group: 'Core', vocabulary: '',
 }
 
 /** Shaped like `GET /api/table/system` for a 13th Age campaign. */
@@ -14,6 +14,7 @@ export const AGE: SystemDeclaration = {
     { ...base, name: 'recov', label: 'Recoveries', kind: 'whole', min: 0, max: 12, default: 8, group: 'Recovery' },
     { ...base, name: 'one_thing', label: 'One Unique Thing', kind: 'text', max_len: 120, default: '', group: 'Story' },
     { ...base, name: 'tags', label: 'Tags', kind: 'words', default: [], group: 'Story' },
+    { ...base, name: 'status', label: 'Status', kind: 'words', default: [], group: 'Story', vocabulary: 'conditions' },
     { ...base, name: 'stance', label: 'Stance', kind: 'choice', choices: ['bold', 'wary'], default: 'bold', group: 'Story' },
     {
       ...base, name: 'pasts', label: 'Backgrounds', kind: 'records', default: [], group: 'Story', max_len: 8,

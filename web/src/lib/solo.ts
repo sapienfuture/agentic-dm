@@ -20,6 +20,8 @@ export interface SheetFieldDecl {
   max: number | null
   max_len: number | null
   in_play: boolean
+  /** Names a word list the system declares, e.g. its conditions; empty for none. */
+  vocabulary: string
   choices: string[]
   subfields: SheetFieldDecl[]
 }

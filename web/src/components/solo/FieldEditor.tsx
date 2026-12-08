@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import type { SheetFieldDecl } from '@/lib/solo'
 
@@ -12,7 +12,8 @@ interface EditorProps {
   label: string
   value: unknown
   onCommit: (value: unknown) => void
-  suggestions: string
+  /** The system's conditions; offered only on the list whose vocabulary says so. */
+  conditions: string[]
 }
 
 /** One control for one declared field, chosen by its kind alone. */
@@ -74,9 +75,11 @@ function ChoiceEditor({ field, label, value, onCommit }: EditorProps) {
   )
 }
 
-function WordsEditor({ label, value, onCommit, suggestions }: EditorProps) {
+function WordsEditor({ field, label, value, onCommit, conditions }: EditorProps) {
   const words = Array.isArray(value) ? (value as string[]) : []
   const [draft, setDraft] = useState('')
+  const listId = useId()
+  const offered = field.vocabulary === 'conditions' ? conditions : []
   const add = () => {
     const word = draft.trim()
     setDraft('')
@@ -91,15 +94,18 @@ function WordsEditor({ label, value, onCommit, suggestions }: EditorProps) {
             onClick={() => onCommit(words.filter((x) => x !== w))}>×</button>
         </span>
       ))}
-      <input type="text" aria-label={`Add to ${label}`} list={suggestions}
+      <input type="text" aria-label={`Add to ${label}`} list={offered.length ? listId : undefined}
         className={`${INPUT} w-28`} value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') add() }} />
+      {offered.length > 0 && (
+        <datalist id={listId}>{offered.map((c) => <option key={c} value={c} />)}</datalist>
+      )}
     </div>
   )
 }
 
-function RecordsEditor({ field, label, value, onCommit, suggestions }: EditorProps) {
+function RecordsEditor({ field, label, value, onCommit, conditions }: EditorProps) {
   const rows = Array.isArray(value) ? (value as Record<string, unknown>[]) : []
   const blank = Object.fromEntries(field.subfields.map((s) => [s.name, s.default]))
   const setCell = (i: number, name: string, v: unknown) =>
@@ -111,7 +117,7 @@ function RecordsEditor({ field, label, value, onCommit, suggestions }: EditorPro
         <div key={i} className="flex flex-wrap items-center gap-2">
           {field.subfields.map((sub) => (
             <FieldEditor key={sub.name} field={sub} label={`${sub.label} ${i + 1}`}
-              value={row[sub.name]} suggestions={suggestions}
+              value={row[sub.name]} conditions={conditions}
               onCommit={(v) => setCell(i, sub.name, v)} />
           ))}
           <button type="button" aria-label={`Remove ${label} ${i + 1}`} className="text-ink-faint"
