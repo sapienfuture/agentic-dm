@@ -1,0 +1,77 @@
+# Design map
+
+Related: [Roadmap](plans/roadmap.md), [Constraints](../CONSTRAINTS.md)
+
+This file owns the links between backend areas. `tests/test_design/test_design_map.py` reads every static import in `backend/` (function-level and relative ones too) and fails when the code and this file disagree: a file in no area, `shared` over its cap, a link between areas that is not listed, a new two-way pair or loop, or a listed link, pair or loop that is gone. Run `python tools/guards/guard_design_map.py` to print the graph as it stands. Imports named in strings (`importlib.import_module`, `__import__`) are not seen; `backend/` has none today.
+
+Bar: no new link without a design reason, no new two-way pair, and loops only shrink. When a refactor removes a link, pair or loop, the test fails until this file drops it too.
+
+Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 import loops.
+
+## Needs
+
+| Need | What it means | Owner area | Guard test |
+|---|---|---|---|
+| N1 rules lookup | Quote an exact rule from Seth's own books | canon (srd, passage, lookup) | `evals/canon-questions.yaml` (adventure retrieval; a rulings eval is milestone 1) |
+| N2 solo DM | Play a solo game with Claude as DM | agents | `tests/test_agents` |
+| N3 campaign memory | Sessions, characters, what was told | campaign | `tests/test_campaign` |
+| N4 book to canon | Turn a book into searchable canon | canon | `tests/test_canon` |
+| N5 who sees what | Who may see or change what (DM, player, owner) | access | `tests/test_player`, `tests/test_api/test_campaign_ownership.py` (partial) |
+| N6 play screen | Chat, sheet, dice, map | web, through api | web vitest, `web/scripts/design-map.test.mjs` |
+| N7 typed transcript | Read a typed transcript | transcript | `tests/test_transcript` |
+| N8 game system | Game-system rules in one place; D&D 5e only for now | system (named, empty) | none yet |
+| Model calls | One place the AI model is called | none yet (milestone 2) | none yet |
+| Frozen | Lab, homebrew generation, player app, maps, portraits, accounts, Discord | where they are | kept, not extended |
+
+## Areas
+
+First match wins. `api` and `scripts` are composition roots: they wire the areas together, so their own imports are not counted (imports into them are). `shared` catches anything no other rule names, and its cap holds it at today's size.
+
+```design-map:areas
+scripts: backend/scripts/*
+access: backend/player/* backend/campaign/ownership.py backend/campaign/roles.py backend/campaign/identity.py backend/api/auth.py backend/api/accounts.py
+api: backend/api/*
+agents: backend/agents/*
+campaign: backend/campaign/*
+canon: backend/canon/*
+transcript: backend/transcript/*
+system: backend/system/*
+core: backend/core/* backend/graph/*
+shared: *
+root api scripts
+cap shared 1
+```
+
+## Links
+
+```design-map:links
+agents -> campaign, canon, core
+campaign -> access, canon, core
+canon -> campaign, core
+access -> campaign, canon, core
+```
+
+## Two-way pairs
+
+Each line says how the pair would be undone.
+
+```design-map:two-way
+access campaign   # player/reader reads campaign/sessions and campaign/maps reads player/reader; undone by one access gate (D4c)
+campaign canon    # canon retrieval and lookup read campaign/model and chain (the homebrew overlay); undone when the overlay lives in campaign and canon stays book-only (D4b, D4d)
+```
+
+## Loops
+
+File-level import cycles, shrink-only. A loop that loses a member is rewritten here; a new loop or a new member fails. A package `__init__` that re-exports its own modules counts, because Python runs it on every import from that package. Type-only imports (under `if TYPE_CHECKING:`) count too, as design coupling, so a loop listed here may not fail at runtime. The check compares membership: a new import between files already in one listed loop passes.
+
+```design-map:loops
+agents/__init__ agents/dm_agent agents/generator agents/homebrew_tool agents/prompts/__init__
+api/auth campaign/identity
+canon/aliases canon/books canon/cooccurrence canon/duplicates canon/spine canon/writer
+core/__init__ core/database
+transcript/__init__ transcript/parser
+```
+
+## web/
+
+One rule: screens (`src/app`) import components and lib, components import lib, and lib imports neither. No loops. `web/scripts/design-map.test.mjs` checks it.
