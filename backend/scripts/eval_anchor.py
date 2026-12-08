@@ -115,13 +115,11 @@ def _with_model(cases, retrievers, model: str) -> list[dict]:
     """The same cases, scored through `place_it`, sequentially on purpose."""
     import asyncio
 
-    from openai import AsyncOpenAI
-
     from backend.agents.canon_context import place_it, sources, suggest_anchor
     from backend.canon.retrieval import CanonRetriever  # noqa: F401
-    from backend.core.config import settings
+    from backend.model.chat import chat_client
 
-    client = AsyncOpenAI(api_key=settings.openai_api_key)
+    client = chat_client()
 
     async def one(case):
         retrieval = retrievers[case.get("book", "cos")].retrieve(case["subject"])

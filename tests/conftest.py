@@ -59,6 +59,15 @@ _DEV_URI = "bolt://localhost:7687"
 
 
 @pytest.fixture(autouse=True)
+def _no_test_reaches_a_model(monkeypatch):
+    """Every text call in the suite goes to the stand-in Claude, never a provider."""
+    from backend.model import fake
+
+    monkeypatch.setattr(settings, "model_auth", "fake")
+    fake.reset()
+
+
+@pytest.fixture(autouse=True)
 def _accounts_do_not_leak_between_tests(monkeypatch):
     """Reset the account cache before EVERY test in the repository.
 
