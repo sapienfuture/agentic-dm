@@ -4,8 +4,6 @@ Seeded proof (a new offender fails, a stale entry fails) lives in test_ratchet_c
 these run the same machinery over the real tree, so "baselines match a fresh count".
 """
 
-import pytest
-
 import guard_comments
 import guard_common as gc
 import guard_complexity
@@ -13,6 +11,7 @@ import guard_docs
 import guard_floor
 import guard_size
 import guard_vulture
+import pytest
 
 
 def _check(kind, name, current):

@@ -3,10 +3,10 @@
 from pathlib import Path
 
 import guard_common as gc
+import vulture
 
 #: Functions a framework calls by decoration: FastAPI routes and pytest fixtures.
 IGNORE_DECORATORS = ["@router.*", "@app.*", "@pytest.fixture*", "@pytest_asyncio.fixture*"]
-import vulture
 
 
 def findings(root):
