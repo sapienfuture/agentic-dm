@@ -4,15 +4,16 @@ A foe is battle state, like a position (`battle`): it lives between the current 
 `battle_start` and `battle_end` and is rebuilt from the log. Three writers, each one event:
 
 - `add`: copies a stat block into the battle (`foe` event, action `add`) with its starting
-  state from the system (hit points, or a mob's shared pool; nastier specials on or off),
+  state from the system (hit points, or a mob's shared pool; extra powers on or off),
   and puts it on the board as a combatant through `battle.place`.
 - `attack`: code resolves one of a foe's attacks against the hero's own defense, logs it
   (`foe_attack`: the roll, the outcome, each trigger fired, the sheet changes), and writes
   those changes through `solo_changes.change`, whose source is the attack's event id. A
   limited-use power the system counts is refused once spent.
-- `hurt`: damage a logged roll dealt to a foe (`foe` event, action `hurt`), with the state
-  after it as the system works it out (a mob's damage spills). A foe the system calls
-  staggered is marked on the board; one that is down leaves it.
+- `hurt`: the damage a logged roll dealt to a foe (`foe` event, action `hurt`): the roll's
+  total, doubled or halved when asked, each roll spent once; with the state after it as the
+  system works it out (a mob's damage spills). A foe the system calls
+  bloodied is marked on the board; one that is down leaves it.
 
 Every event stores what it did in full, so replaying needs no system. The rules (pools,
 limits, defenses, triggers) are the campaign's system's (`FoeSystem`), never this file's.
@@ -135,14 +136,17 @@ def _free_name(fight: _Battle, base: str) -> str:
 def add(tx, *, session_id: str, block: dict, args: dict, at: str) -> dict:
     """Copy a stat block into the battle and put the foe on the board. `args`: `range`, and
     optionally `who` (a name; default the block's, numbered if taken), `role` (default the
-    system's for the block), `count` (a mob), `nastier`, `flees`."""
+    system's for the block), `count` (a group sharing one pool), `extras`, `flees`."""
     fight = _Battle(tx, session_id, at)
     count = args.get("count") or 1
-    nastier = args.get("nastier") or False
-    if not isinstance(nastier, bool):
-        raise ValueError(f"`nastier` is true or false, not {nastier!r}")
-    state = fight.system.new_foe(block, count=count, nastier=nastier)
-    name = _text(args, "who") or _free_name(fight, str(block["name"]))
+    extras = args.get("extras") or False
+    if not isinstance(extras, bool):
+        raise ValueError(f"`extras` is true or false, not {extras!r}")
+    state = fight.system.new_foe(block, count=count, extras=extras)
+    name = _text(args, "who")
+    if any(name.lower() == had.lower() for had in fight.foes):
+        raise ValueError(f"{name} has already been in this battle; give this foe its own name")
+    name = name or _free_name(fight, str(block["name"]))
     placed = fight.place(action="add", who=name, side=battle.FOE,
                          role=_text(args, "role") or fight.system.foe_role(block),
                          range=_text(args, "range"), flees=args.get("flees") or False)
@@ -201,27 +205,48 @@ def attack(tx, *, session_id: str, args: dict, at: str,
     return {"event": event, "sheet_change": change}
 
 
+#: How a damage roll's total becomes the damage dealt.
+SCALES = {"": lambda total: total, "double": lambda total: total * 2,
+          "half": lambda total: total // 2}
+
+
+def damage_of(rolled: dict, scale: str) -> int:
+    """The damage a logged roll deals: its total, doubled or halved (rounded down)."""
+    if scale not in SCALES:
+        raise ValueError(f"unknown `scale` {scale!r}; use double or half")
+    return max(0, SCALES[scale](int(rolled["total"])))
+
+
 def hurt(tx, *, session_id: str, args: dict, at: str) -> dict:
-    """Take `amount` damage off a foe, naming the logged `roll` behind it."""
+    """Take a logged damage `roll` off a foe: its total, or `scale` double or half. An
+    `amount`, if given, must be that damage. Each roll hurts one foe once."""
     fight = _Battle(tx, session_id, at)
     foe = fight.foe(_text(args, "foe"))
-    amount = args.get("amount")
-    if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
-        raise ValueError("`amount` is the damage, a whole number 0 or more")
     roll_id = _text(args, "roll")
     if not roll_id:
-        raise ValueError("name the logged roll behind the damage (`roll`)")
+        raise ValueError("name the logged damage roll (`roll`)")
     rolled = solo_log.event(tx, session_id=session_id, event_id=roll_id)
     if rolled is None or rolled["kind"] != "roll":
         raise ValueError(f"no roll {roll_id!r} in this session")
+    spent = [e for e in solo_log.events(tx, session_id=session_id)
+             if e["kind"] == "foe" and e.get("roll") == roll_id]
+    if spent:
+        raise ValueError(f"roll {roll_id} already hurt {spent[0]['who']}; roll damage for "
+                         "each foe")
+    scale = _text(args, "scale").lower()
+    amount = damage_of(rolled, scale)
+    asked = args.get("amount")
+    if asked is not None and asked != amount:
+        raise ValueError(f"roll {roll_id} deals {amount} damage, not {asked!r}")
     before = foe["state"]
     after = fight.system.hurt_foe(before, amount)
     event = fight.log("foe", {"action": HURT, "who": foe["name"], "amount": amount,
-                              "roll": roll_id, "why": _text(args, "why"), "state": after})
+                              "roll": roll_id, "scale": scale, "why": _text(args, "why"),
+                              "state": after})
     on_board = fight.board[foe["name"]]
     if after["down"]:
         fight.place(action="remove", who=foe["name"])
-    elif after["staggered"] and not on_board["bloodied"]:
+    elif after["bloodied"] and not on_board["bloodied"]:
         fight.place(action="mark", who=foe["name"])
     return event
 

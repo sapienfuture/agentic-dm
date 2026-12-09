@@ -78,16 +78,24 @@ def roll_tool(rng: random.Random | None = None) -> Tool:
     )
 
 
+#: The key under which another tool reports the dice code rolled for it, each
+#: `{expression, total, kept}`, so a reply may quote them like a roll.
+ROLLED = "dice_rolled"
+
+
 def rolls_made(calls: Sequence[ToolCall]) -> list[dict]:
-    """Every successful `roll` result of a turn, as payloads."""
+    """Every successful `roll` result of a turn, as payloads, and the dice any other tool
+    says code rolled for it (`ROLLED`)."""
     made = []
     for call in calls:
-        if call.name != NAME:
-            continue
         try:
             out = json.loads(call.result)
         except (TypeError, ValueError):
             continue
-        if "total" in out:
+        if not isinstance(out, dict):
+            continue
+        if call.name == NAME and "total" in out:
             made.append(out)
+        elif call.name != NAME:
+            made += [r for r in out.get(ROLLED) or () if isinstance(r, dict) and "total" in r]
     return made
