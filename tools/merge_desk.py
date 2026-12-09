@@ -11,11 +11,11 @@ The desk thread runs this; the rules it follows are in .claude/skills/dm-land/SK
     uv run python tools/merge_desk.py cleanup [desk/trial-... ...]
 
 A tap is a PR number and the full commit Seth saw. The desk builds
-desk/trial-<time> from main, merges each tapped head into it (--no-ff, in tap
-order), and pushes it; CI's push trigger runs one check for the batch. Landing
-re-checks everything first (trial green, main unmoved and green, every head
-still its tapped commit), merges each PR through the GitHub API with sha=<tap>,
-then compares main's tree with the trial's. The desk never pushes to a PR
+desk/trial-<time> from main, squashes each tapped head into it (one single-parent
+commit each, as GitHub will, in tap order), and pushes it; CI's push trigger runs
+one check for the batch. Landing re-checks everything first (trial green, main unmoved
+and green, every head still its tapped commit), merges each PR through the GitHub API
+with sha=<tap>, then compares main's tree with the trial's. The desk never pushes to a PR
 branch and only ever deletes desk/trial-* branches it made itself.
 
 Exit codes: 0 done, 1 stopped or refused (the reason is printed), 2 bad usage.
@@ -228,24 +228,27 @@ class Desk:
             return f"PR {number} could not be fetched ({exc})"
         if fetched != sha:
             return f"PR {number} moved while the trial was built; it needs a new tap"
-        before = self.git("rev-parse", "HEAD").strip()
-        if self._is_ancestor(sha, before):
-            return f"PR {number} at {sha[:7]} is already in main or the batch; nothing to land"
+        if self._is_ancestor(sha, "origin/main"):
+            return f"PR {number} at {sha[:7]} is already in main; nothing to land"
         try:
-            message = f"{branch}: PR {number} at {sha}"
-            self.git("merge", "-q", "--no-ff", "--no-edit", "-m", message, sha)
+            self.git("merge", "-q", "--squash", sha)
         except DeskError as exc:
             conflicted = self.git("diff", "--name-only", "--diff-filter=U").split()
-            try:
-                self.git("merge", "--abort")
-            except DeskError:
-                self.git("reset", "-q", "--hard", "HEAD")
+            self.git("reset", "-q", "--hard", "HEAD")
             if conflicted:
                 return (
                     f"PR {number} has a conflict with main or an earlier PR in the batch "
                     f"({', '.join(conflicted)})"
                 )
             return f"PR {number} could not be merged into the trial ({exc})"
+        if not self.git("diff", "--cached", "--name-only").strip():
+            self.git("reset", "-q", "--hard", "HEAD")
+            return f"PR {number} at {sha[:7]} adds nothing to main and the batch; nothing to land"
+        try:
+            self.git("commit", "-q", "-m", f"{branch}: PR {number} at {sha}")
+        except DeskError as exc:
+            self.git("reset", "-q", "--hard", "HEAD")
+            return f"PR {number} could not be committed to the trial ({exc})"
         return None
 
     def trial(self, pairs, branch=None):

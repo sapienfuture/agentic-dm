@@ -530,3 +530,48 @@ def test_ci_runs_on_trial_branches_and_never_cancels_main():
     concurrency = ci["concurrency"]
     assert concurrency["cancel-in-progress"] == "${{ github.ref != 'refs/heads/main' }}"
     assert "github.ref == 'refs/heads/main' && github.sha" in concurrency["group"]
+
+
+def _commit_on(w, branch, start, files, message):
+    """Commit files on a PR branch of the author clone and publish it as the PR head."""
+    git(w.author, "checkout", "-q", "-B", branch, start)
+    _write(w.author, files)
+    git(w.author, "add", "-A")
+    git(w.author, "commit", "-q", "-m", message)
+    return git(w.author, "rev-parse", "HEAD").strip()
+
+
+def _publish(w, number, sha):
+    git(w.author, "push", "-q", "-f", "origin", f"{sha}:refs/pull/{number}/head")
+    w.gh.prs[number] = {"head_sha": sha, "draft": False, "state": "open", "base_ref": "main"}
+    w.gh.runs[sha] = "success"
+
+
+def test_a_child_carrying_a_parent_commit_that_changed_again_is_dropped(world):
+    """GitHub squashes, so the child's merge base is older than a --no-ff trial's."""
+    git(world.author, "fetch", "-q", "origin", "main")
+    first = _commit_on(world, "parent", "origin/main", {"p.py": "v = 1\n"}, "parent 1")
+    parent = _commit_on(world, "parent", first, {"p.py": "v = 2\n"}, "parent 2")
+    child = _commit_on(world, "child", first, {"c.py": "c = 1\n"}, "child")
+    _publish(world, 1, parent)
+    _publish(world, 2, child)
+    trial = world.desk.trial([(1, parent), (2, child)])
+    assert [e.number for e in trial.entries] == [1]
+    assert trial.dropped[0][0] == 2 and "p.py" in trial.dropped[0][1]
+    _green(world, trial)
+    result = world.desk.land(trial)
+    assert result.tree_matches is True
+
+
+def test_unrelated_prs_land_with_one_single_parent_commit_each(world):
+    a = world.open_pr(1, {"a.py": "a = 1\n"})
+    b = world.open_pr(2, {"b.py": "b = 1\n"})
+    trial = world.desk.trial([(1, a), (2, b)])
+    assert [e.number for e in trial.entries] == [1, 2]
+    commits = git(
+        world.origin, "rev-list", "--parents", f"{trial.base}..{trial.trial_sha}"
+    ).splitlines()
+    assert len(commits) == 2
+    assert all(len(line.split()) == 2 for line in commits)
+    _green(world, trial)
+    assert world.desk.land(trial).tree_matches is True
