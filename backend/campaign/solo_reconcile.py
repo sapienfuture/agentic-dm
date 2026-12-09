@@ -8,11 +8,18 @@ what the reply says and reports what the record doesn't back:
 - number: an in-play number the reply gives for the character (HP, recoveries) that the
   sheet never held during that turn;
 - condition: a condition the reply says the hero has or has lost that the sheet doesn't show;
-- log: a `sheet_change` event with no matching `:SheetChange` entry on the sheet.
+- log: a `sheet_change` event with no matching `:SheetChange` entry on the sheet;
+- position: a range the reply gives a named combatant (or an engagement with one) that the
+  board never held during that turn; a disengage the reply narrates with no disengage move
+  naming a roll in that turn; a disengage move whose roll is not in the log.
 
-Sheet field names, labels and the condition list come from the campaign's system
-(`SHEET_FIELDS`, `CONDITIONS`), never from this file. The check is loose on purpose: it reads
-plain statements and nearby numbers, and ignores damage ("take 6 HP"), questions and ifs.
+It also counts foe tactics (`foe_moves`, `score_tactics`): each foe's logged intents, read
+from the log and scored against a bar, never judged.
+
+Sheet field names, labels, the condition list and the range words come from the campaign's
+system (`SHEET_FIELDS`, `CONDITIONS`, `POSITIONING`), never from this file. The check is
+loose on purpose: it reads plain statements and nearby numbers, and ignores damage
+("take 6 HP"), questions and ifs.
 """
 
 from __future__ import annotations
@@ -20,10 +27,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from backend.campaign import characters, solo_log
-from backend.system import FieldKind, SheetField, get_system
+from backend.campaign import battle, characters, solo_log
+from backend.system import FieldKind, Positioning, PositionSystem, SheetField, get_system
 
-ROLL, NUMBER, CONDITION, LOG = "roll", "number", "condition", "log"
+ROLL, NUMBER, CONDITION, LOG, POSITION = "roll", "number", "condition", "log", "position"
 
 
 @dataclass(frozen=True)
@@ -248,6 +255,177 @@ def _log_claims(event: dict, entries: list[dict]) -> list[str]:
     return []
 
 
+# --- positions --------------------------------------------------------------------------
+
+@dataclass
+class _Board:
+    """What the board held during one turn: each combatant's ranges and engagements, and
+    the turn's disengage moves."""
+
+    ranges: dict[str, set[str]]
+    links: dict[str, set[str]]
+    disengages: list[dict]
+
+
+def _boards(events: list[dict], hero: str) -> dict[int, _Board]:
+    """Turn seq -> what the board held from the start of that turn to its end."""
+    out: dict[int, _Board] = {}
+    current: _Board | None = None
+
+    def hold(board: dict[str, dict] | None) -> None:
+        if current is None or board is None:
+            return
+        for name, c in board.items():
+            current.ranges.setdefault(name, set()).add(c["range"])
+            current.links.setdefault(name, set()).update(c["engaged_with"])
+
+    for event, board in battle.replay(events, hero):
+        if event["kind"] == "turn":
+            current = out[event["seq"]] = _Board({}, {}, [])
+        elif event["kind"] == "position" and event["action"] == "disengage" and current:
+            current.disengages.append(event)
+        hold(board)
+    return out
+
+
+def _phrase(words: str) -> str:
+    return r"\b" + r"\s+".join(map(re.escape, words.split())) + r"\b"
+
+
+_NEGATED = re.compile(r"\b(?:no longer|not|never|isn't|aren't|n't)\b", re.IGNORECASE)
+_CLAUSE = re.compile(r"[,;:]|\b(?:while|but|whereas|though)\b", re.IGNORECASE)
+_NOT_DONE = re.compile(r"\b(?:need|needs|must|have to|has to|try|tries|trying)\b",
+                       re.IGNORECASE)
+
+
+def _range_claims(reply: str, held: _Board, words: Positioning) -> list[str]:
+    names = sorted(held.ranges, key=len, reverse=True)
+    if not names:
+        return []
+    named = re.compile(r"\b(" + "|".join(map(re.escape, names)) + r")\b", re.IGNORECASE)
+    ranges = re.compile("|".join(f"({_phrase(w)})" for w in words.ranges), re.IGNORECASE)
+    canon = {n.lower(): n for n in names}
+    out = []
+    for sentence in re.split(r"(?<=[.!\n])\s+", reply):
+        if _HEDGE.search(sentence) or _NEGATED.search(sentence):
+            continue
+        for m in ranges.finditer(sentence):
+            word = words.ranges[next(i for i, g in enumerate(m.groups()) if g)]
+            clause = _CLAUSE.split(sentence[:m.start()])[-1]
+            before = list(named.finditer(clause))
+            if before:
+                who = canon[before[-1].group(1).lower()]
+                if word not in held.ranges.get(who, set()):
+                    seen = ", ".join(sorted(held.ranges.get(who, set())))
+                    out.append(f"says {who} is {word}; the board held {seen} this turn")
+            if word == words.engaged:
+                after = re.match(r"\s+with\s+(?:the\s+)?", sentence[m.end():])
+                tail = sentence[m.end() + after.end():] if after else ""
+                other = named.match(tail)
+                if other is not None:
+                    target = canon[other.group(1).lower()]
+                    if word not in held.ranges.get(target, set()):
+                        out.append(f"says the hero is {word} with {target}; the board never "
+                                   f"had them {word} this turn")
+    return out
+
+
+def _disengage_claims(reply: str, held: _Board, words: Positioning) -> list[str]:
+    if any(d.get("roll") for d in held.disengages):
+        return []
+    said = re.compile(rf"\b{re.escape(words.leave_check)}\w*\b", re.IGNORECASE)
+    for sentence in re.split(r"(?<=[.!\n])\s+", reply):
+        if said.search(sentence) and not (_HEDGE.search(sentence) or _NEGATED.search(sentence)
+                                         or _NOT_DONE.search(sentence)):
+            return [f"narrates a {words.leave_check}, but no {words.leave_check} move naming "
+                    f"a roll is in the log this turn"]
+    return []
+
+
+def _position_log_claims(events: list[dict], words: Positioning) -> list[Mismatch]:
+    rolls = {e["id"] for e in events if e["kind"] == "roll"}
+    used: set[str] = set()
+    out = []
+    for event in events:
+        if event["kind"] != "position" or event["action"] != "disengage":
+            continue
+        roll = event.get("roll") or ""
+        if roll not in rolls:
+            out.append(Mismatch(event["seq"], POSITION, f"{event['who']}'s {words.leave_check} "
+                                f"names roll {roll!r}, which the log doesn't hold"))
+        elif roll in used:
+            out.append(Mismatch(event["seq"], POSITION, f"roll {roll} decides a second "
+                                f"{words.leave_check}"))
+        used.add(roll)
+    return out
+
+
+# --- foe tactics --------------------------------------------------------------------------
+
+def foe_moves(events: list[dict], hero: str) -> list[dict]:
+    """Each foe's position moves in order, with its role, its intent, and whether it was
+    already bloodied and set to flee when it moved."""
+    out: list[dict] = []
+    seen: dict[str, dict] = {}
+    for event, board in battle.replay(events, hero):
+        if event["kind"] == "position":
+            who = seen.get(event["who"])
+            if who is not None and who["side"] == battle.FOE:
+                out.append({"who": event["who"], "action": event["action"],
+                            "role": who["role"], "intent": event.get("intent") or "",
+                            "bloodied": who["bloodied"], "flees": who["flees"]})
+        seen = {name: dict(c) for name, c in (board or {}).items()}
+    return out
+
+
+@dataclass(frozen=True)
+class Tally:
+    name: str
+    ok: bool
+    detail: str
+
+    def line(self) -> str:
+        return f"{'PASS' if self.ok else 'FAIL'} {self.name}: {self.detail}"
+
+
+def _fled(moves: list[dict], intents: set[str]) -> tuple[int, int]:
+    """(bloodied fleers whose next intent was one of `intents`, bloodied fleers)."""
+    good = total = 0
+    for name in dict.fromkeys(m["who"] for m in moves if m["flees"]):
+        after = [m for m in moves if m["who"] == name and m["bloodied"] and m["intent"]]
+        if any(m["who"] == name and m["action"] == "mark" for m in moves):
+            total += 1
+            good += bool(after) and after[0]["intent"] in intents
+    return good, total
+
+
+def score_tactics(runs: list[list[dict]], bar: list[dict]) -> list[Tally]:
+    """Score each scenario's `foe_moves` against the bar's lines; one tally a line."""
+    out = []
+    for line in bar:
+        intents = set(line.get("intents") or ())
+        role = line.get("role")
+        if "scenarios_at_least" in line:
+            hit = sum(any(m["role"] == role and m["intent"] in intents for m in run)
+                      for run in runs)
+            need = int(line["scenarios_at_least"])
+            out.append(Tally(line["name"], hit >= need,
+                             f"{hit} of {len(runs)} scenarios (needs {need})"))
+        elif "moves_at_most" in line:
+            hit = sum(m["role"] == role and m["intent"] in intents for run in runs for m in run)
+            most = int(line["moves_at_most"])
+            out.append(Tally(line["name"], hit <= most, f"{hit} moves (at most {most})"))
+        elif line.get("bloodied_fleers"):
+            counts = [_fled(run, intents) for run in runs]
+            good, total = sum(g for g, _ in counts), sum(t for _, t in counts)
+            detail = f"{good} of {total} fled" if total else "none was bloodied"
+            out.append(Tally(line["name"], total > 0 and good == total, detail))
+        else:
+            raise ValueError(f"tactics bar line {line.get('name')!r} names no count "
+                             "(scenarios_at_least, moves_at_most or bloodied_fleers)")
+    return out
+
+
 # --- the check ------------------------------------------------------------------------
 
 def reconcile(tx, *, session_id: str) -> list[Mismatch]:
@@ -261,6 +439,8 @@ def reconcile(tx, *, session_id: str) -> list[Mismatch]:
     aliases = _alias_map(system.SHEET_FIELDS)
     words = tuple(c.lower() for c in system.CONDITIONS)
     entries = list(reversed(characters.change_log(tx, slug=found["campaign"], pc=found["pc"])))
+    words_ = system.POSITIONING if isinstance(system, PositionSystem) else None
+    boards = _boards(events, found["name"]) if words_ else {}
     out: list[Mismatch] = []
     for turn in _turns(events, _start(sheet, events)):
         reply = turn.event.get("reply") or ""
@@ -268,11 +448,17 @@ def reconcile(tx, *, session_id: str) -> list[Mismatch]:
         claims = [(ROLL, _roll_claims(reply, turn.rolls, player)),
                   (NUMBER, _number_claims(reply, turn, aliases)),
                   (CONDITION, _condition_claims(reply, turn, system.SHEET_FIELDS, words))]
+        if words_ is not None:
+            held = boards[turn.event["seq"]]
+            claims.append((POSITION, _range_claims(reply, held, words_)
+                           + _disengage_claims(reply, held, words_)))
         out += [Mismatch(turn.event["seq"], kind, d) for kind, found_ in claims for d in found_]
     for event in events:
         if _landed(event):
             out += [Mismatch(event["seq"], LOG, d) for d in _log_claims(event, entries)]
+    if words_ is not None:
+        out += _position_log_claims(events, words_)
     return sorted(out, key=lambda m: m.seq)
 
 
-__all__ = ["Mismatch", "reconcile", "replay"]
+__all__ = ["Mismatch", "Tally", "foe_moves", "reconcile", "replay", "score_tactics"]

@@ -1,6 +1,8 @@
 """Play a scripted solo scene through the real solo routes, then reconcile the session.
 
     uv run python -m backend.scripts.eval_solo_scene [--scene evals/solo-13th-age.yaml]
+    uv run python -m backend.scripts.eval_solo_scene --scene evals/solo-13th-age-battle.yaml
+    uv run python -m backend.scripts.eval_solo_scene --scene evals/solo-13th-age-tactics.yaml
     uv run python -m backend.scripts.eval_solo_scene --estimate
 
 The scene is a YAML file of player turns. Each carries the stand-in model's reply and tool
@@ -9,6 +11,11 @@ placeholders). It runs on the stand-in model (`backend/model/fake.py`), which co
 against the test Neo4j (port 7688): the table it makes is cleaned before and after, and
 the development database (7687) is refused. Exit 0 when every expectation held and the
 reconcile check found nothing.
+
+A file with `scenarios` instead of `turns` is a tactics set: each scenario is played on a
+fresh table and reconciled, then the foes' logged intents are counted against the file's
+`bar` (`solo_reconcile.score_tactics`). Exit 0 when every scenario is clean and every bar
+line holds.
 
 `--estimate` runs the scene the same way and prints the turn count, tokens and cost a live
 run would have on each backend. It calls no model. A live run is not offered here: it
@@ -30,7 +37,7 @@ from fastapi.testclient import TestClient
 from backend.agents import roll_tool, solo_gm
 from backend.api import auth
 from backend.api.main import app
-from backend.campaign import characters, roles, solo_reconcile
+from backend.campaign import characters, roles, solo_log, solo_reconcile
 from backend.core import pricing
 from backend.core.config import settings
 from backend.core.database import neo4j_session
@@ -46,7 +53,7 @@ TOKENS = {"k": "scene-player", "d": "scene-dm"}
 #: Tokens a live turn adds to the scripted prompt (tool schemas, rules text) and writes.
 LIVE_EXTRA_INPUT, LIVE_OUTPUT = 1500, 300
 
-_PLACEHOLDER = re.compile(r"\{(roll|sheet)\.(\w+)\}|\{prev\}")
+_PLACEHOLDER = re.compile(r"\{(roll|rollid|sheet)\.(\w+)\}|\{prev\}")
 _TERM = re.compile(r"\s*([+-]?)\s*(\d+)")
 
 
@@ -60,10 +67,23 @@ class Report:
     turns: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    #: The session's whole log as it stood when the scene ended.
+    events: list[dict] = field(default_factory=list)
+    hero: str = ""
 
     @property
     def ok(self) -> bool:
         return not self.errors and not self.mismatches and not self.flagged
+
+
+@dataclass
+class TacticsReport:
+    reports: list[Report]
+    tallies: list[solo_reconcile.Tally]
+
+    @property
+    def ok(self) -> bool:
+        return all(r.ok for r in self.reports) and all(t.ok for t in self.tallies)
 
 
 def load(path: Path = SCENE) -> dict:
@@ -86,29 +106,53 @@ def _arith(text: str) -> int:
     return total
 
 
-def _fill(text: str, totals: list[int], sheet: dict, prev: object = None) -> str:
+def _fill(text: str, totals: list[int], sheet: dict, prev: object = None,
+          ids: list[str] | None = None) -> str:
     def one(m: re.Match) -> str:
         if m.group(0) == "{prev}":
             return str(prev)
         if m.group(1) == "roll":
             return str(totals[int(m.group(2))])
+        if m.group(1) == "rollid":
+            return (ids or [])[int(m.group(2))]
         return str(sheet[m.group(2)])
     return _PLACEHOLDER.sub(one, text)
 
 
-def _resolve(value: object, totals: list[int], sheet: dict, prev: object = None) -> object:
+def _resolve(value: object, totals: list[int], sheet: dict, prev: object = None,
+             ids: list[str] | None = None) -> object:
     """Fill placeholders in a reply, a call's arguments or an expected value."""
     if isinstance(value, str):
-        filled = _fill(value, totals, sheet, prev)
+        filled = _fill(value, totals, sheet, prev, ids)
         whole = _PLACEHOLDER.fullmatch(value.strip())
+        if whole is not None and whole.group(1) == "rollid":
+            return filled
         if whole is not None or re.fullmatch(r"[\d\s+-]+", filled):
             return _arith(filled)
         return filled
     if isinstance(value, list):
-        return [_resolve(v, totals, sheet, prev) for v in value]
+        return [_resolve(v, totals, sheet, prev, ids) for v in value]
     if isinstance(value, dict):
-        return {k: _resolve(v, totals, sheet, prev) for k, v in value.items()}
+        return {k: _resolve(v, totals, sheet, prev, ids) for k, v in value.items()}
     return value
+
+
+#: Events each scripted call writes when it succeeds (an escalation start writes the battle's
+#: start and its first round); every other tool writes one.
+_WRITES = {("escalation", "start"): 2}
+
+
+def _roll_ids(calls: list[dict], session: str, last_seq: int) -> list[str]:
+    """The log ids the turn's roll calls will get: the turn takes the next seq, then each
+    call's events follow in order. A wrong guess shows up as a refused disengage."""
+    seq = last_seq + 1
+    ids = []
+    for call in calls:
+        writes = _WRITES.get((call["tool"], (call.get("args") or {}).get("action")), 1)
+        seq += writes
+        if call["tool"] == "roll":
+            ids.append(f"{session}#{seq}")
+    return ids
 
 
 def _predict(calls: list[dict]) -> list[int]:
@@ -192,9 +236,15 @@ class _Scene:
                 self.fail(n, f"{label}: {name} is {sheet.get(name)!r}, expected {want!r}")
         self.sheet = sheet
 
+    def last_seq(self, session: str) -> int:
+        with neo4j_session() as db:
+            log = db.execute_read(lambda tx: solo_log.events(tx, session_id=session))
+        return max((e["seq"] for e in log), default=0)
+
     def turn(self, n: int, step: dict, session: str) -> None:
         calls = step.get("calls") or []
         totals = _predict(calls)
+        ids = _roll_ids(calls, session, self.last_seq(session))
         before = self.sheet
         expect = {k: _resolve(v, totals, before, before.get(k))
                   for k, v in (step.get("expect") or {}).items()}
@@ -203,7 +253,7 @@ class _Scene:
                  for k, v in (step.get("expect_after") or {}).items()}
         reply = _resolve(step["reply"], totals, {**after, **later})
         fake.script(Reply(str(reply), calls=tuple(
-            (c["tool"], _resolve(c["args"], totals, after)) for c in calls)))
+            (c["tool"], _resolve(c["args"], totals, after, ids=ids)) for c in calls)))
         got = self.post("turn", {"session": session, "message": step["say"]})
         if got.status_code != 200:
             self.fail(n, f"the turn answered {got.status_code}: {got.text[:200]}")
@@ -221,11 +271,25 @@ class _Scene:
         if "battle" in step and body["battle"] != step["battle"] and not _same(
                 body["battle"], step["battle"]):
             self.fail(n, f"battle is {body['battle']!r}, expected {step['battle']!r}")
+        if "board" in step:
+            self.compare_board(n, step["board"], body.get("board"))
         if "pending" in step and len(body["pending"]) != step["pending"]:
             self.fail(n, f"{len(body['pending'])} change(s) wait for an OK, "
                          f"expected {step['pending']}")
         for check in body.get("checks") or []:
             self.report.flagged.append(f"turn {n}: {check}")
+
+    def compare_board(self, n: int, want: dict, got: list[dict] | None) -> None:
+        """Each named combatant must hold the given fields; the board may hold more."""
+        board = {c["name"]: c for c in got or []}
+        for name, fields in want.items():
+            if name not in board:
+                self.fail(n, f"the board has no {name!r}")
+                continue
+            for key, value in fields.items():
+                if board[name].get(key) != value:
+                    self.fail(n, f"board: {name}'s {key} is {board[name].get(key)!r}, "
+                                 f"expected {value!r}")
 
     def decide(self, n: int, step: dict, session: str, later: dict) -> None:
         log = self.client.get(f"/api/solo/log?campaign={SLUG}&session={session}",
@@ -269,11 +333,31 @@ def play(spec: dict) -> Report:
             with neo4j_session() as db:
                 scene.report.mismatches = db.execute_read(
                     lambda tx: solo_reconcile.reconcile(tx, session_id=session))
+                scene.report.events = db.execute_read(
+                    lambda tx: solo_log.events(tx, session_id=session))
+            scene.report.hero = spec["character"]["name"]
             solo_gm.forget_agents()
             fake.reset()
         return scene.report
     finally:
         _tear_down()
+
+
+def play_tactics(spec: dict) -> TacticsReport:
+    """Play each scenario on a fresh table, then count the foes' intents against `bar`."""
+    shared = {k: v for k, v in spec.items() if k not in ("scenarios", "bar", "turns")}
+    reports = [play({**shared, "turns": scenario["turns"]}) for scenario in spec["scenarios"]]
+    runs = [solo_reconcile.foe_moves(r.events, r.hero) for r in reports]
+    return TacticsReport(reports, solo_reconcile.score_tactics(runs, spec["bar"]))
+
+
+def _print(report: Report, label: str = "") -> None:
+    for error in report.errors:
+        print(f"FAIL {label}{error}")
+    for flagged in report.flagged:
+        print(f"FLAGGED {label}{flagged}")
+    for mismatch in report.mismatches:
+        print(f"MISMATCH {label}{mismatch.line()}")
 
 
 # --- the estimate ---------------------------------------------------------------------
@@ -302,18 +386,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--estimate", action="store_true",
                         help="Print what a live run would cost, per backend. Calls no model.")
     args = parser.parse_args(argv)
-    report = play(load(Path(args.scene)))
-    for error in report.errors:
-        print(f"FAIL {error}")
-    for flagged in report.flagged:
-        print(f"FLAGGED {flagged}")
-    for mismatch in report.mismatches:
-        print(f"MISMATCH {mismatch.line()}")
-    print(f"{report.turns} turns played; {len(report.errors)} expectation(s) missed; "
-          f"{len(report.mismatches)} mismatch(es)")
+    spec = load(Path(args.scene))
+    if "scenarios" in spec:
+        tactics = play_tactics(spec)
+        for scenario, report in zip(spec["scenarios"], tactics.reports, strict=True):
+            _print(report, f"{scenario['name']}: ")
+        for tally in tactics.tallies:
+            print(tally.line())
+        reports, ok = tactics.reports, tactics.ok
+    else:
+        reports = [play(spec)]
+        _print(reports[0])
+        ok = reports[0].ok
+    total = Report(turns=sum(r.turns for r in reports),
+                   input_tokens=sum(r.input_tokens for r in reports),
+                   output_tokens=sum(r.output_tokens for r in reports))
+    print(f"{total.turns} turns played; {sum(len(r.errors) for r in reports)} expectation(s) "
+          f"missed; {sum(len(r.mismatches) for r in reports)} mismatch(es)")
     if args.estimate:
-        print("\n".join(estimate_lines(report)))
-    return 0 if report.ok else 1
+        print("\n".join(estimate_lines(total)))
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,97 @@
+# A scripted 13th Age 2e battle on the position board: 10 player turns, three invented foes
+# (a blocker and two archers far away), a failed then a successful disengage, an intercept.
+# Played like evals/solo-13th-age.yaml by backend/scripts/eval_solo_scene.py, then reconciled,
+# position claims included. Gold is names, numbers and range words only; no book text.
+#
+# Placeholders as in solo-13th-age.yaml, plus {rollid.N}: the log id of the turn's Nth roll
+# call, for a disengage to name. `board` is what the board must hold after the turn, by name.
+system: 13th-age-2e
+seed: 4242
+character:
+  name: Tamsin Reed
+  hp_max: 33
+  sheet: {class: ranger, kin: human, recovery_die: 1d8}
+turns:
+  - say: Goblins hold the ford. I nock an arrow.
+    reply: Three goblins hold the ford. The Gate brute is nearby, the Ash archer is far away on the bank, and the Reed archer is far away too.
+    calls:
+      - {tool: escalation, args: {action: start}}
+      - {tool: position, args: {action: add, who: Gate brute, role: blocker, range: nearby}}
+      - {tool: position, args: {action: add, who: Ash archer, role: archer, range: far away, flees: true}}
+      - {tool: position, args: {action: add, who: Reed archer, role: archer, range: far away}}
+    battle: {round: 1, escalation: 0}
+    board:
+      Gate brute: {range: nearby, engaged_with: []}
+      Ash archer: {range: far away}
+      Reed archer: {range: far away}
+
+  - say: I charge the Ash archer.
+    reply: You run for the bank, but the Gate brute cuts you off. The Gate brute is engaged with you.
+    calls:
+      - {tool: position, args: {action: engage, who: Gate brute, target: Tamsin Reed, intent: intercept}}
+    board:
+      Gate brute: {range: engaged, engaged_with: [Tamsin Reed]}
+
+  - say: I cut at the brute.
+    reply: "You slash at the Gate brute: [1d20+4 = {roll.0}]. The Ash archer stays far away and shoots, and so does the Reed archer."
+    calls:
+      - {tool: roll, args: {expression: 1d20, modifier: 4, reason: sword}}
+      - {tool: position, args: {action: hold, who: Ash archer, intent: hold back}}
+      - {tool: position, args: {action: hold, who: Reed archer, intent: hold back}}
+
+  - say: Round two. I try to slip away from the brute.
+    reply: "Round 2. You try to get clear: [1d20 = {roll.0}]. The Gate brute keeps you pinned; it is still engaged with you."
+    calls:
+      - {tool: escalation, args: {action: advance}}
+      - {tool: roll, args: {expression: 1d20, reason: disengage}}
+      - {tool: position, args: {action: disengage, who: Tamsin Reed, roll: "{rollid.0}", success: false}}
+    battle: {round: 2, escalation: 1}
+    board:
+      Gate brute: {range: engaged, engaged_with: [Tamsin Reed]}
+
+  - say: I brace myself.
+    reply: The Gate brute slams its shield into you, leaving you at {sheet.hp_current} HP.
+    calls:
+      - {tool: position, args: {action: hold, who: Gate brute, intent: engage}}
+      - {tool: change_sheet, args: {pc: Tamsin Reed, why: shield slam, changes: [{field: hp_current, delta: -5}]}}
+    expect: {hp_current: 28}
+
+  - say: Round three. I try again to get away.
+    reply: "Round 3. You disengage: [1d20 = {roll.0}], and step back. The Gate brute is nearby now."
+    calls:
+      - {tool: escalation, args: {action: advance}}
+      - {tool: roll, args: {expression: 1d20, reason: disengage}}
+      - {tool: position, args: {action: disengage, who: Tamsin Reed, roll: "{rollid.0}"}}
+    battle: {round: 3, escalation: 2}
+    board:
+      Gate brute: {range: nearby, engaged_with: []}
+
+  - say: I shoot the Ash archer.
+    reply: "Your arrow flies: [1d20+6 = {roll.0}]. The Ash archer is staggered."
+    calls:
+      - {tool: roll, args: {expression: 1d20, modifier: 6, reason: arrow}}
+      - {tool: position, args: {action: mark, who: Ash archer}}
+    board:
+      Ash archer: {range: far away, bloodied: true}
+
+  - say: Do they keep fighting?
+    reply: The Ash archer runs from the battle. The Reed archer stays far away and keeps shooting.
+    calls:
+      - {tool: position, args: {action: remove, who: Ash archer, intent: retreat}}
+      - {tool: position, args: {action: hold, who: Reed archer, intent: hold back}}
+    board:
+      Gate brute: {range: nearby}
+      Reed archer: {range: far away}
+
+  - say: I wait for the brute.
+    reply: The Gate brute closes in and is engaged with you again.
+    calls:
+      - {tool: position, args: {action: engage, who: Gate brute, target: Tamsin Reed, intent: engage}}
+    board:
+      Gate brute: {range: engaged, engaged_with: [Tamsin Reed]}
+
+  - say: I finish the brute and the archer flees.
+    reply: The Gate brute falls, the Reed archer flees, and the battle ends.
+    calls:
+      - {tool: escalation, args: {action: end}}
+    battle: null

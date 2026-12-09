@@ -1,4 +1,5 @@
-"""The GM's play tools for a solo session: a logged `roll`, `change_sheet` and `escalation`.
+"""The GM's play tools for a solo session: a logged `roll`, `change_sheet`, `escalation` and
+`position` (in `position_tool`).
 
 Each writes through the campaign layer (`solo_log`, `solo_changes`), so the sheet is the
 only record of a character's state and every roll and change is an event in the log.
@@ -15,10 +16,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from backend.agents import roll_tool
+from backend.agents.position_tool import position_tool
 from backend.campaign import solo_changes, solo_log
 from backend.core.database import neo4j_session
 from backend.model.text import Tool
-from backend.system import GameSystem
+from backend.system import GameSystem, PositionSystem
 from backend.system.dice import roll
 
 
@@ -185,8 +187,11 @@ def _escalation(play: Play) -> Tool:
 
 
 def tools_for(play: Play) -> list[Tool]:
-    """The play tools; `escalation` only where the system has the die."""
+    """The play tools; `escalation` only where the system has the die, `position` only where
+    it has a board."""
     tools = [_roll(play), _change_sheet(play)]
     if play.system.ESCALATION is not None:
         tools.append(_escalation(play))
+    if isinstance(play.system, PositionSystem):
+        tools.append(position_tool(play.session, play.name, play.system))
     return tools

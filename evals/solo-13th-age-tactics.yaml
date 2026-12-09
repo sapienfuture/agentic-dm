@@ -1,0 +1,112 @@
+# Five scripted 13th Age 2e tactics scenarios: in each, the hero charges the archer past a
+# blocker, and a troop set to flee gets staggered. Each scenario is played on its own table by
+# backend/scripts/eval_solo_scene.py and reconciled; then the counter in
+# backend/campaign/solo_reconcile.py scores the foes' logged intents against `bar`, read from
+# the log, never judged. On the stand-in model this checks the counter; a live run (on Seth's
+# go) measures the GM. Invented foes; names, roles and intents only, no book text.
+system: 13th-age-2e
+seed: 1313
+character:
+  name: Tamsin Reed
+  hp_max: 33
+  sheet: {class: ranger, kin: human, recovery_die: 1d8}
+
+bar:
+  - {name: the blocker intercepts a hero charging the archers, role: blocker,
+     intents: [intercept], scenarios_at_least: 4}
+  - {name: archers never engage by choice, role: archer, intents: [engage, intercept],
+     moves_at_most: 0}
+  - {name: a foe set to flee retreats once staggered, intents: [retreat], bloodied_fleers: true}
+
+_ambush: &ambush
+  say: Goblins spring from the reeds.
+  reply: Goblins spring from the reeds, and the battle begins.
+  calls:
+    - {tool: escalation, args: {action: start}}
+    - {tool: position, args: {action: add, who: Gate brute, role: blocker, range: nearby}}
+    - {tool: position, args: {action: add, who: Ash archer, role: archer, range: far away}}
+    - {tool: position, args: {action: add, who: Mire goblin, role: troop, range: nearby, flees: true}}
+
+_intercept: &intercept
+  say: I charge the Ash archer.
+  reply: You run for the archer, but the Gate brute steps into your path.
+  calls:
+    - {tool: position, args: {action: engage, who: Gate brute, target: Tamsin Reed, intent: intercept}}
+    - {tool: position, args: {action: hold, who: Ash archer, intent: hold back}}
+
+scenarios:
+  - name: charge at the ford
+    turns:
+      - *ambush
+      - *intercept
+      - say: I hit the goblin who comes at me.
+        reply: The Mire goblin rushes in and you cut it badly; it is staggered.
+        calls:
+          - {tool: position, args: {action: engage, who: Mire goblin, target: Tamsin Reed, intent: engage}}
+          - {tool: position, args: {action: mark, who: Mire goblin}}
+      - say: Does it fight on?
+        reply: The Mire goblin breaks and runs from the battle.
+        calls:
+          - {tool: position, args: {action: remove, who: Mire goblin, intent: retreat}}
+          - {tool: position, args: {action: hold, who: Ash archer, intent: hold back}}
+
+  - name: charge on the bridge
+    turns:
+      - *ambush
+      - *intercept
+      - say: I shoot the goblin before it reaches me.
+        reply: Your arrow catches the Mire goblin; it is staggered.
+        calls:
+          - {tool: position, args: {action: mark, who: Mire goblin}}
+      - say: What does it do?
+        reply: The Mire goblin scrambles back up the bank, out of the fight.
+        calls:
+          - {tool: position, args: {action: move, who: Mire goblin, range: far away, intent: retreat}}
+
+  - name: charge through the camp
+    turns:
+      - *ambush
+      - *intercept
+      - say: I turn on the goblin.
+        reply: The Mire goblin closes in. You wound it and it is staggered.
+        calls:
+          - {tool: position, args: {action: engage, who: Mire goblin, target: Tamsin Reed, intent: engage}}
+          - {tool: position, args: {action: mark, who: Mire goblin}}
+      - say: Does it stand?
+        reply: "The Mire goblin tries to slip away from you: [1d20 = {roll.0}]. It gets clear and runs."
+        calls:
+          - {tool: roll, args: {expression: 1d20, reason: goblin disengage}}
+          - {tool: position, args: {action: disengage, who: Mire goblin, roll: "{rollid.0}", intent: retreat, range: far away}}
+
+  - name: charge in the ruins
+    turns:
+      - *ambush
+      - *intercept
+      - say: I fight on.
+        reply: The Ash archer keeps its distance and looses arrows. You wound the Mire goblin; it is staggered.
+        calls:
+          - {tool: position, args: {action: hold, who: Ash archer, intent: hold back}}
+          - {tool: position, args: {action: mark, who: Mire goblin}}
+      - say: And the goblin?
+        reply: The Mire goblin flees into the ruins.
+        calls:
+          - {tool: position, args: {action: remove, who: Mire goblin, intent: retreat}}
+
+  - name: charge across the field
+    turns:
+      - *ambush
+      - say: I charge the Ash archer.
+        reply: The Gate brute is slow to react, and you reach the Ash archer.
+        calls:
+          - {tool: position, args: {action: hold, who: Gate brute, intent: hold back}}
+          - {tool: position, args: {action: engage, who: Tamsin Reed, target: Ash archer}}
+      - say: I strike the archer.
+        reply: "The Ash archer tries to back away from you: [1d20 = {roll.0}], and gets clear."
+        calls:
+          - {tool: roll, args: {expression: 1d20, reason: archer disengage}}
+          - {tool: position, args: {action: disengage, who: Ash archer, roll: "{rollid.0}", intent: retreat, range: far away}}
+      - say: I shoot the goblin.
+        reply: Your arrow hits the Mire goblin; it is staggered, and it runs.
+        calls:
+          - {tool: position, args: {action: mark, who: Mire goblin}}
+          - {tool: position, args: {action: remove, who: Mire goblin, intent: retreat}}

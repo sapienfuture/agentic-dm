@@ -283,4 +283,45 @@ targets:
         find: 'if event["status"] == "proposed":'
         replace: 'if False:'
 
+  - name: battle positions refuse what the system doesn't allow
+    source: backend/campaign/battle.py
+    tests:
+      - tests/test_campaign/test_solo_positions.py
+    guards:
+      - name: no move without a battle on
+        find: 'if solo_log.battle(tx, session_id=session_id) is None:'
+        replace: 'if False:'
+      - name: leaving engagement names a roll
+        find: |-
+          if not roll_id:
+                      raise ValueError(f"leaving engagement
+        replace: |-
+          if False:
+                      raise ValueError(f"leaving engagement
+      - name: the named roll is in this session's log
+        find: 'if not any(e["kind"] == "roll" and e["id"] == roll_id for e in self.events):'
+        replace: 'if False:'
+      - name: one roll decides one disengage
+        find: 'if any(e["kind"] == "position" and e.get("roll") == roll_id for e in self.events):'
+        replace: 'if False:'
+      - name: a foe move carries an intent
+        find: 'if action in NEEDS_INTENT:'
+        replace: 'if False:'
+      - name: a plain move cannot leave engagement
+        find: |-
+          if action == "move":
+                  if check.engaged(who):
+        replace: |-
+          if action == "move":
+                  if False:
+      - name: a combatant joins only once
+        find: 'if check.is_hero(asked) or any(n.lower() == asked.lower() for n in check.board):'
+        replace: 'if False:'
+      - name: a foe's intent fits its move
+        find: 'if action not in self.system.INTENTS[intent]:'
+        replace: 'if False:'
+      - name: the disengage roll is made this turn
+        find: 'if not any(e["id"] == roll_id and e["seq"] > turn for e in self.events):'
+        replace: 'if False:'
+
 retired: []

@@ -104,3 +104,57 @@ def test_shared_names_are_not_one_system_terms():
     assert {"hp_max", "hp_current", "conditions", "notes"}.isdisjoint(only)
     assert {"hit_dice_left", "recoveries"} <= only
     assert HOMONYMS <= only  # still declared by one system, so the exemption is live
+
+
+# --- range words ------------------------------------------------------------------------
+# A system's range words ("engaged", "nearby", "far away") live in its module. A screen or
+# an agent that writes one has hard-coded 13th Age; they read the declaration instead.
+
+WEB = ROOT / "web" / "src"
+_WEB_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
+
+
+def _range_words() -> set[str]:
+    from backend.system import PositionSystem
+    words: set[str] = set()
+    for key in system_keys():
+        system = get_system(key)
+        if isinstance(system, PositionSystem):
+            words |= {w.lower() for w in system.POSITIONING.ranges}
+    return words
+
+
+def _says(text: str, words: set[str]) -> set[str]:
+    return {w for w in words
+            if re.search(r"\b" + r"\s+".join(map(re.escape, w.split())) + r"\b", text, re.I)}
+
+
+def range_word_offenders(backend: Path = BACKEND, web: Path = WEB,
+                         words: set[str] | None = None) -> list[str]:
+    words = _range_words() if words is None else words
+    found = []
+    for path in sorted(backend.rglob("*.py")):
+        if SYSTEM in path.parents:
+            continue
+        hits = _says("\n".join(sorted(_code_keys(path.read_text(encoding="utf-8")))), words)
+        found += [f"{path.relative_to(backend.parent)}: {w}" for w in sorted(hits)]
+    for path in sorted([*web.rglob("*.ts"), *web.rglob("*.tsx")]) if web.exists() else []:
+        hits = _says(_WEB_COMMENT.sub(" ", path.read_text(encoding="utf-8")), words)
+        found += [f"{path.relative_to(web.parent)}: {w}" for w in sorted(hits)]
+    return found
+
+
+def test_range_words_appear_only_in_backend_system():
+    assert _range_words() >= {"engaged", "nearby", "far away"}
+    assert range_word_offenders() == []
+
+
+def test_the_range_word_check_sees_a_planted_word(tmp_path):
+    back, web = tmp_path / "backend", tmp_path / "src"
+    back.mkdir()
+    web.mkdir()
+    (back / "agent.py").write_text('"""Far away in prose is fine."""\n'
+                                   'SAID = "the foe is far  away"\nKEY = "engaged_with"\n')
+    (web / "Board.tsx").write_text("// nearby in a comment is fine\nconst a = 'Nearby';\n")
+    got = range_word_offenders(back, web, {"engaged", "nearby", "far away"})
+    assert got == ["backend/agent.py: far away", "src/Board.tsx: nearby"]

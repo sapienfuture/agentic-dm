@@ -12,7 +12,14 @@ from pathlib import Path
 from typing import Any
 
 from backend.canon.outline import ChapterSpan, OutlineSpec
-from backend.system import Escalation, FieldKind, RuleDocument, SheetField, sheet
+from backend.system import (
+    Escalation,
+    FieldKind,
+    Positioning,
+    RuleDocument,
+    SheetField,
+    sheet,
+)
 from backend.system.thirteenth_age_monsters import AttackResult, Monster, resolve_attack
 
 KEY = "13th-age-2e"
@@ -213,6 +220,34 @@ def resolve_foe_attack(
 
 #: Heroes' Handbook, combat chapter: 0 in round one, +1 a round from round two, at most 6.
 ESCALATION = Escalation(start=0, step=1, cap=6)
+
+#: Heroes' Handbook, combat chapter: three ranges, and leaving engagement takes a disengage
+#: check. A foe at half its hit points or less is staggered. Game terms only, no book text.
+POSITIONING = Positioning(ranges=("engaged", "nearby", "far away"), leave_check="disengage",
+                          bloodied="staggered")
+
+#: Gamemaster's Guide, monster roles; each line is our own guidance for playing the role.
+ROLES: dict[str, str] = {
+    "archer": "Stays far away and shoots; never engages by choice, and backs off when a hero "
+              "closes in.",
+    "blocker": "Guards the weaker foes behind it: intercepts a hero who goes for them.",
+    "caster": "Keeps its distance and casts; disengages when a hero engages it.",
+    "leader": "Hangs back near its allies, sends them at the hero and lets them take the hits.",
+    "spoiler": "Hinders rather than kills: goes for the hero's weak defense and conditions, then "
+               "slips away.",
+    "troop": "The front line: engages the nearest hero and holds them in place.",
+    "wrecker": "Charges the most dangerous hero and hits as hard as it can.",
+    "mook": "Weak and many: swarms the hero in a pack and falls in groups.",
+}
+
+#: What a foe means to do on its turn, and the board actions each may go with. An
+#: intercept is an engage made out of turn.
+INTENTS: dict[str, tuple[str, ...]] = {
+    "engage": ("engage", "move", "hold"),
+    "hold back": ("hold", "move", "disengage"),
+    "intercept": ("engage",),
+    "retreat": ("move", "disengage", "remove"),
+}
 
 #: Most heroes die at five Skulls (a feat makes it six; five still waits for an OK).
 _DEATH_SKULLS = 5
