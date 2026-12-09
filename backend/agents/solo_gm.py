@@ -118,7 +118,8 @@ async def turn(slug: str, session_id: str, message: str) -> dict:
                 if result.get("type") == "dice":
                     record_roll(play, result["result"], reason=message, who="tray")
         finished = _write(solo_log.finish_turn, event_id=started["id"],
-                          reply=response.message, checks=response.checks)
+                          reply=response.message, checks=response.checks,
+                          quotes=response.quotes)
     events = _read(solo_log.events, session_id=session_id, after=started["seq"])
     return {"turn": finished, "events": [finished, *events], "reply": response.message,
             "checks": response.checks, "usage": response.usage, "cost": response.cost,

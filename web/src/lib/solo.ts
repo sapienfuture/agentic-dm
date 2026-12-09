@@ -59,7 +59,19 @@ interface TurnEvent extends EventBase {
   /** Null while the GM is still answering. */
   reply: string | null
   checks: CheckFlag[]
+  /** Quotes the server checked against a section its lookup returned this turn,
+   *  with the book's own words (`slice`). Absent on turns from before it sent them. */
+  quotes?: VerifiedQuote[]
   replied_at: string | null
+}
+
+/** A quote the server verified: the one section id whose text holds it, the
+ *  model's words as written in the reply, and the section's own words, which are
+ *  what may be shown as the book. */
+export interface VerifiedQuote {
+  cite: string[]
+  quote: string
+  slice: string
 }
 
 export interface RollEvent extends EventBase {
@@ -157,4 +169,40 @@ export function mergeEvents(old: SoloEvent[], incoming: SoloEvent[]): SoloEvent[
   const byId = new Map(old.map((e) => [e.id, e]))
   for (const e of incoming) byId.set(e.id, e)
   return [...byId.values()].sort((a, b) => a.seq - b.seq)
+}
+
+/** One stretch of a GM reply: story, or a rule quoted from a book. */
+export type Voice =
+  | { kind: 'story'; text: string }
+  | { kind: 'book'; slice: string; cite: string }
+
+//: A quotation directly followed by a bracketed citation, as the GM is told to
+//: write a quoted rule and as `backend/agents/checks.py` reads one.
+const CITED_QUOTE = /["“]([^"“”]{1,800})["”]\s*[,.;:]?\s*\[([^\]]+)\]/g
+
+/**
+ * Split a GM reply into the DM's voice (DESIGN.md §6): story stays plain, and a
+ * quoted rule becomes a book block only when the server verified it
+ * (`checks.verified_quotes`): then the block shows the server's slice of the
+ * section, never the model's typing of it. No verified entry, no book: the
+ * absence of a flag is not a check. A ruling with no book behind it can't be told
+ * from story in the reply yet, so it is not marked.
+ */
+export function voiceOf(reply: string, quotes: VerifiedQuote[] = []): Voice[] {
+  const out: Voice[] = []
+  let at = 0
+  const story = (text: string) => {
+    const t = text.trim()
+    if (t) out.push({ kind: 'story', text: t })
+  }
+  for (const m of reply.matchAll(CITED_QUOTE)) {
+    const ids = m[2].split(/[;,]/).map((s) => s.trim()).filter(Boolean)
+    const found = quotes.find((q) => q.quote === m[1].trim() && q.cite.every((id) => ids.includes(id)))
+    if (!found) continue
+    story(reply.slice(at, m.index))
+    out.push({ kind: 'book', slice: found.slice, cite: found.cite.join('; ') })
+    at = (m.index ?? 0) + m[0].length
+  }
+  story(reply.slice(at))
+  return out
 }

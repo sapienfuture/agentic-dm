@@ -4,6 +4,10 @@ and a roll in the reply is one the roller made.
 Each check reports; none hides or fixes the reply. Pure functions, no model.
 """
 
+import re
+
+import pytest
+
 from backend.agents import checks
 
 FIREBALL = (
@@ -165,3 +169,62 @@ class TestRunOverToolCalls:
         reply = 'Dex save [srd52:spells/fireball]; it rolls [1d20+5 = 17].'
         assert checks.run(reply, calls) == []
         assert kinds(checks.run("[1d20 = 3] [srd52:x/y]", calls)) == ["citation", "roll"]
+
+
+class TestVerifiedQuotes:
+    """What the screen may draw as the book: only a quote checked against a section
+    this turn's lookup returned, shown as the section's own words, never the model's."""
+
+    def test_a_verbatim_quote_comes_back_as_the_sections_own_slice(self):
+        reply = ('The spell says "Each creature in a 20-foot-radius Sphere centered on that '
+                 'point makes a Dexterity saving throw." [srd52:spells/fireball] Duck!')
+        got = checks.verified_quotes(reply, LOOKED_UP)
+        assert got == [{
+            "cite": ["srd52:spells/fireball"],
+            "quote": ("Each creature in a 20-foot-radius Sphere centered on that point "
+                      "makes a Dexterity saving throw."),
+            "slice": ("Each creature in a 20-foot-radius Sphere centered on that point "
+                      "makes a Dexterity saving throw."),
+        }]
+        assert got[0]["slice"] in FIREBALL
+
+    def test_the_slice_is_the_books_typography_not_the_models(self):
+        book = {"x:rules/dash": "You gain *extra* movement — equal to your Speed."}
+        reply = '"You gain extra movement - equal to your Speed." [x:rules/dash]'
+        (got,) = checks.verified_quotes(reply, book)
+        assert got["slice"] == "You gain extra movement — equal to your Speed."
+
+    def test_an_ellipsis_joins_two_real_slices(self):
+        reply = ('"A bright streak flashes ... makes a Dexterity saving throw." '
+                 '[srd52:spells/fireball]')
+        (got,) = checks.verified_quotes(reply, LOOKED_UP)
+        assert got["slice"] == "A bright streak flashes … makes a Dexterity saving throw."
+
+    def test_words_not_in_the_section_are_not_verified(self):
+        reply = '"Each creature takes double damage." [srd52:spells/fireball]'
+        assert checks.verified_quotes(reply, LOOKED_UP) == []
+
+    def test_a_section_only_shown_and_never_looked_up_is_not_verified(self):
+        # No text was returned to check the words against, so they stay the model's.
+        reply = '"Anything at all." [srd52:rules/shown-only]'
+        assert checks.verified_quotes(reply, LOOKED_UP) == []
+
+    def test_the_block_names_only_the_section_that_holds_the_words(self):
+        two = {"x:a": "While grappled, your Speed is 0.", "x:b": "Something else entirely."}
+        (got,) = checks.verified_quotes('"your Speed is 0" [x:a; x:b]', two)
+        assert got["cite"] == ["x:a"]
+
+    def test_a_scrap_too_short_to_be_a_rule_is_not_verified(self):
+        # "0" or "the" is in nearly every section; a book block needs words.
+        for scrap in ('"0"', '"the"', '"."'):
+            assert checks.verified_quotes(f"{scrap} [srd52:spells/fireball]", LOOKED_UP) == []
+
+    @pytest.mark.parametrize("section", [
+        "While *grappled*, your Speed\n\n  is 0.",
+        "While grap­pled, your _Speed_ is 0.",
+        "While grappled,   your Speed is 0*",
+    ])
+    def test_the_slice_is_always_inside_the_section_with_markers_removed(self, section):
+        reply = '"While grappled, your Speed is 0." [x:a]'
+        (got,) = checks.verified_quotes(reply, {"x:a": section})
+        assert got["slice"] in re.sub(r"[_*­]+", "", section)

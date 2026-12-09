@@ -91,6 +91,8 @@ class DMResponse(BaseModel):
     generations: list[dict] = Field(default_factory=list)
     #: Post-turn check failures (`checks.py`): shown, never hidden or silently fixed.
     checks: list[dict] = Field(default_factory=list)
+    #: The only quotes a screen may draw as the book (`checks.verified_quotes`).
+    quotes: list[dict] = Field(default_factory=list)
 
 
 #: Kinds that contain other things, so worth a second call to declare their contents.
@@ -402,6 +404,7 @@ class DMAgent:
             retrieval=retrieval_report,
             subgraph=self._subgraph_view(),
             checks=[finding.as_dict() for finding in findings],
+            quotes=checks.verified_quotes(message, rules_tool.sections_returned(result.tool_calls)),
         )
 
     def _system_text(self, shown) -> str:

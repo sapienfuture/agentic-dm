@@ -119,14 +119,19 @@ def event(tx, *, session_id: str, event_id: str) -> dict | None:
     return _event(row["e"]) if row else None
 
 
-def finish_turn(tx, *, event_id: str, reply: str, checks: list, at: str) -> dict:
-    """Fill a turn's reply in place: the turn keeps its seq ahead of its rolls."""
+def finish_turn(tx, *, event_id: str, reply: str, checks: list, at: str,
+                quotes: list | None = None) -> dict:
+    """Fill a turn's reply in place: the turn keeps its seq ahead of its rolls.
+
+    `quotes` are the ones the checks verified (`checks.verified_quotes`), each with
+    the book's own words, so a screen draws the book from the server, not the model.
+    """
     row = tx.run("MATCH (e:SoloEvent {id:$id, kind:'turn'}) RETURN properties(e) AS e",
                  {"id": event_id}).single()
     if row is None:
         raise LookupError(f"no turn {event_id!r}")
     data = {**json.loads(row["e"]["data"]), "reply": reply, "checks": checks,
-            "replied_at": at}
+            "quotes": quotes or [], "replied_at": at}
     tx.run(SET_DATA, {"id": event_id, "data": json.dumps(data, sort_keys=True)}).consume()
     return {**_event(row["e"]), **data}
 

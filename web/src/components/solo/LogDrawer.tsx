@@ -1,5 +1,6 @@
 'use client'
 
+import { CHROME } from '@/lib/palette'
 import { latestByChange, rootOf, type SoloEvent } from '@/lib/solo'
 import { ChangeLine, RollLine } from './EventViews'
 
@@ -25,7 +26,7 @@ export function LogDrawer({
               <ChangeLine change={e} labels={labels} />
               {e.status === 'applied' && latest.get(rootOf(e)) === e && (
                 <button type="button" onClick={() => onUndo(rootOf(e))}
-                  className="rounded border border-line px-2 text-meta">Undo</button>
+                  className={`${CHROME.row} rounded-md px-2 text-meta`}>Undo</button>
               )}
             </>
           )}

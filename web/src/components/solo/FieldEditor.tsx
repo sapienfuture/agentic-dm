@@ -43,7 +43,7 @@ function WholeEditor({ field, label, value, onCommit }: EditorProps) {
     if (draft.trim() !== '' && Number.isInteger(n) && n !== current) onCommit(n)
   }
   return (
-    <input type="number" aria-label={label} className={`${INPUT} w-20`}
+    <input type="number" aria-label={label} className={`${INPUT} w-20 font-mono tabular-nums`}
       min={field.min ?? undefined} max={field.max ?? undefined}
       value={draft ?? String(current)}
       onChange={(e) => setDraft(e.target.value)} onBlur={commit}
