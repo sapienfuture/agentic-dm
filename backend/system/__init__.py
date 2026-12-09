@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol, cast, runtime_checkable
 
+from backend.canon.outline import OutlineSpec
 from backend.canon.srd import DocSpec
 
 #: The key a campaign has when it names none.
@@ -39,12 +40,14 @@ class RuleDocument:
     licence: str
     attribution: str
     #: How to read the PDF. None until a reader for it exists.
-    spec: DocSpec | None
+    spec: DocSpec | OutlineSpec | None
     filename: str
     #: Where to download it, and the checksum it must have; None where not pinned
     #: (a private file the owner supplies under data/).
     url: str | None = None
     sha256: str | None = None
+    #: False for a private book: its owner searches it, players never read it.
+    public: bool = True
 
 
 class FieldKind(StrEnum):
