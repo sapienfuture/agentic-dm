@@ -141,7 +141,7 @@ REFUSALS = [
     ({"action": "move", "who": "Ash archer", "range": "nearby"}, "intent"),
     ({"action": "hold", "who": "Ash archer"}, "intent"),
     ({"action": "disengage", "who": "Alyssa"}, "needs a disengage check"),
-    ({"action": "disengage", "who": "Alyssa", "roll": "solo-nope#9"}, "roll"),
+    ({"action": "disengage", "who": "Alyssa", "roll": "solo-nope#9"}, "no roll"),
     ({"action": "fly", "who": "Ash archer"}, "action"),
     # An intent must fit the move: an engage is never "hold back", a hold never "intercept".
     ({"action": "engage", "who": "Ash archer", "target": "Alyssa", "intent": "hold back"},
