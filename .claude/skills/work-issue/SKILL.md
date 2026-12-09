@@ -25,7 +25,7 @@ Restate the issue's **Done when** and **Verify by**; if missing, work them out a
 
 ## 3. Build
 
-- Branch `claude/<n>-<short-slug>` cut from the latest `origin/main`, or this session's designated branch. If the issue or brief names a green, unmerged parent PR, branch from the parent instead; when it merges, merge main in. Never rebase or force-push a pushed branch.
+- Branch `claude/<n>-<short-slug>` cut from the latest `origin/main`, or this session's designated branch. If the issue or brief names a green, unmerged parent PR, branch from the parent instead; when it lands, point the PR's base at main and hand it to the desk as it is (no merge of main). Never rebase or force-push a pushed branch.
 - Behavior change or bug: `test-driven-development`, failing test first.
 - Broken and unexplained: `debugging-and-error-recovery`.
 - Keep to the issue. Note anything else as a follow-up; don't fix it here.
@@ -46,6 +46,6 @@ If the change touches rules quoting, the DM agent, `backend/player/`, access or 
 - Push, open a **draft** PR whose body has: What changed, How it was verified (commands and output, the red and green test runs, the eval before and after), the targeted local checks you ran, the CI result and commit sha, "Waiting on a go", Follow-ups. Start with the project's PR attribution lines.
 - CI is the gate (Seth, 2026-12-08): it runs the full suite on every PR. Run targeted checks locally, mark ready, and call the piece done only when CI is green on its head.
 - Never merge, auto-merge, add labels or push to main. The merge desk lands PRs (`dm-land`): once CI is green at your head and the PR is ready, tell the desk thread and stop watching. Post no merge card of your own.
-- Don't merge main into your branch after another PR lands; the desk's trial tests the combination. Merge main in only on a conflict or when the desk asks (never a rebase).
+- Don't merge main into your branch or re-run CI after another PR lands or main is fixed; the desk's trial tests the combination. Merge main in only on a conflict or when the desk asks (never a rebase).
 - Sort follow-ups: bugs, roadmap items and decisions go to Seth; the rest go on the Parked list.
 - End with one short plain-English message to Seth, no code: the PR link, any decision cards needed, and what's waiting on him.
