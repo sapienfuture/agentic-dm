@@ -72,15 +72,15 @@ def test_a_trigger_the_roll_did_not_earn_is_reported():
         with neo4j_session() as s:
             s.execute_write(lambda tx: solo_log.append(
                 tx, session_id=session_id, kind="foe_attack", at=AT, data={
-                    "monster": "Mire Brute", "attack": "Maul", "natural": 5, "total": 12,
+                    "monster": "Mire Brute", "attack": "Maul", "natural": 1, "total": 8,
                     "target_defense": 18, "hit": False, "critical": False, "damage": 0,
                     "fired": [{"kind": "natural_at_least", "rider": "", "effects": []}],
                     "foe": "Mire Brute", "target": "Tamsin Reed", "defense": "AC",
-                    "limited_use": None, "round": 1, "damage_dice": None, "changes": []}))
+                    "limited_use": None, "round": 1, "damage_dice": "3", "changes": []}))
 
     report = scene.play(_truncated(), plant=plant)
     assert [m.kind for m in report.mismatches] == ["foe"]
-    assert "fires natural_at_least, which natural 5 didn't earn" in report.mismatches[0].detail
+    assert "fires natural_at_least, which natural 1 didn't earn" in report.mismatches[0].detail
 
 
 @pytest.mark.neo4j
@@ -100,14 +100,16 @@ def test_mook_damage_that_did_not_spill_is_reported():
         with neo4j_session() as s:
             roster = {f["name"]: f for f in s.execute_read(
                 lambda tx: foes.roster(tx, session_id=session_id))}
-            rolled = [e for e in s.execute_read(
-                lambda tx: solo_log.events(tx, session_id=session_id)) if e["kind"] == "roll"]
+            rolled = s.execute_write(lambda tx: solo_log.append(
+                tx, session_id=session_id, kind="roll", at=AT, data={
+                    "expression": "1d6+2", "dice": [{"value": 3, "kept": True}], "modifier": 2,
+                    "total": 5, "critical": False, "reason": "arrow", "who": "gm"}))
             state = dict(roster["Reed Scrapper"]["state"])
             # 5 damage must take the pool down; the planted state leaves it as it was.
             s.execute_write(lambda tx: solo_log.append(
                 tx, session_id=session_id, kind="foe", at=AT, data={
                     "action": foes.HURT, "who": "Reed Scrapper", "amount": 5,
-                    "roll": rolled[0]["id"], "why": "", "state": state}))
+                    "roll": rolled["id"], "why": "", "state": state}))
 
     report = scene.play(_truncated(), plant=plant)
     assert [m.kind for m in report.mismatches] == ["foe"]
