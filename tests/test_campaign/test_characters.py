@@ -34,7 +34,9 @@ def table():
             "OPTIONAL MATCH (v:Vitals {campaign:$slug}) "
             "OPTIONAL MATCH (log:SheetChange {campaign:$slug}) "
             "OPTIONAL MATCH (orphan:Entity) WHERE orphan.id IN $ids "
-            "DETACH DELETE c, p, v, log, orphan",
+            # A test may mint one the list does not name (the capped-name test).
+            "OPTIONAL MATCH (minted:Entity {campaign:$slug}) "
+            "DETACH DELETE c, p, v, log, orphan, minted",
             {"slug": SLUG, "ids": MINTED_ENTITY_IDS},
         ).consume()
 

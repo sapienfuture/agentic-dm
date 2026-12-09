@@ -21,7 +21,10 @@ FILES = sorted(
     [*(ROOT / ".claude/skills").rglob("*.md"), *(ROOT / ".claude/agents").glob("*.md")]
     + [ROOT / ".claude/skills/LICENSE-agent-skills.txt"]
 )
-PENDING_SIBLING_PR: set[str] = set()
+PENDING_SIBLING_PR: set[str] = {
+    "web/scripts/screens.mjs",  # PR 58
+    "backend/scripts/reconcile_solo.py",  # PR 50
+}
 # Illustrative placeholders inside examples, not real files.
 EXAMPLE_PATHS = {
     "evals/baselines/YYYY-MM-DD-before-<change>.json",
@@ -84,6 +87,8 @@ def test_named_paths_exist(f, text):
 def test_named_script_modules_and_flags_exist(f, text):
     for module in set(re.findall(r"python -m backend\.scripts\.(\w+)", text)):
         script = ROOT / "backend/scripts" / f"{module}.py"
+        if f"backend/scripts/{module}.py" in PENDING_SIBLING_PR:
+            continue
         assert script.is_file(), f"{f.name}: no backend/scripts/{module}.py"
     # Flags written next to eval_retrieval must be real argparse options.
     src = (ROOT / "backend/scripts/eval_retrieval.py").read_text()

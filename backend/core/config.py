@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     local_embedding_model: str = "BAAI/bge-small-en-v1.5"  # MIT, 384 dims, ~70 MB, CPU
     local_embedding_dimensions: int = 384
     local_embedding_cache_dir: Path = data_dir / "models"
+    #: Section vectors kept between runs (CachedEmbedder); CI sets it. Unset: none.
+    embedding_vector_cache_dir: Path | None = None
     #: Off means names and word search only, exactly as before embeddings.
     embeddings_enabled: bool = True
 
