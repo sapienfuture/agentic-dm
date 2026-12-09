@@ -23,8 +23,8 @@ from typing import Any
 
 import pymupdf
 
-from backend.scripts._bestiary_baseline import check_baseline, read_baselines
-from backend.scripts._bestiary_blocks import read_monsters
+from backend.system.thirteenth_age_bestiary_baseline import check_baseline, read_baselines
+from backend.system.thirteenth_age_bestiary_blocks import read_monsters
 
 CACHE_PATH = Path(__file__).resolve().parents[2] / "data" / "13th-age-2e" / "monsters.json"
 
