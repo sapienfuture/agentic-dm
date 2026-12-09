@@ -32,4 +32,5 @@ Pass looks like the line after each step.
 
 Seth's card answers from each sweep are added here as numbered rules, through a docs PR.
 
-<!-- numbered rules start here; none yet -->
+1. **Undo applies at once**, even when it lands at 0 HP or below. Seth pressed it himself, so it needs no separate OK. (Seth, card, 2026-12-09; issue #66.)
+2. **Hand edits show in the Solo log**, marked as Seth's, so the GM and the reconcile check see them. (Seth, card, 2026-12-09; issue #132.)
