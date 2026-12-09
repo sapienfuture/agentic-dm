@@ -1,165 +1,122 @@
 # Table — Design Specification
 
 One promise: a reader can always tell what the published book says from what a model
-invented. A hue names a SOURCE (`web/src/lib/palette.ts`); nothing else may borrow it;
-chrome is carried by contrast alone. Everything below serves that.
+invented. A hue names a SOURCE (`web/src/lib/palette.ts`); nothing else may borrow it.
+Chrome is lightness plus one hue of its own, gold, which names nothing. Everything
+below serves that.
 
-Light, as of the Daylight port (see §7 — the gate this document set has been met).
-All ratios are WCAG contrast against **ground `#f4efe7`**, **surface `#faf7f2`** and
-**overlay `#ffffff`**, computed, not estimated. On paper the overlay is the strict
-case: the body wash runs the ground up into white, and the brightest point is the
-worst case for dark text.
+Dark green, as of 2026-12-08 (see §7; the paper theme, "Daylight", is in history).
+All ratios are WCAG contrast against **ground `#1d2620`**, **surface `#26302a`** and
+**overlay `#2f3a33`**, computed, not estimated, and recomputed from `globals.css` by
+`web/src/lib/__tests__/hues.test.ts`. On the dark ground the overlay is the strict
+case: it is the lightest step, so light text has the least room there.
 
 ---
 
 ## 1. Verdict
 
-**A wins.** The product is a table at night, not a terminal: A's warm ground, single
-light source (radial wash + top-lit border, no shadows), and Literata for the book's
-own voice are the identity we ship. A's neutrals were the only ones verified exact
-(ink 15.1:1) and they survive re-measurement below.
+**A table by lamplight, in the green of a card table.** Seth chose this look
+(option C on the 2026-12-08 examples board) over keeping paper: a dark green ground,
+parchment ink, gold for the things you press, Cinzel for the names of places, and
+Literata, unchanged, for the book's own voice. It keeps everything that made the
+earlier verdict right: one light source (a gold wash from above, no shadows), the
+chrome ladder (§3), one role per type step (§4), the 4px grid and fixed rows (§5),
+and the provenance grammar (§6), untouched.
 
-Taken from **C**, wholesale: the chrome ladder (§3) — the concrete answer to why the
-product looks unfinished — remapped onto A's warm neutrals; the disciplined type scale
-with a role per step (§4); the 4px grid and fixed row heights (§5); the Library
-treatment (sticky chapter headers, hairlines between chapters only, chapter-tick rail,
-`/` to filter); "elevation is lightness, never shadow" (which A independently agrees
-with). Taken from **B**: the 16px floor and ~65ch cap on book prose; the 42rem prose
-column with the saved width becoming a provenance/sidenote rail; horizontal rules
-instead of boxes.
+What the look may not do: give gold any meaning beyond "this is chrome", or let any
+face but Literata speak for the book. The earlier verdicts, the overruled designer
+proposals and the hue corrections are in this file's history; their lessons stand:
 
-**Overruled, and why:**
-
-- ~~**All three designers on the source hues.**~~ **CORRECTED — this ruling was
-  wrong.** The comparison was run against emerald-500 and amber-400 while the
-  product was painted in emerald-300 and amber-200, so it measured a palette the
-  app never had. Measured properly, what shipped had a worst pair of **dE 8.8**
-  (`yours` vs `invented` under deuteranopia — amber and rose collapsing, the two
-  the promise exists to keep apart). The designers were right that a problem
-  existed; C's diagnosis, that `invented` needed to move toward magenta so its
-  blue channel separates it, was the correct one. The hues are now searched
-  values with a worst pair of **dE 36.2**, every pair above 36, contrast
-  7.76–9.17 on surface, and `web/src/lib/__tests__/hues.test.ts` computes this
-  from `globals.css` on every run so a number in a comment can no longer be the
-  only thing holding it. Superseded text follows for the record:
-
-  Each moved a hue "for colour blindness"
-  and each made it worse. Measured worst-pair separation under deuteranopia/protanopia
-  (CIELab dE): current emerald/amber/sky/rose **29.9 / 35.0**; A's teal set 16.6 / 22.2;
-  B's magenta set 24.2 / **10.2** (book and invented near-identical under protanopia —
-  the exact pair the promise exists to keep apart). C's set, measured to close the gap
-  (Viénot 1999 simulation): worst pairs 24.7 / 17.8 — competitive, not better than the
-  incumbent, and switching costs a re-teach of colours already deployed across 32 files.
-  **The current four hues stay.** A and B also diagnosed the wrong at-risk pair: it is
-  **book vs table** (green vs blue), not book vs invented — so the redundant non-colour
-  channel (§6) is load-bearing precisely there: serif-vs-grotesk and §-vs-❝ separate
-  book from table even where hue fails.
-- **B on a mandatory light theme.** All four source hues fail 3:1 on B's cream
-  (2.31 / 1.52 / 1.52 / 1.72). See §7: deferred, not rejected.
-- **C on the cool ground** (`#0B0B0D` is the wrong character) and on Source Serif 4
-  (one serif in the product: Literata, which carries optical sizing).
-- **A on its type scale** (12/13/14/16/19/24 has no 11px label step and no read-aloud
-  step; the merged scale in §4 replaces it) and on its teal (above).
-- **B on Literata-for-everything.** The serif is a provenance channel: it marks the
-  book's voice and nothing else. Setting app headings in it would spend the strongest
-  non-colour signal on decoration.
+- **Hues are searched, never picked.** Every drawn set has failed the colour-blind
+  floor once measured (the drawn dark-green sources reached only dE 17.5). The four
+  below are searched values, worst pair **dE 35.1** under deuteranopia or protanopia.
+- **The at-risk pair is book vs table** (teal vs blue). Their non-colour channels
+  differ in kind (serif and `§` against grotesk and `❝`), so they part even where hue
+  fails.
+- **The serif is a provenance channel.** Setting app headings in Literata would spend
+  the strongest non-colour signal on decoration; that is why titles got their own
+  face, Cinzel, rather than the book's.
 
 ---
 
 ## 2. Tokens
 
-Replace the `:root`/`@theme` block in `src/app/globals.css` with:
+`src/app/globals.css` is the only place these values live:
 
 ```css
 @theme {
-  /* Ground ladder — elevation is lightness, running upward into white. */
-  --color-ground:   #f4efe7;  /* page */
-  --color-surface:  #faf7f2;  /* panel, card        1.07:1 vs ground */
-  --color-overlay:  #ffffff;  /* popover, menu      1.15 / 1.07 */
-  --color-line:     #e6e0d6;  /* hairline rules     1.15 / 1.07 */
+  /* Ground ladder: elevation is lightness, climbing out of the dark green. */
+  --color-ground:   #1d2620;  /* page */
+  --color-surface:  #26302a;  /* panel, card */
+  --color-overlay:  #2f3a33;  /* popover, menu */
+  --color-line:     #3a463e;  /* hairline rules */
 
-  /* Ink ladder — three text roles, assigned, not accidental.
-     Ratios are ground / surface / overlay; overlay is the strict case. */
-  --color-ink:       #1c1917; /* primary text      15.28 / 16.37 / 17.49 */
-  --color-ink-dim:   #534e46; /* secondary text     7.21 /  7.72 /  8.25 */
-  --color-ink-faint: #726a5f; /* meta, timestamps   4.65 /  4.98 /  5.33 */
-  --color-chrome:    #1c1917; /* focus ring, primary fill  15.28 / 17.49 */
+  /* Ink ladder, parchment: three text roles. Ratios ground / surface / overlay. */
+  --color-ink:       #efe6d0; /* primary text      12.5 / 11.0 / 9.5 */
+  --color-ink-dim:   #c4b99e; /* secondary text     8.0 /  7.0 / 6.1 */
+  --color-ink-faint: #ada48a; /* meta, timestamps   6.3 /  5.5 / 4.8 */
 
-  /* THE FOUR SOURCES, ON PAPER. Nothing else may use these (palette.ts is
-     the contract). A second searched set — not the dark hues lightened. */
-  --color-book:     #11767e;  /* the published book        4.68 / 5.02 / 5.36 */
-  --color-yours:    #b74d01;  /* written for this campaign 4.50 / 4.82 / 5.15 */
-  --color-table:    #0866d9;  /* said at the table         4.69 / 5.02 / 5.37 */
-  --color-invented: #b1438b;  /* the model supplied it     4.54 / 4.86 / 5.19 */
+  /* Chrome: gold. Primary fill (label in ground, 7.9:1), focus ring, selected tab. */
+  --color-chrome:    #d9b45a; /*                    7.9 /  6.9 / 6.0 */
+
+  /* THE FOUR SOURCES. Nothing else may use these (palette.ts is the contract). */
+  --color-book:     #67b9bc;  /* the published book        6.84 / 6.01 / 5.21 */
+  --color-yours:    #ec8946;  /* written for this campaign 6.10 / 5.35 / 4.64 */
+  --color-table:    #39bbfa;  /* said at the table         7.16 / 6.28 / 5.45 */
+  --color-invented: #f59ad7;  /* the model supplied it     7.77 / 6.82 / 5.91 */
 
   --radius-md: 6px;           /* the one radius (§5) */
-
-  /* Type steps (size / line-height); roles in §4. */
-  --text-label: 0.6875rem;  --text-label--line-height: 1rem;
-  --text-meta:  0.75rem;    --text-meta--line-height:  1.125rem;
-  --text-ui:    0.8125rem;  --text-ui--line-height:    1.25rem;
-  --text-body:  0.875rem;   --text-body--line-height:  1.375rem;
-  --text-canon: 1rem;       --text-canon--line-height: 1.625rem;
-  --text-aloud: 1.125rem;   --text-aloud--line-height: 1.75rem;
-  --text-title: 1.25rem;    --text-title--line-height: 1.75rem;
+  /* Type steps: unchanged, see §4. */
 }
 
 @theme inline {
-  --font-sans:  var(--font-geist-sans);
-  --font-mono:  var(--font-geist-mono);
-  --font-serif: var(--font-literata);
+  --font-sans:    var(--font-geist-sans);
+  --font-mono:    var(--font-geist-mono);
+  --font-serif:   var(--font-literata);
+  --font-display: var(--font-cinzel);
 }
-```
 
-`body` gets ground + ink + A's single light source:
-
-```css
 body {
   background:
-    radial-gradient(64rem 32rem at 50% -6rem, rgb(255 255 255 / 0.8), transparent 72%),
+    radial-gradient(64rem 32rem at 50% -6rem, rgb(217 180 90 / 0.18), transparent 70%),
     var(--color-ground);
-  color: var(--color-ink);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 ```
 
-Surfaces carry the lit edge instead of a shadow — every `bg-surface` panel and
-`bg-overlay` popover adds `border-t border-[rgb(244_240_232/0.08)]`. `box-shadow`
-is banned product-wide (invisible on near-black; C is right).
+The wash lifts the ground by less than the surface step, so every ratio above,
+measured on the plain ground, holds under it.
 
 Rules for the ladder: `line` is for hairlines only, never text. `ink-faint` is the
-floor — nothing readable may be darker. Retire the accidental
-`neutral-500`/`neutral-600` text everywhere; every text colour is one of ink /
-ink-dim / ink-faint / a source hue, chosen on purpose. Source hues are used **solid**
-— the `/80` opacity variants in `palette.ts` composite differently over every surface
-and are dropped.
+floor: nothing readable may be dimmer (the drawn `#968c74` failed 4.5 on surface and
+overlay and was lifted). Every text colour is one of ink / ink-dim / ink-faint / a
+source hue, chosen on purpose; source hues are used solid, never at an opacity.
+Surfaces carry the `lit` top edge (`line`) instead of a shadow; `box-shadow` stays
+banned product-wide.
 
-Update `palette.ts` to point its semantic names at these tokens
-(`text-book`, `text-yours`, `text-table`, `text-invented`); the file and its comment
-remain the audit trail.
+Gold is close to `yours` (amber) under colour blindness (dE 12.5 under protanopia),
+which is why it may never carry words as a source and never sits beside a source mark
+as if it were one: it fills buttons, rings focus and underlines the selected tab.
 
 ---
 
 ## 3. The chrome ladder
 
-Hueless chrome reads as interactive through **lightness steps of ink over the ground
-ladder** — never a hue, never a shadow. Exact values:
+Chrome reads as interactive through **lightness steps of parchment over the ground
+ladder**, plus gold where an action must be found at once. Never a source hue, never
+a shadow. Exact values:
 
-| State | Treatment | Resolved on ground / surface |
-|---|---|---|
-| rest | transparent bg; text `ink-dim` (rows, nav) or `ink` (content) | — |
-| hover | bg `rgb(28 25 23 / 0.05)`; text steps up one (dim→ink) | `#e9e4dd` / `#efece7` |
-| selected | bg `rgb(28 25 23 / 0.09)`; text `ink`; `font-weight: 500` | `#e1dcd4` / `#e6e3de` |
-| focus-visible | `outline: 1.5px solid var(--color-chrome); outline-offset: 1px` | ring 15.28:1 vs ground |
-| primary action | bg `chrome`, text `ground` (15.28:1), weight 500; hover bg `#2e2926`; disabled opacity 40% | **once per screen** |
-| grip / divider | rest `line`; hover `ink-faint` | — |
+| State | Treatment |
+|---|---|
+| rest | transparent bg; text `ink-dim` (rows, nav) or `ink` (content) |
+| hover | bg `rgb(239 230 208 / 0.06)`; text steps up one (dim→ink) |
+| selected | bg `rgb(239 230 208 / 0.10)`; text `ink`; weight 500; a 2px gold underline (`inset 0 -2px 0 chrome`, an edge, not a shadow) |
+| focus-visible | `outline: 1.5px solid var(--color-chrome); outline-offset: 1px` (7.9:1 vs ground) |
+| primary action | bg `chrome`, text `ground` (7.9:1), weight 500; hover bg `ink`; disabled opacity 40%; **once per screen** |
+| grip / divider | rest `line`; hover `ink-faint` |
 
-The hover and selected fills are ink-toned alpha so they warm both ground and surface
-consistently — on paper the same alphas settle a row into the page rather than lifting
-it out of the dark, which is the ladder inverting, not changing — define them once as utilities (`.chrome-hover`, `.chrome-selected`) or
-inline arbitrary values; do not hand-pick per-surface hexes. Selection is *always*
-fill + weight, never colour. `CHROME` in `palette.ts` is rewritten to exactly these
-five entries.
+The fills are defined once as utilities (`chrome-row`, `chrome-selected`) in
+`globals.css`; never hand-pick per-surface hexes. `CHROME` in `palette.ts` holds
+exactly these entries. Gold is chrome's alone: never a source, never a game moment.
 
 ---
 
@@ -172,12 +129,15 @@ Faces (`next/font/google` in `layout.tsx`):
 - `Literata` → `--font-literata` — **verbatim book text only**, loaded with
   `{ variable: '--font-literata', subsets: ['latin'], style: ['normal','italic'] }`
   (variable face; optical size axis comes free).
+- `Cinzel` → `--font-cinzel` (`font-display`), weight 600 — **the names of places
+  only**: screen titles (the `screen-title` utility) and the campaign name in the
+  Shell. Never body text, labels, buttons or the book's words.
 
 **The rule for the serif:** Literata appears exactly when the words are the published
 book's words — section prose, read-aloud text, an inline quotation from the book.
 Paraphrase, summary, your material, table talk, and model output are never serif.
-The face itself is a provenance channel (§6) and this is why B's
-serif-for-everything is overruled.
+The face itself is a provenance channel (§6), so it is never spent on headings;
+Cinzel carries titles instead.
 
 The scale — 7 steps replacing the current 9, each with one role:
 
@@ -189,7 +149,7 @@ The scale — 7 steps replacing the current 9, each with one role:
 | `text-body` | 14/22 | Geist 400 | app prose: chat, descriptions, your notes |
 | `text-canon` | 16/26 | Literata 400 | book prose. **The floor — book text never smaller.** |
 | `text-aloud` | 18/28 | Literata 400, italic allowed | read-aloud / boxed text, presented at the table |
-| `text-title` | 20/28 | Geist 600, tracking `-0.01em` | screen titles |
+| `text-title` | 20/28 | Cinzel 600, tracking `0.02em` (`screen-title`) | screen titles |
 
 Migration: `text-sm` → `text-ui` or `text-body` by role; `text-[11px]` → `text-label`;
 `text-xs` → `text-meta`. Numbers always Geist Mono at the surrounding step's size,
@@ -217,7 +177,7 @@ Migration: `text-sm` → `text-ui` or `text-body` by role; `text-[11px]` → `te
   around prose (B), no hairline under every row ("547 hairlines is grey fog" — C).
   Between-chapter rules only in the Library; whitespace separates rows.
 - **Illustrations** (286): bleed to the prose column width, `rounded-md`, with a
-  bottom scrim (`linear-gradient(transparent, rgb(19 17 16 / 0.5))`) so captions in
+  bottom scrim (`linear-gradient(transparent, rgb(29 38 32 / 0.9))`, the ground) so captions in
   `text-meta` sit legibly on them (A).
 
 ---
@@ -252,49 +212,48 @@ Three contexts, exactly:
    (`§ Strahd's brides`, `◇ the innkeeper's name`); `title`/popover names the source
    in full. The glyph is mandatory; a hue-only inline span is a bug.
 
+**The DM's voice** (Seth, 2026-12-08). The AI DM's words come in three kinds, and only
+claims are marked:
+
+- **Story** (narration, description, what the world does) is plain app prose:
+  Geist `text-body`, ink, no edge, no glyph. It is not painted invented: marking
+  every sentence would make the warning wallpaper.
+- **A rule quoted from a book** is a full book block (§ BOOK, citation, Literata),
+  and the words are a verbatim slice of the section, never the model's paraphrase.
+- **A ruling or fact with no book behind it** (a difficulty the DM set, a rule it
+  made up, a name it gave) is an invented block (◇, dashed edge, ending
+  "invented: nothing stands behind this.").
+
 Reliability stays off this axis (palette.ts): ⚠ + ink-dim, no hue, ever.
 
 ---
 
-## 7. Light theme: shipped
+## 7. Theme history: dark green shipped
 
-**The gate this section set has been met, and the theme has shipped.** For the record,
-the gate was: the light source set passes ≥4.5:1 on paper **and** worst-pair dE ≥ the
-incumbent's 29.9/35.0 under the same simulation, and every component reads tokens.
+**2026-12-08: dark green replaces Daylight.** Seth picked the "fresh look" from three
+drawn options (keep paper, bring back the original dark, start fresh). The drawn
+colours were then measured and moved where they failed:
 
-Measured, against exactly that:
-
-| Gate | Required | Daylight |
+| Gate | Required | Dark green |
 |---|---|---|
-| contrast on paper | ≥ 4.5:1 | **4.50 – 5.37** (all four, on all three ground steps) |
-| worst pair, deuteranopia | ≥ 29.9 | **42.6** (yours/invented) |
-| worst pair, protanopia | ≥ 35.0 | **42.2** (book/invented) |
-| components read tokens | no hardcoded neutrals | met by the §8 migration |
+| sources and inks on every ground step | ≥ 4.5:1 | **4.64 – 7.77** sources; ink-faint lifted to pass (4.8 on overlay) |
+| worst source pair, deuteranopia or protanopia | > 25 | **35.1** (the drawn set: 17.5) |
+| worst pair, normal vision | — | 33.3 (book / table) |
+| gold chrome on every ground step, and ground text on gold | ≥ 4.5:1 | **6.0 – 7.9** |
 
-The hues are a **second searched set** (`#11767e` / `#b74d01` / `#0866d9` / `#b1438b`),
-not the dark ones lightened — the dark set fails 3:1 on paper, which is what deferred
-this in the first place. Each keeps its family so nothing has to be re-learned.
+`hues.test.ts` guards a dark theme now ("the theme is dark, and says so"); its floors
+(4.5 contrast, dE 25 separation) did not move.
 
-**What it cost.** On black the sources carried 7.76–9.17. On paper they carry
-4.50–5.37, because a hue still recognisable as green, amber, blue or rose bottoms out
-around 5.4 against this ground before it turns to mud. That is above the floor and
-nowhere near the old headroom: `yours` at 4.50 on ground is the tightest token in the
-product, and darkening the ground breaks it. The consequence is that §6's redundant
-non-colour channels are now load-bearing rather than merely principled — a reader who
-cannot use the hues loses less than a reader on the dark theme did, because the hues
-themselves are doing proportionally less.
+**Daylight, the paper theme, is unshipped, not deleted.** Its tokens (ground
+`#f4efe7`, ink `#1c1917`, sources `#11767e` / `#b74d01` / `#0866d9` / `#b1438b`) are
+in `globals.css` history. It carried the sources at 4.50–5.37; the dark green carries
+them at 4.64–7.77, so the hues do more of the work again, and §6's non-colour channels
+stay mandatory regardless. Before Daylight the product was near-black with
+`#64bd9e` / `#fdab16` / `#56b5fe` / `#fda4af`.
 
-**The dark theme is not deleted, it is unshipped.** Its values are in `globals.css`
-history and in the Figma file as a second variable mode (`Dark (original)`), and every
-screen can be flipped to it. Bringing it back is a token swap plus revisiting the
-floors in `hues.test.ts`, which assert light-theme values and say so.
-
-**There is still no brand accent token.** A fifth hue was searched for; the best
-tasteful candidate reached only dE 28.0 against the four sources, because the wheel is
-full at green/amber/blue/rose. An accent (`#7a1f3d`) exists for brand surfaces — logo,
-marketing, landing — and lives in Figma until there is a surface to put it on. It is
-deliberately absent from `globals.css`: a token here would be borrowed by a component
-within the week, and then a hue would be naming something other than a source.
+**Still no brand accent.** Gold is chrome, not a brand colour; a sixth hue would be
+borrowed by a component within the week, and then a colour would name something other
+than a source or an action.
 
 ---
 
@@ -340,5 +299,40 @@ per-screen application.
     focus ring; every result carries full §6 grammar; book-derived entries render
     their quoted text in Literata with citations; model-derived entries are
     unmissably ◇/dashed/rose.
+
+12. **Solo** (`c/[campaign]/solo`, 13th Age 2e first) — full width. **Today**, as the
+    code stands: a two-column grid at `md` and up, chat on the left and a `22rem`
+    sheet panel on the right, stacking chat-above-sheet below `md`; a bottom strip
+    holds the dice tray, the escalation line and a "Show log" toggle; the log drawer
+    opens under the strip (`max-h-56`). Parts:
+    - **Chat** (`SoloChat`): each turn is the player's words in ink-dim, then the GM's
+      whole reply as one plain `text-ui` paragraph, then any ⚠ check lines; rolls and
+      sheet changes sit between turns as one-line rows; a change waiting for the OK
+      carries Accept and Reject. "The GM is thinking…" shows while a turn runs. Input
+      and Send are bordered; **no action is chrome-filled yet**.
+    - **Sheet panel** (`SheetPanel`): one control per field, grouped in the order the
+      system declares, group heads `text-meta` uppercase ink-faint. No source marks
+      (the player typed it all: §6 would call it yours, and the screen does not mark it).
+    - **Dice tray** (`DiceTray`): free notation input, Roll, and d20 d6 d8 d10 d12 d4
+      quick buttons, all bordered; the last roll shows as a roll row; errors as text.
+    - **Escalation die** (`EscalationBar`): "Round N · Escalation die: N" in `text-ui`,
+      only while a battle is on.
+    - **Log drawer** (`LogDrawer`): every event in order as a row, with Undo on the
+      latest applied change.
+    - Source grammar today: none on this screen. Roll rows and sheet changes are
+      apparatus (the server's own numbers), never a source.
+
+    **Target**, what the review scores against:
+    - Primary action: **Send**, chrome-filled (gold, ground label), once. Roll and the
+      quick dice stay chrome-row buttons.
+    - The GM's reply follows §6 "The DM's voice": story plain; a quoted rule as a book
+      block with its citation; a ruling with no book behind it as an invented block.
+    - Game moments by size and weight only, in ink, never a hue (Seth, 2026-12-08):
+      the escalation die a large bordered mono numeral; a natural 20 a larger numeral
+      plus `NATURAL 20 · CRIT` in `text-label`; staggered as `⚠ STAGGERED`. Gold stays
+      chrome.
+    - Numbers (HP, defenses, dice, totals) in Geist Mono `tabular-nums`.
+    - 44px touch targets for the dice and Send below `md`; the chat stays readable at
+      390 wide with the sheet below it.
 
 `/lab` inherits tokens only; its dense layout is out of scope.

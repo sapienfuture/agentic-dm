@@ -233,7 +233,7 @@ export function SectionReader({
                   <button
                     onClick={save}
                     disabled={saving}
-                    className="rounded-md bg-chrome px-3 py-1 font-medium text-ground transition-colors hover:bg-white disabled:opacity-40"
+                    className="rounded-md bg-chrome px-3 py-1 font-medium text-ground transition-colors hover:bg-ink disabled:opacity-40"
                   >
                     {saving ? 'Saving…' : 'Save'}
                   </button>

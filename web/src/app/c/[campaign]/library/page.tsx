@@ -45,7 +45,7 @@ export default function LibraryPage() {
     <Shell campaign={campaign} section="library">
       <div className="mx-auto max-w-3xl px-6 py-12">
         <div>
-          <h1 className="text-title font-medium text-ink">The whole book</h1>
+          <h1 className="screen-title text-ink">The whole book</h1>
           <p className="mt-1 text-ui text-ink-dim">
             In the order it runs, with your scenes where you put them.
           </p>

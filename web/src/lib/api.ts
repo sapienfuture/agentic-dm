@@ -414,14 +414,14 @@ export interface StoredResult {
   anchored_after: string
 }
 
-async function getJSON<T>(path: string): Promise<T> {
+export async function getJSON<T>(path: string): Promise<T> {
   const response = await send(`${API_BASE}${path}`)
   if (!response.ok) throw new Error(`${path} failed: ${response.status}`)
   return response.json()
 }
 
 /** Posts to a path OUTSIDE `/lab`, which `post` below prefixes. */
-async function postTo<T>(path: string, body: unknown): Promise<T> {
+export async function postTo<T>(path: string, body: unknown): Promise<T> {
   const response = await send(`${API_BASE}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
