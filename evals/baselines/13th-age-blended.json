@@ -1,5 +1,6 @@
 {
  "anchored": 19,
+ "answerable": 36,
  "by_book": {
   "13a2gmg": {
    "anchored": 5,
@@ -7,6 +8,7 @@
     "t32",
     "t36"
    ],
+   "answerable": 7,
    "by_answer": {
     "fused": 1,
     "graph": 3,
@@ -38,19 +40,26 @@
      "n": 5
     }
    },
-   "first_hit": 0.5,
+   "first_hit": 0.5714285714285714,
    "hits": 4,
    "median_seconds": 0.30111022900018725,
-   "mrr": 0.5,
+   "mrr": 0.5714285714285714,
    "no_anchor": [
     "t30",
-    "t35",
-    "t37"
+    "t35"
    ],
+   "no_answer": {
+    "empty": 0,
+    "empty_ids": [],
+    "n": 1,
+    "returned_ids": [
+     "t37"
+    ]
+   },
    "recall_anchored": 0.6,
-   "recall_overall": 0.5,
+   "recall_overall": 0.5714285714285714,
    "slowest_seconds": 0.37081074999878183,
-   "top3": 0.5,
+   "top3": 0.5714285714285714,
    "total": 8
   },
   "13a2hh": {
@@ -58,6 +67,7 @@
    "anchored_but_missed": [
     "t27"
    ],
+   "answerable": 29,
    "by_answer": {
     "fused": 14,
     "graph": 8,
@@ -89,10 +99,10 @@
      "n": 14
     }
    },
-   "first_hit": 0.625,
+   "first_hit": 0.6896551724137931,
    "hits": 27,
    "median_seconds": 0.35469431199999235,
-   "mrr": 0.6859375,
+   "mrr": 0.756896551724138,
    "no_anchor": [
     "t02",
     "t03",
@@ -108,19 +118,26 @@
     "t18",
     "t19",
     "t28",
-    "t29",
-    "t38",
-    "t39",
-    "t40"
+    "t29"
    ],
+   "no_answer": {
+    "empty": 0,
+    "empty_ids": [],
+    "n": 3,
+    "returned_ids": [
+     "t38",
+     "t39",
+     "t40"
+    ]
+   },
    "recall_anchored": 0.9285714285714286,
-   "recall_overall": 0.84375,
+   "recall_overall": 0.9310344827586207,
    "slowest_seconds": 0.5157092090012156,
-   "top3": 0.71875,
+   "top3": 0.7931034482758621,
    "total": 32
   }
  },
- "first_hit": 0.6,
+ "first_hit": 0.6666666666666666,
  "first_hit_by_question": {
   "t01": false,
   "t02": false,
@@ -163,10 +180,21 @@
   "t39": false,
   "t40": false
  },
- "label": "blended with the gated local reranker",
+ "label": "blended with the gated local reranker (rescored: answerable only, 2026-12-09)",
  "limit": 8,
  "median_seconds": 0.3528879580007924,
- "mrr": 0.6487499999999999,
+ "mrr": 0.7208333333333333,
+ "no_answer": {
+  "empty": 0,
+  "empty_ids": [],
+  "n": 4,
+  "returned_ids": [
+   "t37",
+   "t38",
+   "t39",
+   "t40"
+  ]
+ },
  "outcomes": {
   "t01": "hit",
   "t02": "no-anchor",
@@ -211,7 +239,7 @@
  },
  "questions": 40,
  "recall_anchored": 0.8421052631578947,
- "recall_overall": 0.775,
+ "recall_overall": 0.8611111111111112,
  "slowest_seconds": 0.5157092090012156,
- "top3": 0.675
+ "top3": 0.7500000000000001
 }

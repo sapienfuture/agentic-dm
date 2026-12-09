@@ -1,14 +1,15 @@
 {
- "anchored": 41,
+ "anchored": 40,
+ "answerable": 42,
  "by_book": {
   "srd52": {
-   "anchored": 41,
+   "anchored": 40,
    "anchored_but_missed": [
     "r37",
     "r39",
-    "r41",
-    "r43"
+    "r41"
    ],
+   "answerable": 42,
    "by_answer": {
     "fused": 3,
     "graph": 30,
@@ -40,21 +41,29 @@
      "n": 41
     }
    },
-   "first_hit": 0.8409090909090909,
+   "first_hit": 0.880952380952381,
    "hits": 38,
-   "mrr": 0.8465909090909091,
+   "mrr": 0.8869047619047619,
    "no_anchor": [
     "r35",
-    "r40",
-    "r44"
+    "r40"
    ],
-   "recall_anchored": 0.9024390243902439,
-   "recall_overall": 0.8636363636363636,
-   "top3": 0.8409090909090909,
+   "no_answer": {
+    "empty": 0,
+    "empty_ids": [],
+    "n": 2,
+    "returned_ids": [
+     "r43",
+     "r44"
+    ]
+   },
+   "recall_anchored": 0.925,
+   "recall_overall": 0.9047619047619048,
+   "top3": 0.880952380952381,
    "total": 44
   }
  },
- "first_hit": 0.8409090909090909,
+ "first_hit": 0.880952380952381,
  "first_hit_by_question": {
   "r01": true,
   "r02": true,
@@ -101,9 +110,18 @@
   "r43": false,
   "r44": false
  },
- "label": "ci blended afabf748034092ad5aa1242e09f4215fe233aa28",
+ "label": "ci blended afabf748034092ad5aa1242e09f4215fe233aa28 (rescored: answerable only, 2026-12-09)",
  "limit": 8,
- "mrr": 0.8465909090909091,
+ "mrr": 0.8869047619047619,
+ "no_answer": {
+  "empty": 0,
+  "empty_ids": [],
+  "n": 2,
+  "returned_ids": [
+   "r43",
+   "r44"
+  ]
+ },
  "outcomes": {
   "r01": "hit",
   "r02": "hit",
@@ -151,7 +169,7 @@
   "r44": "no-anchor"
  },
  "questions": 44,
- "recall_anchored": 0.9024390243902439,
- "recall_overall": 0.8636363636363636,
- "top3": 0.8409090909090909
+ "recall_anchored": 0.925,
+ "recall_overall": 0.9047619047619048,
+ "top3": 0.880952380952381
 }

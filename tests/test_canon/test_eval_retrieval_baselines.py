@@ -105,3 +105,43 @@ class TestWhatIsWritten:
         _save(out, "", 8, questions, rows, [])
         body = out.read_text()
         assert "Who is Strahd?" not in body
+
+
+class TestNoAnswerFigureInRunsAndComparisons:
+    def test_a_saved_run_records_answerable_and_no_answer(self, tmp_path):
+        rows = [
+            {**_row(hit=True), "first_hit": True, "top3": True, "id": "q1",
+             "gold": ["a:x"], "retrieved": ["a:x"]},
+            {**_row(anchored=False), "first_hit": False, "top3": False, "id": "q2",
+             "gold": [], "retrieved": ["a:y"]},
+        ]
+        questions = [{"id": "q1", "sections": ["a:x"]},
+                     {"id": "q2", "sections": [], "book": "a"}]
+        out = tmp_path / "run.json"
+        _save(out, "", 8, questions, rows, ["a"])
+        saved = json.loads(out.read_text())
+        assert saved["answerable"] == 1
+        assert saved["no_answer"] == {"n": 1, "empty": 0, "empty_ids": [],
+                                      "returned_ids": ["q2"]}
+
+    def test_compare_prints_first_hit_top3_and_the_empty_count_both_sides(
+            self, tmp_path, capsys):
+        def run(name, empty):
+            path = tmp_path / name
+            path.write_text(json.dumps({
+                "label": "", "limit": 8, "questions": 2, "answerable": 1,
+                "recall_overall": 1.0, "recall_anchored": 1.0, "anchored": 1,
+                "mrr": 1.0, "first_hit": 0.5, "top3": 0.75, "by_book": {},
+                "no_answer": {"n": 2, "empty": empty, "empty_ids": [],
+                              "returned_ids": []},
+                "outcomes": {"q1": "hit"}}))
+            return path
+        _compare(run("a.json", 0), run("b.json", 1))
+        out = capsys.readouterr().out
+        assert "first hit" in out and "top 3" in out
+        assert "came back empty" in out and "0 of 2 -> 1 of 2" in out
+
+    def test_compare_says_so_when_a_file_was_scored_the_old_way(self, tmp_path, capsys):
+        a = _run(tmp_path, "a.json", {"q1": "hit"})
+        _compare(a, a)
+        assert "old way" in capsys.readouterr().out

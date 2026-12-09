@@ -1,14 +1,14 @@
 {
- "anchored": 8,
+ "anchored": 6,
+ "answerable": 12,
  "by_book": {
   "srd52": {
-   "anchored": 8,
+   "anchored": 6,
    "anchored_but_missed": [
     "p04",
-    "p07",
-    "p13",
-    "p15"
+    "p07"
    ],
+   "answerable": 12,
    "by_answer": {
     "fused": 6,
     "graph": 0,
@@ -33,29 +33,38 @@
      "n": 8
     }
    },
-   "first_hit": 0.29411764705882354,
+   "first_hit": 0.4166666666666667,
    "hits": 8,
    "median_seconds": 0.23115612500259886,
-   "mrr": 0.35294117647058826,
+   "mrr": 0.5000000000000001,
    "no_anchor": [
     "p02",
     "p03",
     "p05",
     "p08",
     "p11",
-    "p12",
-    "p14",
-    "p16",
-    "p17"
+    "p12"
    ],
-   "recall_anchored": 0.5,
-   "recall_overall": 0.47058823529411764,
+   "no_answer": {
+    "empty": 0,
+    "empty_ids": [],
+    "n": 5,
+    "returned_ids": [
+     "p13",
+     "p14",
+     "p15",
+     "p16",
+     "p17"
+    ]
+   },
+   "recall_anchored": 0.6666666666666666,
+   "recall_overall": 0.6666666666666667,
    "slowest_seconds": 0.27957724999942,
-   "top3": 0.4117647058823529,
+   "top3": 0.5833333333333334,
    "total": 17
   }
  },
- "first_hit": 0.29411764705882354,
+ "first_hit": 0.4166666666666667,
  "first_hit_by_question": {
   "p01": false,
   "p02": true,
@@ -75,10 +84,22 @@
   "p16": false,
   "p17": false
  },
- "label": "blended with the gated local reranker",
+ "label": "blended with the gated local reranker (rescored: answerable only, 2026-12-09)",
  "limit": 8,
  "median_seconds": 0.23115612500259886,
- "mrr": 0.35294117647058826,
+ "mrr": 0.5000000000000001,
+ "no_answer": {
+  "empty": 0,
+  "empty_ids": [],
+  "n": 5,
+  "returned_ids": [
+   "p13",
+   "p14",
+   "p15",
+   "p16",
+   "p17"
+  ]
+ },
  "outcomes": {
   "p01": "hit",
   "p02": "no-anchor",
@@ -99,8 +120,8 @@
   "p17": "no-anchor"
  },
  "questions": 17,
- "recall_anchored": 0.5,
- "recall_overall": 0.47058823529411764,
+ "recall_anchored": 0.6666666666666666,
+ "recall_overall": 0.6666666666666667,
  "slowest_seconds": 0.27957724999942,
- "top3": 0.4117647058823529
+ "top3": 0.5833333333333334
 }

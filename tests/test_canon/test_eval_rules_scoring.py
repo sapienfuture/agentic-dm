@@ -52,6 +52,7 @@ def test_book_of_a_question_with_no_gold_comes_from_its_book_field():
 def _baseline(tmp_path, outcomes, first_hit):
     path = tmp_path / "b.json"
     path.write_text(json.dumps({"first_hit": first_hit, "top3": 1.0,
+                                "answerable": len(outcomes),
                                 "first_hit_by_question": outcomes}))
     return path
 
@@ -219,7 +220,9 @@ def test_a_question_with_no_gold_counts_as_a_hit_when_nothing_comes_back():
     question = _q([], qid="r43")
     empty, full = score(question, _result([])), score(question, _result(["a"]))
     assert empty["hit"] is True and full["hit"] is False
-    assert summarize([empty])["recall_overall"] == 1.0
+    # Graded apart from the answerable figures: counted as empty, not as recall.
+    assert summarize([empty])["no_answer"]["empty"] == 1
+    assert summarize([empty])["recall_overall"] == 0.0
 
 
 def test_the_one_time_warm_up_is_not_counted_as_a_lookup(monkeypatch):
@@ -245,3 +248,121 @@ def test_the_one_time_warm_up_is_not_counted_as_a_lookup(monkeypatch):
     questions = [{"id": "r01", "question": "?", "sections": ["srd52:spells/fireball"]}]
     rows = eval_retrieval._run(questions, limit=8, embeddings="on")
     assert len(rows) == 1 and rows[0]["seconds"] < 0.1
+
+
+# --- no-answer questions are graded apart from the answerable ones -----------------
+
+
+def _mixed_rows():
+    """Two answerable (one first hit, one miss) and two no-answer (one empty, one not)."""
+    return [
+        score(_q(["a"], "r01"), _result(["a"])),
+        score(_q(["a"], "r02"), _result(["x", "y"])),
+        score(_q([], "r03"), _result([])),
+        score(_q([], "r04"), _result(["z"])),
+    ]
+
+
+def test_the_headline_counts_answerable_questions_only():
+    summary = summarize(_mixed_rows())
+    assert summary["total"] == 4 and summary["answerable"] == 2
+    assert summary["first_hit"] == 0.5 and summary["top3"] == 0.5
+    assert summary["hits"] == 1
+    assert summary["recall_overall"] == 0.5
+    assert summary["mrr"] == 0.5
+
+
+def test_a_no_answer_question_does_not_lift_or_lower_the_answerable_figures():
+    answerable = _mixed_rows()[:2]
+    assert {k: summarize(_mixed_rows())[k] for k in ("first_hit", "top3", "mrr")} == {
+        k: summarize(answerable)[k] for k in ("first_hit", "top3", "mrr")}
+
+
+def test_the_no_answer_figure_counts_empty_returns_by_id():
+    summary = summarize(_mixed_rows())
+    assert summary["no_answer"] == {
+        "n": 2, "empty": 1, "empty_ids": ["r03"], "returned_ids": ["r04"]}
+
+
+def test_by_path_and_by_needs_count_answerable_rows_only():
+    rows = _mixed_rows()
+    summary = summarize(rows)
+    assert sum(g["n"] for g in summary["by_path"].values()) == 2
+    assert sum(g["n"] for g in summary["by_needs"].values()) <= 2
+
+
+def test_recall_anchored_is_over_anchored_answerable_rows():
+    anchored_answerable = {**score(_q(["a"], "r01"), _result(["a"])), "anchored": True}
+    anchored_no_answer = {**score(_q([], "r02"), _result(["z"])), "anchored": True}
+    summary = summarize([anchored_answerable, anchored_no_answer])
+    assert summary["recall_anchored"] == 1.0
+
+
+def test_the_per_question_first_hit_still_covers_no_answer_questions(tmp_path):
+    from backend.scripts.eval_retrieval import _save
+
+    rows = _mixed_rows()
+    questions = [_q(["a"], "r01"), _q(["a"], "r02"), {**_q([], "r03"), "book": "b"},
+                 {**_q([], "r04"), "book": "b"}]
+    out = tmp_path / "run.json"
+    _save(out, "", 8, questions, rows, ["a", "b"])
+    saved = json.loads(out.read_text())
+    assert saved["first_hit_by_question"] == {
+        "r01": True, "r02": False, "r03": True, "r04": False}
+    assert saved["answerable"] == 2
+    assert saved["no_answer"]["empty_ids"] == ["r03"]
+    assert saved["by_book"]["b"]["no_answer"]["n"] == 2
+
+
+def test_the_report_says_answerable_and_prints_the_no_answer_line():
+    from backend.scripts.eval_retrieval import render
+
+    rows = _mixed_rows()
+    text = render(rows, summarize(rows), verbose=False)
+    assert "of 2 answerable" in text
+    assert "not in the books: 1 of 2 came back empty" in text
+    assert "r04" in text.split("not in the books")[1]
+
+
+def test_the_report_has_no_no_answer_line_when_there_are_none():
+    from backend.scripts.eval_retrieval import render
+
+    rows = [score(_q(["a"]), _result(["a"]))]
+    assert "not in the books" not in render(rows, summarize(rows), verbose=False)
+
+
+def _scored_baseline(tmp_path, outcomes, first_hit, *, empty=None, answerable=1):
+    saved = {"first_hit": first_hit, "top3": 1.0, "answerable": answerable,
+             "first_hit_by_question": outcomes}
+    if empty is not None:
+        saved["no_answer"] = {"n": 2, "empty": empty, "empty_ids": [], "returned_ids": []}
+    path = tmp_path / "b.json"
+    path.write_text(json.dumps(saved))
+    return path
+
+
+def test_the_gate_fails_when_the_empty_count_drops(tmp_path, capsys):
+    saved = _scored_baseline(tmp_path, {"r01": True, "r03": True, "r04": True}, 1.0,
+                             empty=2)
+    rows = [score(_q(["a"], "r01"), _result(["a"])),
+            score(_q([], "r03"), _result([])),
+            score(_q([], "r04"), _result(["z"]))]
+    assert check_baseline(saved, rows) == 1
+    out = capsys.readouterr().out
+    assert "DROP" in out and "r04" in out
+
+
+def test_the_gate_passes_when_the_empty_count_holds(tmp_path):
+    saved = _scored_baseline(tmp_path, {"r01": True, "r03": False}, 1.0, empty=0)
+    rows = [score(_q(["a"], "r01"), _result(["a"])),
+            score(_q([], "r03"), _result(["z"]))]
+    assert check_baseline(saved, rows) == 0
+
+
+def test_the_gate_refuses_a_baseline_scored_the_old_way(tmp_path, capsys):
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps({"first_hit": 0.5, "top3": 0.5,
+                                "first_hit_by_question": {"r01": True}}))
+    assert check_baseline(path, [score(_q(["a"], "r01"), _result(["a"]))]) == 1
+    out = capsys.readouterr().out
+    assert "old way" in out and "re-saved" in out

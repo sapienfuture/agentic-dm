@@ -162,3 +162,13 @@ slowest (Seth, 2026-12-09).
 The held-out SRD practice set, re-saved 2026-12-09 in the reranker PR: first hit 23.5% to 29.4%
 (p02 and p09 gain, p01 loses: "falling off a 60-foot cliff" anchors on a name, but a text passage
 led, so the reranker ran and placed `falling-hazard` third). Top 3 unchanged at 41%.
+
+## Rules baselines rescored over answerable questions (2026-12-09)
+
+`docs/plans/grade-no-answer-questions.md`: first hit, top 3, MRR and recall now count only the
+questions the books can answer; the no-answer questions get their own "came back empty" figure.
+Every rules baseline was rescored by arithmetic (each no-answer question was a miss in all of
+them, which the rescoring asserted): SRD names and words 71.4% / 81.0% of 42, SRD blended
+88.1% / 88.1% of 42, practice 41.7% / 58.3% of 12, 13th Age names and words 47.2% / 55.6% of 36,
+13th Age blended (with the reranker) 66.7% / 75.0% of 36. Not in the books: 0 came back empty
+in every set.
