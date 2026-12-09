@@ -770,6 +770,8 @@ export interface CharacterRow {
   active: boolean
   mine: boolean
   vitals: Vitals
+  /** States the campaign's system reads off the sheet (13th Age: staggered). */
+  labels?: string[]
 }
 
 export interface CharacterOne extends CharacterRow {

@@ -106,6 +106,9 @@ class GameSystem(Protocol):
     def needs_ok(self, field: str, before: object, after: object) -> str:
         """Why a GM change waits for the player's OK (a death), or ""."""
 
+    def status_labels(self, sheet: Mapping[str, Any]) -> list[str]:
+        """States the system derives from a decoded sheet, as words (13th Age: staggered)."""
+
 
 @runtime_checkable
 class FoeSystem(GameSystem, Protocol):

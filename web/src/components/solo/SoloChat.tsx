@@ -3,13 +3,30 @@
 import { useState } from 'react'
 
 import { SourceMark } from '@/components/product/SourceMark'
-import { CHROME, SOURCE_EDGE } from '@/lib/palette'
-import { latestByChange, rootOf, voiceOf, type SoloEvent, type Voice } from '@/lib/solo'
+import { CHROME, SOURCE, SOURCE_EDGE, SOURCE_GLYPH, SOURCE_WORD } from '@/lib/palette'
+import { latestByChange, rootOf, voiceOf, type Ruling, type SoloEvent, type Voice } from '@/lib/solo'
 import { ChangeLine, RollLine } from './EventViews'
 import { PushToTalk } from './PushToTalk'
 
 /** Small chrome buttons on a change (Accept, Reject). */
 const ACTION = `${CHROME.row} rounded-md px-2 text-meta`
+
+/** A ruling the GM recorded with `make_ruling`: the §6 invented block. Solo is the
+ *  DM's screen, so this draws the mark itself; `SourceMark` is the players' allow-list. */
+function RulingBlock({ ruling }: { ruling: Ruling }) {
+  return (
+    <div data-source="invented" className={`${SOURCE_EDGE.invented} flex flex-col gap-1 pl-4`}>
+      <p className="flex items-baseline gap-2">
+        <span className={`text-label ${SOURCE.invented}`}>
+          {SOURCE_GLYPH.invented}&nbsp;&nbsp;{SOURCE_WORD.invented}
+        </span>
+        {ruling.reason && <span className="text-meta text-ink-faint">{ruling.reason}</span>}
+      </p>
+      <p className="text-body">{ruling.ruling}</p>
+      <p className="text-meta text-ink-faint">invented: nothing stands behind this.</p>
+    </div>
+  )
+}
 
 /** The GM's reply in the DM's voice (§6): story plain, a verified quote as the book. */
 function Reply({ parts }: { parts: Voice[] }) {
@@ -69,6 +86,7 @@ export function SoloChat({
                 {e.reply === null
                   ? <p className="text-body text-ink-faint">…</p>
                   : <Reply parts={voiceOf(e.reply, e.quotes)} />}
+                {(e.rulings ?? []).map((r, i) => <RulingBlock key={i} ruling={r} />)}
                 {e.checks.map((f, i) => (
                   <p key={i} className="text-meta">⚠ {f.detail}</p>
                 ))}

@@ -9,7 +9,15 @@ from typing import Protocol
 
 from pydantic import BaseModel, Field
 
-from backend.agents import canon_context, checks, graph_tools, homebrew_tool, roll_tool, rules_tool
+from backend.agents import (
+    canon_context,
+    checks,
+    graph_tools,
+    homebrew_tool,
+    roll_tool,
+    rules_tool,
+    ruling_tool,
+)
 from backend.agents import subgraph as subgraph_module
 from backend.agents.conversation import ConversationManager
 from backend.agents.prompts import SYSTEM_PROMPT
@@ -93,6 +101,8 @@ class DMResponse(BaseModel):
     checks: list[dict] = Field(default_factory=list)
     #: The only quotes a screen may draw as the book (`checks.verified_quotes`).
     quotes: list[dict] = Field(default_factory=list)
+    #: The calls it made with no book behind them (`ruling_tool`): drawn invented.
+    rulings: list[dict] = Field(default_factory=list)
 
 
 #: Kinds that contain other things, so worth a second call to declare their contents.
@@ -148,6 +158,7 @@ class DMAgent:
             self.system_key, **({"retriever_for": rule_books} if rule_books else {})
         )
         self._roll = roll_tool.roll_tool()
+        self._ruling = ruling_tool.ruling_tool()
         self._extra_tools = tuple(tools)
         self._briefing = briefing
         self._memory_turns = memory_turns
@@ -405,6 +416,7 @@ class DMAgent:
             subgraph=self._subgraph_view(),
             checks=[finding.as_dict() for finding in findings],
             quotes=checks.verified_quotes(message, rules_tool.sections_returned(result.tool_calls)),
+            rulings=ruling_tool.rulings_made(result.tool_calls),
         )
 
     def _system_text(self, shown) -> str:
@@ -584,7 +596,7 @@ class DMAgent:
                 tool(homebrew_tool.REVISE_SCHEMA, self._revise_material),
                 tool(homebrew_tool.ARRANGE_SCHEMA, self._arrange),
             ]
-        for built in (self._lookup_rule, self._roll):
+        for built in (self._lookup_rule, self._roll, self._ruling):
             offered.append(replace(built, handler=self._guarded(built.name, built.handler)))
         extra = {t.name: replace(t, handler=self._guarded(t.name, t.handler))
                  for t in self._extra_tools}

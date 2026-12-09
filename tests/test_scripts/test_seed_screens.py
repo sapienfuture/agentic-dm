@@ -59,6 +59,9 @@ def test_the_seed_leaves_every_part_of_the_solo_screen_something_to_show(clean):
     assert "turn" in kinds and "roll" in kinds and "sheet_change" not in kinds
     assert all(e["reply"] for e in events if e["kind"] == "turn")
     assert battle is not None and battle["escalation"] >= 1
+    # The states a review must see: one ruling the GM made, and a status word.
+    assert any(e.get("rulings") for e in events if e["kind"] == "turn")
+    assert hero["labels"]
 
 
 @pytest.mark.neo4j
