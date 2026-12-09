@@ -52,7 +52,8 @@ SEAT = "solo-player"
 HERO = "Wren Ashdown"
 BY = "seed_screens"
 
-#: The log, in order. `turn` carries the player's words and the GM's reply; `roll` is
+#: The log, in order. `turn` carries the player's words, the GM's reply and any rulings
+#: (ruling, reason) the GM made; `roll` is
 #: (expression, reason, who); `battle` is an escalation action.
 LOG: tuple[tuple[str, object], ...] = (
     ("turn", ("I slip into the warehouse by the loading door.",
@@ -69,7 +70,10 @@ LOG: tuple[tuple[str, object], ...] = (
     ("roll", ("1d8+4", "Quick stab damage", "gm")),
     ("battle", "advance"),
     ("turn", ("I use Slip the net to get clear of the other two.",
-              "You twist free as two clubs swing through where you stood.")),
+              "You twist free as two clubs swing through where you stood. Kicking a "
+              "lantern down onto them is a hard check.",
+              (("Kicking the lantern onto them is a hard check.",
+                "no rule covers a dropped lantern"),))),
 )
 
 
@@ -133,10 +137,12 @@ def _write_log(tx, slug: str, pc: str) -> str:
     for kind, what in LOG:
         at = _now()
         if kind == "turn":
-            player, reply = what
+            player, reply, *made = what
+            rulings = [{"ruling": r, "reason": why} for r, why in (made[0] if made else ())]
             turn = solo_log.append(tx, session_id=session, kind="turn", at=at,
                                    data={"player": player, "reply": None, "checks": []})
-            solo_log.finish_turn(tx, event_id=turn["id"], reply=reply, checks=[], at=at)
+            solo_log.finish_turn(tx, event_id=turn["id"], reply=reply, checks=[], at=at,
+                                 rulings=rulings)
         elif kind == "roll":
             expression, reason, who = what
             rolled = roll_tool.payload(roll(expression, rng=rng))

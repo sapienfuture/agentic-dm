@@ -81,7 +81,8 @@ def an_agent(**kw):
 
 
 def expected_tools(campaign: bool) -> set[str]:
-    names = {"resolve", "expand", "passages", "generate_homebrew", "lookup_rule", "roll"}
+    names = {"resolve", "expand", "passages", "generate_homebrew", "lookup_rule", "roll",
+             "make_ruling"}
     campaign_only = {"read_my_material", "revise_my_material", "arrange_running_order"}
     return names | (campaign_only if campaign else set())
 
@@ -160,6 +161,10 @@ class TestTheToolLoopOnTheApiKeyBackend:
         _, response = await self._turn(monkeypatch, RecordedMessages())
         assert [q["cite"] for q in response.quotes] == [[GRAPPLED]]
         assert response.quotes[0]["slice"] == "While Grappled, your Speed is 0"
+
+    async def test_a_turn_with_no_ruling_has_none(self, monkeypatch):
+        _, response = await self._turn(monkeypatch, RecordedMessages())
+        assert response.rulings == []
 
     async def test_the_dm_model_and_system_prompt_are_sent(self, monkeypatch):
         recorded = RecordedMessages()

@@ -136,3 +136,8 @@ def needs_ok(field: str, before: object, after: object) -> str:
     if field == "conditions" and (word := sheet.gains(before, after, _DEATH_WORDS)):
         return f"marks the character {word}"
     return ""
+
+
+def status_labels(vitals: object) -> list[str]:
+    """5e derives no status from the sheet."""
+    return []

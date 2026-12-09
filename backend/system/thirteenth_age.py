@@ -181,7 +181,7 @@ SAMPLE_SHEET: dict[str, object] = {
     "level": 3, "class": "rogue", "kin": "half-elf",
     "strength": 10, "constitution": 12, "dexterity": 18,
     "intelligence": 14, "wisdom": 11, "charisma": 16,
-    "hp_max": 42, "hp_current": 29, "temp": 4,
+    "hp_max": 42, "hp_current": 19, "temp": 4,
     "ac": 18, "pd": 16, "md": 13, "initiative_bonus": 7,
     "recoveries": 6, "recoveries_max": 8, "recovery_die": "3d8",
     "one_unique_thing": "I was born during an eclipse and my shadow is a half-step late.",
@@ -263,3 +263,11 @@ def needs_ok(field: str, before: object, after: object) -> str:
     if field == "conditions" and (word := sheet.gains(before, after, _DEATH_WORDS)):
         return f"marks the hero {word}"
     return ""
+
+
+def status_labels(vitals: Mapping[str, Any]) -> list[str]:
+    """Staggered: above 0 HP and at or below half of max (Heroes' Handbook, Combat)."""
+    current, maximum = vitals.get("hp_current"), vitals.get("hp_max")
+    if not isinstance(current, int) or not isinstance(maximum, int) or maximum < 1:
+        return []
+    return ["staggered"] if 0 < current and 2 * current <= maximum else []

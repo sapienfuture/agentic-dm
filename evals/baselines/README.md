@@ -138,4 +138,15 @@ Ids and outcomes only. The books are private and never reach CI, so
 `tests/test_canon/test_13th_age_real.py` checks this file only where the PDFs sit under
 `data/books/13th-age-2e/`. First scored run (2026-12-08, cloud, names and words because the
 embedding model cannot be fetched there): 42.5% first hit, 50% top 3, every gold id resolved.
-The blended run with embeddings is owed on Seth's machine and gets its own file beside this one.
+The blended run with embeddings has its own file, `13th-age-blended.json`.
+
+## 13th-age-blended.json (the same 13th Age 2e eval, embeddings on)
+
+Same 40 questions and both books: `eval_retrieval --system 13th-age-2e --embeddings on
+--save evals/baselines/13th-age-blended.json`, with the local embedding model
+(`local_embedding_model` in backend/core/config.py), so no paid model runs. Ids and outcomes
+only. First run (2026-12-09, local, after a fresh `load_13th_age --apply` into the test graph):
+40% first hit, 67.5% top 3, recall 78%, MRR 0.53, lookup median 0.26s and slowest 0.39s. The
+words-only run on the same load reproduced 42.5% first hit and 50% top 3. Embeddings lift top 3
+by 17.5 points but trade first hits: t20, t25 and t26 gain one, t14, t16, t23 and t29 lose
+one. Both stay well short of the 85% first-hit bar. 21 of 40 questions still anchor on no name.
