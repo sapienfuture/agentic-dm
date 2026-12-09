@@ -13,13 +13,15 @@ from typing import Any
 
 from backend.core.config import settings
 from backend.speech.engine import Clip, Line
+from backend.speech.wav import pcm_of
 
 
-@lru_cache(maxsize=2)
-def _load(model: str) -> Any:
+@lru_cache(maxsize=4)
+def _load(model: str, diarize: bool) -> Any:
+    """One loaded model per (model, speaker labels on or off); loading is the slow part."""
     from whisperlivekit import TranscriptionEngine
 
-    return TranscriptionEngine(model_size=model, diarization=True, pcm_input=True, lan="auto")
+    return TranscriptionEngine(model_size=model, diarization=diarize, pcm_input=True, lan="auto")
 
 
 def _speaker(raw: Any) -> str:
@@ -35,12 +37,12 @@ class LocalEngine:
     def __init__(self) -> None:
         self.model = settings.speech_local_model
 
-    async def _run(self, chunks: AsyncIterator[bytes]) -> AsyncIterator[Line]:
+    async def _run(self, chunks: AsyncIterator[bytes], *, diarize: bool) -> AsyncIterator[Line]:
         import asyncio
 
         from whisperlivekit import AudioProcessor
 
-        processor = AudioProcessor(transcription_engine=_load(self.model), pcm_input=True)
+        processor = AudioProcessor(transcription_engine=_load(self.model, diarize), pcm_input=True)
         results = await processor.create_tasks()
 
         async def feed() -> None:
@@ -67,16 +69,24 @@ class LocalEngine:
             await processor.cleanup()
 
     def stream(self, chunks: AsyncIterator[bytes]) -> AsyncIterator[Line]:
-        return self._run(chunks)
+        return self._run(chunks, diarize=True)
+
+    def warm(self) -> None:
+        """Load the clip model now, so the first press of push-to-talk does not wait for it."""
+        _load(self.model, False)
 
     async def transcribe_clip(self, audio: bytes, *, mime: str) -> Clip:
-        """Text for a whole recording. `audio` is 16 kHz mono 16-bit PCM or a WAV file."""
-        pcm = audio[44:] if mime in ("audio/wav", "audio/x-wav") and audio[:4] == b"RIFF" else audio
+        """Text for a whole recording. `audio` is 16 kHz mono 16-bit PCM or a WAV file.
+
+        A WAV is checked and unwrapped by `wav.pcm_of` (WavError when it is not that
+        format). One voice needs no speaker labels, so clips load the model without them.
+        """
+        pcm = pcm_of(audio) if mime in ("audio/wav", "audio/x-wav") else audio
 
         async def once() -> AsyncIterator[bytes]:
             step = 16000 * 2  # one second
             for i in range(0, len(pcm), step):
                 yield pcm[i : i + step]
 
-        lines = [line.text async for line in self._run(once())]
+        lines = [line.text async for line in self._run(once(), diarize=False)]
         return Clip(text=" ".join(lines).strip())
