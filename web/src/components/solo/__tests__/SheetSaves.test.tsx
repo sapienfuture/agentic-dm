@@ -41,6 +41,11 @@ vi.mock('@/lib/api', () => ({
     },
   },
 }))
+// The sheet is under test, not the mic: the server says it runs no speech engine.
+vi.mock('@/lib/speech', async (orig) => ({
+  ...(await orig<typeof import('@/lib/speech')>()),
+  speechEngine: async () => 'none',
+}))
 vi.mock('@/lib/solo', async (orig) => ({
   ...(await orig<typeof import('@/lib/solo')>()),
   systemOf: async () => SYSTEM,
