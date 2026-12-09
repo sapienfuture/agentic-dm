@@ -44,14 +44,17 @@ BATCH = 32
 def embed_book(book: str, embedder: Embedder | None = None) -> int:
     """Embed the book's sections that have no vector yet; returns how many.
 
-    With `embedding_vector_cache_dir` set, vectors come from and go to that cache first.
+    With `embedding_vector_cache_dir` set, the configured model's vectors come from and
+    go to that cache first. A caller's own embedder is never cached: the cache is keyed
+    by the configured model's id.
     """
-    embedder = embedder or get_embedder()
     cache = None
-    if settings.embedding_vector_cache_dir:
-        cache = CachedEmbedder(embedder, settings.embedding_vector_cache_dir,
-                               settings.local_embedding_model)
-        embedder = cache
+    if embedder is None:
+        embedder = get_embedder()
+        if settings.embedding_vector_cache_dir:
+            cache = CachedEmbedder(embedder, settings.embedding_vector_cache_dir,
+                                   settings.local_embedding_model)
+            embedder = cache
     with neo4j_session() as session:
         pending = session.run(PENDING, {"book": book}).data()
         for start in range(0, len(pending), BATCH):

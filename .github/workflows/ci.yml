@@ -131,6 +131,14 @@ jobs:
         run: |
           uv run python -m backend.scripts.fetch_srd
           uv run python -m backend.scripts.load_srd --doc srd52
+      - name: Restore the SRD section vectors (the rules eval saves them)
+        # The srd52 tests load the SRD with embeddings; without the cache each shard
+        # that holds one spends over three minutes embedding it.
+        uses: actions/cache/restore@v4
+        with:
+          path: data/embedding-cache
+          key: srd-vectors-bge-small-en-v1.5-none
+          restore-keys: srd-vectors-bge-small-en-v1.5-
       - name: This shard's share of the suite
         # Reads the committed timings from a copy and writes this run's timings back
         # into it; the `backend` job merges the four into a `test-durations` artifact.
@@ -144,6 +152,7 @@ jobs:
         env:
           PYTHONPATH: tools/ci
           COVERAGE_FILE: coverage-shard-${{ matrix.group }}.dat
+          EMBEDDING_VECTOR_CACHE_DIR: data/embedding-cache
       - name: This shard's test timings, in the log (the `test-durations` artifact has them all)
         if: always()
         run: >-

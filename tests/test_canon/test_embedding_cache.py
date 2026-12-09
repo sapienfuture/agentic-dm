@@ -11,6 +11,7 @@ import pytest
 from backend.canon.embeddings import CachedEmbedder, section_embedding_text
 from backend.core.config import settings
 from backend.core.database import neo4j_session
+from backend.scripts import embed_sections
 from backend.scripts.embed_sections import embed_book
 
 MODEL = "test/model-a"
@@ -156,37 +157,63 @@ def _vectors(session):
     return {r["id"]: r["v"] for r in rows}
 
 
+def _model(monkeypatch, embedder):
+    """Stand in for the configured model, which is the only one the loader caches."""
+    monkeypatch.setattr(embed_sections, "get_embedder", lambda: embedder)
+    return embedder
+
+
+def _forget_vectors(session):
+    session.run("MATCH (s:Section) WHERE s.id STARTS WITH $p REMOVE s.embedding",
+                {"p": BOOK}).consume()
+
+
 @pytest.mark.neo4j
 def test_the_loader_reuses_cached_vectors_on_a_fresh_database(book, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "embedding_vector_cache_dir", tmp_path)
-    assert embed_book(BOOK, embedder=CountingEmbedder()) == 2
+    _model(monkeypatch, CountingEmbedder())
+    assert embed_book(BOOK) == 2
     first = _vectors(book)
 
     # A fresh CI database: same sections, no vectors. The model must not run.
-    book.run("MATCH (s:Section) WHERE s.id STARTS WITH $p REMOVE s.embedding",
-             {"p": BOOK}).consume()
-    assert embed_book(BOOK, embedder=ExplodingEmbedder()) == 2
+    _forget_vectors(book)
+    _model(monkeypatch, ExplodingEmbedder())
+    assert embed_book(BOOK) == 2
     assert _vectors(book) == first
 
 
 @pytest.mark.neo4j
 def test_the_loader_embeds_a_changed_section_afresh(book, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "embedding_vector_cache_dir", tmp_path)
-    embed_book(BOOK, embedder=CountingEmbedder())
+    _model(monkeypatch, CountingEmbedder())
+    embed_book(BOOK)
 
-    book.run("MATCH (s:Section) WHERE s.id STARTS WITH $p REMOVE s.embedding",
-             {"p": BOOK}).consume()
+    _forget_vectors(book)
     book.run("MATCH (s:Section {id:$id}) SET s.text = 'A blinded creature sees nothing.'",
              {"id": f"{BOOK}:rules#1"}).consume()
-    inner = CountingEmbedder()
-    embed_book(BOOK, embedder=inner)
+    inner = _model(monkeypatch, CountingEmbedder())
+    embed_book(BOOK)
     assert inner.documents == [section_embedding_text("Zzblinded",
                                                       "A blinded creature sees nothing.")]
+
+
+@pytest.mark.neo4j
+def test_a_callers_own_embedder_is_never_cached(book, tmp_path, monkeypatch):
+    """The cache is keyed by the configured model; a stand-in's vectors must not land in it."""
+    monkeypatch.setattr(settings, "embedding_vector_cache_dir", tmp_path)
+    _model(monkeypatch, ExplodingEmbedder())
+    inner = CountingEmbedder()
+    embed_book(BOOK, embedder=inner)
+    _forget_vectors(book)
+    embed_book(BOOK, embedder=inner)
+    assert len(inner.documents) == 4
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.neo4j
 def test_with_no_cache_set_nothing_is_written(book, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "embedding_vector_cache_dir", None)
     monkeypatch.chdir(tmp_path)
-    embed_book(BOOK, embedder=CountingEmbedder())
+    _model(monkeypatch, CountingEmbedder())
+    embed_book(BOOK)
     assert list(tmp_path.iterdir()) == []
