@@ -40,7 +40,7 @@ export default function MapsPage() {
   return (
     <Shell campaign={campaign} section="maps">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <h1 className="text-title font-medium text-ink">Maps</h1>
+        <h1 className="screen-title text-ink">Maps</h1>
 
         {failed && <p className="mt-3 text-meta text-ink-dim">⚠ {failed}</p>}
 

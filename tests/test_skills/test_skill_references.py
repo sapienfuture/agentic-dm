@@ -48,7 +48,7 @@ def test_every_skill_and_agent_asked_for_exists():
     for name in [
         "test-driven-development", "constraint-driven-development",
         "doubt-driven-development", "debugging-and-error-recovery",
-        "work-issue", "rules-eval-check",
+        "work-issue", "rules-eval-check", "dm-design-review",
     ]:
         assert (ROOT / ".claude/skills" / name / "SKILL.md").is_file(), name
     for name in ["builder", "skeptic", "handback-checker", "locator"]:

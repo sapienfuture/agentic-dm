@@ -124,7 +124,7 @@ function DmParty({ campaign }: { campaign: string }) {
         </section>
 
         <div className="flex items-baseline gap-3">
-          <h1 className="text-title font-medium text-ink">Carried</h1>
+          <h1 className="screen-title text-ink">Carried</h1>
           <button
             onClick={() => setAdding((was) => !was)}
             className="text-label text-ink-dim hover:text-ink"
@@ -331,7 +331,7 @@ function TableParty({ campaign }: { campaign: string }) {
   return (
     <Shell campaign={campaign} section="party">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <h1 className="text-title font-medium text-ink">Party</h1>
+        <h1 className="screen-title text-ink">Party</h1>
 
         {failed && <p className="mt-3 text-meta text-ink-dim">⚠ {failed}</p>}
 

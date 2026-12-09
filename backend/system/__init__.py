@@ -122,6 +122,13 @@ class FoeSystem(GameSystem, Protocol):
     ) -> Any: ...
 
 
+@runtime_checkable
+class SampleSystem(GameSystem, Protocol):
+    """A system that ships an invented, filled sheet for seeded screens and flow walks."""
+
+    SAMPLE_SHEET: Mapping[str, object]
+
+
 def system_keys() -> tuple[str, ...]:
     return tuple(_MODULES)
 

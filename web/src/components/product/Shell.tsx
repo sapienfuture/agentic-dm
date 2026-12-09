@@ -79,7 +79,7 @@ export function Shell({
 
         {campaign && role !== null && (
           <>
-            <span className="mr-3 shrink-0 truncate text-meta text-ink-faint">{campaign}</span>
+            <span className="mr-3 shrink-0 truncate font-display text-ui font-semibold text-ink-dim">{campaign}</span>
             {/* The tabs scroll, the page does not: neither tab list fits a phone,
                 and wrapping or shorter labels both cost more than a swipe.
                 `min-w-0` lets the nav shrink; `overflow-x-auto` keeps it local. */}
