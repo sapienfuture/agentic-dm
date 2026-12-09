@@ -140,7 +140,7 @@ REFUSALS = [
      "intent"),
     ({"action": "move", "who": "Ash archer", "range": "nearby"}, "intent"),
     ({"action": "hold", "who": "Ash archer"}, "intent"),
-    ({"action": "disengage", "who": "Alyssa"}, "roll"),
+    ({"action": "disengage", "who": "Alyssa"}, "needs a disengage check"),
     ({"action": "disengage", "who": "Alyssa", "roll": "solo-nope#9"}, "roll"),
     ({"action": "fly", "who": "Ash archer"}, "action"),
 ]
