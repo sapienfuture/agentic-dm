@@ -185,3 +185,4 @@ would mean recreating it by hand every time.
   query string, which would put a credential in every proxy log.
 - **`data/` and `sessions/`** never leave your machine. The graph carries the
   prose it needs; the PDFs, the gazetteer and the harvested pages stay put.
+
