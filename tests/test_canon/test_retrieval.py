@@ -297,10 +297,12 @@ def _row(qid: str, *, anchored: bool, hit: bool, rr: float, path: str,
 
     `hit_path` defaults to empty -- no path answered -- so a row declared as a
     miss cannot silently credit anything, and a row declared as a hit has to say
-    which path earned it.
+    which path earned it. Every row has gold, as an answerable question does:
+    a row with none is a no-answer question, which `summarize` counts apart.
     """
     return {"id": qid, "anchored": anchored, "hit": hit, "rr": rr,
-            "path": path, "hit_path": hit_path, "needs": needs}
+            "path": path, "hit_path": hit_path, "needs": needs,
+            "gold": [f"{qid}-gold"]}
 
 
 class TestScoring:
