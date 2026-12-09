@@ -4,7 +4,8 @@ Apparatus, like `:Vitals` (no `plane`; carries `campaign` for `delete_campaign`)
 event is `{id, seq, at, kind, ...}`; what else it holds depends on its kind and is stored
 as one JSON string. The escalation die is battle state here, read back from the log,
 never sheet state; its rules are the campaign's system's (`ESCALATION`). So are battle
-positions: `position` events, written and replayed by `backend/campaign/battle.py`.
+positions: `position` events, written and replayed by `backend/campaign/battle.py`, and
+foes: `foe` and `foe_attack` events, written and replayed by `backend/campaign/foes.py`.
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ import uuid
 from backend.campaign.characters import system_of
 from backend.system import get_system
 
-KINDS = ("turn", "roll", "sheet_change", "battle_start", "round", "battle_end", "position")
+KINDS = ("turn", "roll", "sheet_change", "battle_start", "round", "battle_end", "position",
+         "foe", "foe_attack")
 BATTLE_KINDS = ("battle_start", "round", "battle_end")
 
 PC_NAME = """

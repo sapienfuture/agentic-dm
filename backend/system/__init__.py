@@ -133,7 +133,9 @@ class GameSystem(Protocol):
 @runtime_checkable
 class FoeSystem(GameSystem, Protocol):
     """A system that resolves foe attacks from plain stat-block data, so callers never
-    import its monster types."""
+    import its monster types: it finds a block, reads the hero's defense, turns a result
+    into sheet changes, keeps a foe's hit points (and a mob's pool), counts limited uses,
+    and audits a logged attack against its own roll."""
 
     def resolve_foe_attack(
         self,
@@ -143,6 +145,29 @@ class FoeSystem(GameSystem, Protocol):
         *,
         rng: random.Random | None = None,
     ) -> Any: ...
+
+    def find_foe(self, name: str) -> dict[str, Any]:
+        """A stat block from the system's local bestiary, or ValueError."""
+
+    def hero_defense(self, sheet: Mapping[str, Any], defense: str) -> int: ...
+
+    def foe_attack_changes(self, sheet: Mapping[str, Any], result: Any) -> list[dict[str, Any]]:
+        """The sheet changes a resolved attack makes, as `change_sheet` entries."""
+
+    def new_foe(self, block: Mapping[str, Any], *, count: int = 1,
+                extras: bool = False) -> dict[str, Any]: ...
+
+    def hurt_foe(self, state: Mapping[str, Any], amount: int) -> dict[str, Any]: ...
+
+    def foe_limit(self, limited_use: str | None) -> tuple[int, str] | None: ...
+
+    def foe_role(self, block: Mapping[str, Any]) -> str: ...
+
+    def audit_foe_attack(self, block: Mapping[str, Any], record: Mapping[str, Any],
+                         sheet: Mapping[str, Any] | None = None) -> list[str]: ...
+
+    def describe_foe(self, name: str, block: Mapping[str, Any], state: Mapping[str, Any],
+                     used: Mapping[str, int]) -> list[str]: ...
 
 
 @runtime_checkable

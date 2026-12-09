@@ -96,10 +96,14 @@ def layout_pdf(path: Path) -> Path:
     _text(page, 140, 180, "18 damage.")
     _text(page, 45, 192, "Natural 16–18: The captain shouts; allies gain +1.")
     _text(page, 45, 204, "Any hit: Also the target loses its footing.")
-    _bar(page, 90, 240, (19, 17, 13), (19, 17, 13))
-    _text(page, 190, 252, "HP", 12, "hebo")
-    _text(page, 208, 248, "100", 6.5, "hebo")
-    _text(page, 232, 252, "100", 12, "hebo")
+    _text(page, 36, 216, "Stink cloud +7 vs. the lower of PD and MD—", 9, "hebo")
+    _text(page, 232, 216, "8 damage.")
+    _text(page, 45, 228, "Any hit: The target is dazed unless it makes")
+    _text(page, 45, 238, "an immediate normal save.")
+    _bar(page, 90, 260, (19, 17, 13), (19, 17, 13))
+    _text(page, 190, 272, "HP", 12, "hebo")
+    _text(page, 208, 268, "100", 6.5, "hebo")
+    _text(page, 232, 272, "100", 12, "hebo")
     # A block with no attack: the reader must list it, not invent one.
     _text(page, 36, 320, "Quiet Statue", 16, "hebo")
     _text(page, 36, 360, "3rd level spoiler [Construct]", 9, "heit")
@@ -178,8 +182,20 @@ def test_a_natural_range_and_a_hit_rider_the_code_cannot_apply(reads):
         16,
         18,
     )
-    # "Any hit:" has no trigger kind; it stays as text for the GM to narrate
-    assert any("loses its footing" in s for s in captain.specials)
+    # "Any hit:" is a trigger on every hit; a rider the code can't apply stays its text
+    footing = swing.triggers[1]
+    assert (footing.kind, footing.effects) == ("any_hit", ())
+    assert "loses its footing" in footing.text
+
+
+def test_an_attack_on_the_lower_of_pd_and_md_and_an_immediate_save(reads):
+    stink = reads["Madeup Ogre Captain"].monster.attacks[1]
+    assert (stink.name, stink.bonus, stink.defense, stink.hit_damage) == (
+        "Stink cloud", 7, "PD or MD", "8")
+    (dazed,) = stink.triggers
+    assert dazed.kind == "any_hit"
+    assert [(e.kind, e.condition, e.immediate) for e in dazed.effects] == [
+        ("condition", "dazed", "normal")]
 
 
 def test_specials_and_nastier_specials_are_kept_apart(reads):

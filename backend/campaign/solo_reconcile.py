@@ -13,6 +13,13 @@ what the reply says and reports what the record doesn't back:
   board never held during that turn; a disengage the reply narrates with no disengage move
   naming a roll in that turn; a disengage move whose roll is not in the log.
 
+- foe: a foe attack whose logged triggers, total, hit or damage its own natural roll doesn't
+  back; a counted limited-use power used past its limit; a foe attack whose sheet changes
+  no `sheet_change` names; damage to a foe that doesn't leave the state the rules give (a
+  mob's damage that didn't spill); a foe attack the reply narrates with no `foe_attack`
+  logged that turn (a sentence that names the foe; a future or hedged one, or one that says
+  only "it", is not read); a mob's fallen or remaining count the log never held that turn.
+
 It also counts foe tactics (`foe_moves`, `score_tactics`): each foe's logged intents, read
 from the log and scored against a bar, never judged.
 
@@ -28,9 +35,18 @@ import re
 from dataclasses import dataclass
 
 from backend.campaign import battle, characters, solo_log
-from backend.system import FieldKind, Positioning, PositionSystem, SheetField, get_system
+from backend.campaign.foe_reconcile import foe_log_claims, foe_rolls, foe_turns, foe_words
+from backend.system import (
+    FieldKind,
+    FoeSystem,
+    Positioning,
+    PositionSystem,
+    SheetField,
+    get_system,
+)
 
-ROLL, NUMBER, CONDITION, LOG, POSITION = "roll", "number", "condition", "log", "position"
+ROLL, NUMBER, CONDITION, LOG, POSITION, FOE = (
+    "roll", "number", "condition", "log", "position", "foe")
 
 
 @dataclass(frozen=True)
@@ -85,6 +101,8 @@ def _turns(events: list[dict], start: dict) -> list[_Turn]:
                     turns[-1].held[name].append(move["to"])
         elif event["kind"] == "roll" and turns:
             turns[-1].rolls.append(event)
+        elif event["kind"] == "foe_attack" and turns:
+            turns[-1].rolls += foe_rolls(event)
         if turns:
             turns[-1].state = dict(state)
     return turns
@@ -105,6 +123,7 @@ def replay(tx, *, session_id: str) -> dict:
 
 
 # --- rolls ------------------------------------------------------------------------
+
 
 _DICE_RESULT = re.compile(
     r"(\d*d\d+(?:\s*k[hl]\d+)?(?:\s*[+\-−]\s*\d+(?:\s*d\d+)?)*)"
@@ -441,6 +460,8 @@ def reconcile(tx, *, session_id: str) -> list[Mismatch]:
     entries = list(reversed(characters.change_log(tx, slug=found["campaign"], pc=found["pc"])))
     words_ = system.POSITIONING if isinstance(system, PositionSystem) else None
     boards = _boards(events, found["name"]) if words_ else {}
+    fighting = system if isinstance(system, FoeSystem) else None
+    fought_by_turn = foe_turns(events) if fighting else {}
     out: list[Mismatch] = []
     for turn in _turns(events, _start(sheet, events)):
         reply = turn.event.get("reply") or ""
@@ -452,12 +473,17 @@ def reconcile(tx, *, session_id: str) -> list[Mismatch]:
             held = boards[turn.event["seq"]]
             claims.append((POSITION, _range_claims(reply, held, words_)
                            + _disengage_claims(reply, held, words_)))
+        if fighting is not None:
+            claims.append((FOE, foe_words(reply, fought_by_turn[turn.event["seq"]])))
         out += [Mismatch(turn.event["seq"], kind, d) for kind, found_ in claims for d in found_]
     for event in events:
         if _landed(event):
             out += [Mismatch(event["seq"], LOG, d) for d in _log_claims(event, entries)]
     if words_ is not None:
         out += _position_log_claims(events, words_)
+    if fighting is not None:
+        out += [Mismatch(seq, FOE, detail)
+                for seq, detail in foe_log_claims(events, fighting, sheet)]
     return sorted(out, key=lambda m: m.seq)
 
 
