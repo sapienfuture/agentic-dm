@@ -8,6 +8,7 @@ lives here: a block is built from plain data (`Monster.from_dict`) read from a l
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -26,9 +27,12 @@ TRIGGER_KINDS = (
     "odd_miss",
     "natural_1",
     "natural_20",  # a critical hit: needs a hit
+    "any_hit",  # every hit, whatever the natural roll
 )
 EFFECT_KINDS = ("damage", "ongoing", "condition")
-DEFENSES = ("AC", "PD", "MD")
+#: An attack against the lower of the target's PD and MD.
+LOWER_PD_MD = "PD or MD"
+DEFENSES = ("AC", "PD", "MD", LOWER_PD_MD)
 
 
 @dataclass(frozen=True)
@@ -40,12 +44,15 @@ class Effect:
     amount: int = 0  # ongoing: damage each turn
     condition: str | None = None  # condition: what the target gets
     save: str | None = None  # ongoing/condition: "easy", "normal" or "hard"
+    #: An immediate save that stops the effect landing at all, rolled by code.
+    immediate: str | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in EFFECT_KINDS:
             raise ValueError(f"unknown effect kind {self.kind!r}; known: {', '.join(EFFECT_KINDS)}")
-        if self.save is not None and self.save not in SAVE_TARGETS:
-            raise ValueError(f"unknown save {self.save!r}; known: {', '.join(SAVE_TARGETS)}")
+        for save in (self.save, self.immediate):
+            if save is not None and save not in SAVE_TARGETS:
+                raise ValueError(f"unknown save {save!r}; known: {', '.join(SAVE_TARGETS)}")
         if self.kind == "damage" and not self.dice:
             raise ValueError("a damage effect needs dice")
         if self.kind == "condition" and not self.condition:
@@ -89,6 +96,8 @@ class Trigger:
                 return not hit and not even
             case "natural_1":
                 return natural == 1
+            case "any_hit":
+                return hit
             case _:  # natural_20
                 return natural == 20 and hit
 
@@ -176,6 +185,9 @@ class EffectResult:
     amount: int = 0  # ongoing: each turn
     condition: str | None = None
     save_target: int | None = None  # the d20 number that ends it
+    first_amount: int = 0  # ongoing: the first turn's damage (doubled on a crit)
+    immediate_roll: int | None = None  # the natural d20 of an immediate save, if one was due
+    resisted: bool = False  # the immediate save succeeded, so the effect never landed
 
 
 @dataclass(frozen=True)
@@ -201,6 +213,16 @@ class AttackResult:
     damage: int
     fired: tuple[FiredTrigger, ...] = field(default=())
 
+    def to_record(self) -> dict[str, Any]:
+        """Plain data for the log: the roll, the outcome, and each fired trigger."""
+        return {
+            "monster": self.monster, "attack": self.attack, "natural": self.natural,
+            "total": self.total, "target_defense": self.target_defense,
+            "hit": self.hit, "critical": self.critical, "damage": self.damage,
+            "fired": [{"kind": f.kind, "rider": f.rider, "effects": [_plain(e) for e in f.effects]}
+                      for f in self.fired],
+        }
+
     def describe(self) -> str:
         outcome = "hit" if self.hit else "miss"
         text = (
@@ -217,28 +239,105 @@ class AttackResult:
 def resolve_attack(
     block: Monster, attack: Attack, target_defense: int, *, rng: random.Random | None = None
 ) -> AttackResult:
-    """Roll `attack` against a defense number: d20, damage, then each fired trigger's effects."""
+    """Roll `attack` against a defense number: d20, damage, then each fired trigger's effects.
+
+    Heroes' Handbook, combat: a natural 20 that hits is a crit for double damage (rolled once
+    and doubled), and doubles ongoing damage for its first turn only; a natural 1 does nothing
+    to the target, not even miss damage. Triggers still fire on either."""
     d20 = roll(f"1d20+{attack.bonus}" if attack.bonus >= 0 else f"1d20{attack.bonus}", rng=rng)
     natural = d20.dice[0].value
     hit = d20.total >= target_defense
+    critical = natural == 20 and hit
     damage_dice = attack.hit_damage if hit else attack.miss_damage
-    damage = roll(damage_dice, rng=rng).total if damage_dice else 0
+    damage = roll(damage_dice, rng=rng).total if damage_dice and natural != 1 else 0
+    if critical:
+        damage *= 2
     fired = tuple(
-        FiredTrigger(t, tuple(_apply(e, rng) for e in t.effects), t.text)
+        FiredTrigger(t, tuple(_apply(e, rng, critical) for e in t.effects), t.text)
         for t in attack.triggers
         if t.fires(natural, hit)
     )
     return AttackResult(
         monster=block.name, attack=attack.name, natural=natural, total=d20.total,
-        target_defense=target_defense, hit=hit, critical=natural == 20 and hit,
+        target_defense=target_defense, hit=hit, critical=critical,
         damage=damage, fired=fired,
     )
 
 
-def _apply(effect: Effect, rng: random.Random | None) -> EffectResult:
+def _apply(effect: Effect, rng: random.Random | None, critical: bool) -> EffectResult:
     save = SAVE_TARGETS[effect.save] if effect.save else None
+    if effect.immediate:
+        natural = roll("1d20", rng=rng).dice[0].value
+        guard = {"immediate_roll": natural,
+                 "resisted": natural >= SAVE_TARGETS[effect.immediate]}
+    else:
+        guard = {}
     if effect.kind == "damage":
-        return EffectResult("damage", damage=roll(effect.dice or "0", rng=rng).total)
+        return EffectResult("damage", damage=roll(effect.dice or "0", rng=rng).total, **guard)
     if effect.kind == "ongoing":
-        return EffectResult("ongoing", amount=effect.amount, save_target=save)
-    return EffectResult("condition", condition=effect.condition, save_target=save)
+        first = effect.amount * 2 if critical else effect.amount
+        return EffectResult("ongoing", amount=effect.amount, save_target=save,
+                            first_amount=first, **guard)
+    return EffectResult("condition", condition=effect.condition, save_target=save, **guard)
+
+
+# --- a foe in battle ------------------------------------------------------------------------
+
+_LIMIT = re.compile(r"^\s*(\d+)\s*/\s*(battle|round)\b", re.IGNORECASE)
+
+
+def limit(limited_use: str | None) -> tuple[int, str] | None:
+    """`(uses, per)` for a counted limit ("1/battle", "1/round"); None for any other words,
+    which the GM honours by reading them."""
+    m = _LIMIT.match(limited_use or "")
+    return (int(m.group(1)), m.group(2).lower()) if m else None
+
+
+def new_foe(block: Monster, *, count: int = 1, nastier: bool = False) -> dict[str, Any]:
+    """A foe's battle state as it joins: its hit points, or a mob's shared pool."""
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise ValueError("a mob's count is a whole number, 1 or more")
+    if count > 1 and not block.mook:
+        raise ValueError(f"{block.name} is not a mook, so it can't share a pool: add others "
+                         "one by one")
+    return {"hp": block.hp * count, "max_hp": block.hp * count, "each": block.hp,
+            "count": count, "fallen": 0, "mob": block.mook, "nastier": bool(nastier),
+            "staggered": False, "down": False}
+
+
+def hurt(state: Mapping[str, Any], amount: int) -> dict[str, Any]:
+    """The state after `amount` damage. A mob's damage spills from one mook to the next, so
+    the mooks left are its pool over one mook's hit points, rounded up (GM's Guide,
+    monsters). A single foe is staggered at half its hit points or less."""
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+        raise ValueError("damage is a whole number, 0 or more")
+    hp = max(0, int(state["hp"]) - amount)
+    count = -(-hp // int(state["each"])) if state.get("mob") else (1 if hp > 0 else 0)
+    return {**state, "hp": hp, "count": count, "fallen": int(state["count"]) - count,
+            "staggered": not state.get("mob") and 0 < hp and 2 * hp <= int(state["max_hp"]),
+            "down": hp == 0}
+
+
+def audit(block: Monster, record: Mapping[str, Any]) -> list[str]:
+    """What a logged attack says that its own roll doesn't back: the total, the hit, damage on
+    a natural 1, and each trigger fired or left out."""
+    attack = block.attack(str(record["attack"]))
+    natural, total = int(record["natural"]), int(record["total"])
+    problems = []
+    if total != natural + attack.bonus:
+        problems.append(f"total {total} is not natural {natural} + {attack.bonus}")
+    hit = total >= int(record["target_defense"])
+    if bool(record["hit"]) != hit:
+        problems.append(f"says {'hit' if record['hit'] else 'miss'}, but {total} against "
+                        f"{record['target_defense']} is a {'hit' if hit else 'miss'}")
+    if natural == 1 and int(record.get("damage") or 0):
+        problems.append("deals damage on a natural 1")
+    earned = [t.kind for t in attack.triggers if t.fires(natural, hit)]
+    logged = [str(f["kind"]) for f in record.get("fired") or ()]
+    for kind in logged:
+        if kind not in earned:
+            problems.append(f"fires {kind}, which natural {natural} didn't earn")
+        else:
+            earned.remove(kind)
+    problems += [f"leaves out {kind}, which natural {natural} earned" for kind in earned]
+    return problems

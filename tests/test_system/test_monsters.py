@@ -210,3 +210,210 @@ class TestTheStatBlockShape:
             Attack(name="x", bonus=1, defense="XD", hit_damage="1")
         with pytest.raises(ValueError, match="reach"):
             Attack(name="x", bonus=1, defense="AC", hit_damage="1", reach="far")
+
+
+# --- piece 3: foes in battle -------------------------------------------------------------
+
+GRAB = Attack(
+    name="Grab", bonus=5, defense="AC", hit_damage="2d6", miss_damage="2",
+    triggers=(
+        Trigger("any_hit", text="It holds on.",
+                effects=(Effect("condition", condition="stuck", save="normal"),)),
+        Trigger("natural_at_least", n=18,
+                effects=(Effect("ongoing", amount=4, save="hard"),)),
+    ),
+)
+STINK = Attack(name="Stink", bonus=5, defense="PD or MD", hit_damage="6")
+SPORE = Attack(
+    name="Spore", bonus=5, defense="MD", hit_damage="3",
+    triggers=(Trigger("any_hit", effects=(
+        Effect("condition", condition="dazed", save="easy", immediate="normal"),)),),
+)
+GRABBER = Monster(
+    name="Test Grabber", level=3, role="blocker", strength="normal", initiative=4,
+    ac=18, pd=15, md=12, hp=40, attacks=(GRAB, STINK, SPORE),
+)
+SCRAPPER = Monster(
+    name="Test Scrapper", level=2, role="mook", strength="mook", mook=True, initiative=3,
+    ac=16, pd=14, md=10, hp=7, attacks=(Attack(name="Stab", bonus=6, defense="AC",
+                                               hit_damage="4"),),
+)
+
+
+class TestAnyHit:
+    def test_any_hit_fires_on_every_hit_and_never_on_a_miss(self):
+        assert _fired(resolve_attack(GRABBER, GRAB, 15, rng=Scripted(11, 3, 3))) == ["any_hit"]
+        assert _fired(resolve_attack(GRABBER, GRAB, 15, rng=Scripted(4))) == []
+
+    def test_any_hit_applies_its_effect_as_code(self):
+        (fired,) = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(11, 3, 3)).fired
+        assert [(e.kind, e.condition, e.save_target) for e in fired.effects] == [
+            ("condition", "stuck", 11)]
+
+    def test_any_hit_and_a_natural_trigger_both_fire(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(18, 3, 3))
+        assert _fired(result) == ["any_hit", "natural_at_least"]
+
+
+class TestLowerOfPdAndMd:
+    def test_an_attack_may_aim_at_the_lower_of_two_defenses(self):
+        assert STINK.defense == "PD or MD"
+        assert thirteenth_age.hero_defense({"ac": 19, "pd": 16, "md": 12}, "PD or MD") == 12
+        assert thirteenth_age.hero_defense({"ac": 19, "pd": 11, "md": 14}, "PD or MD") == 11
+
+    def test_each_plain_defense_reads_its_own_sheet_field(self):
+        sheet = {"ac": 19, "pd": 16, "md": 12}
+        assert [thirteenth_age.hero_defense(sheet, d) for d in ("AC", "PD", "MD")] == [19, 16, 12]
+
+    def test_an_unknown_defense_is_refused(self):
+        with pytest.raises(ValueError, match="defense"):
+            Attack(name="Odd", bonus=1, defense="Luck", hit_damage="1")
+
+
+class TestCritsAndFumbles:
+    def test_a_crit_doubles_the_attack_damage(self):
+        # 2d6 showing 3 and 4: 7, doubled on a natural 20 hit (Heroes' Handbook, crits)
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(20, 3, 4))
+        assert result.critical and result.damage == 14
+
+    def test_a_crit_doubles_ongoing_damage_for_the_first_turn_only(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(20, 3, 4))
+        ongoing = next(e for f in result.fired for e in f.effects if e.kind == "ongoing")
+        assert (ongoing.amount, ongoing.first_amount) == (4, 8)
+
+    def test_a_plain_hit_has_no_doubling(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(18, 3, 4))
+        ongoing = next(e for f in result.fired for e in f.effects if e.kind == "ongoing")
+        assert result.damage == 7 and ongoing.first_amount == 4
+
+    def test_a_natural_1_deals_no_miss_damage(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(1))
+        assert not result.hit and result.damage == 0
+
+
+class TestImmediateSaves:
+    def test_a_passed_immediate_save_stops_the_effect(self):
+        (fired,) = resolve_attack(GRABBER, SPORE, 12, rng=Scripted(15, 11)).fired
+        (effect,) = fired.effects
+        assert (effect.immediate_roll, effect.resisted) == (11, True)
+
+    def test_a_failed_immediate_save_lets_it_land(self):
+        (fired,) = resolve_attack(GRABBER, SPORE, 12, rng=Scripted(15, 10)).fired
+        (effect,) = fired.effects
+        assert (effect.immediate_roll, effect.resisted) == (10, False)
+
+    def test_an_immediate_save_must_be_a_known_difficulty(self):
+        with pytest.raises(ValueError, match="save"):
+            Effect("condition", condition="dazed", immediate="brutal")
+
+
+class TestSheetChanges:
+    SHEET = {"hp_current": 30, "temp": 0, "conditions": [], "ac": 19, "pd": 16, "md": 12}
+
+    def test_a_hit_takes_its_damage_and_its_condition(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(11, 3, 3))
+        assert thirteenth_age.foe_attack_changes(self.SHEET, result) == [
+            {"field": "hp_current", "delta": -6},
+            {"field": "conditions", "add": ["stuck"]},
+        ]
+
+    def test_temporary_hit_points_go_first(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(11, 3, 3))
+        changes = thirteenth_age.foe_attack_changes({**self.SHEET, "temp": 4}, result)
+        assert changes[:2] == [{"field": "temp", "delta": -4},
+                               {"field": "hp_current", "delta": -2}]
+
+    def test_ongoing_damage_is_noted_with_its_save(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(20, 3, 4))
+        changes = thirteenth_age.foe_attack_changes(self.SHEET, result)
+        (words,) = [c["add"] for c in changes if c["field"] == "conditions"]
+        assert "stuck" in words
+        assert any("ongoing" in w and "8" in w and "16+" in w for w in words)
+
+    def test_a_resisted_effect_changes_nothing_but_the_damage(self):
+        result = resolve_attack(GRABBER, SPORE, 12, rng=Scripted(15, 11))
+        assert thirteenth_age.foe_attack_changes(self.SHEET, result) == [
+            {"field": "hp_current", "delta": -3}]
+
+    def test_a_condition_the_hero_already_has_is_not_added_twice(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(11, 3, 3))
+        changes = thirteenth_age.foe_attack_changes({**self.SHEET, "conditions": ["Stuck"]},
+                                                    result)
+        assert changes == [{"field": "hp_current", "delta": -6}]
+
+    def test_a_miss_with_no_damage_changes_nothing(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(1))
+        assert thirteenth_age.foe_attack_changes(self.SHEET, result) == []
+
+
+class TestFoeState:
+    def test_a_foe_starts_at_its_hit_points(self):
+        state = thirteenth_age.new_foe(GRABBER.to_dict())
+        assert (state["hp"], state["max_hp"], state["count"]) == (40, 40, 1)
+        assert state["nastier"] is False
+
+    def test_nastier_specials_are_off_unless_asked(self):
+        assert thirteenth_age.new_foe(GRABBER.to_dict(), nastier=True)["nastier"] is True
+
+    def test_a_mob_shares_one_pool(self):
+        state = thirteenth_age.new_foe(SCRAPPER.to_dict(), count=5)
+        assert (state["hp"], state["each"], state["count"]) == (35, 7, 5)
+
+    def test_only_weak_foes_come_in_a_mob(self):
+        with pytest.raises(ValueError, match="one by one"):
+            thirteenth_age.new_foe(GRABBER.to_dict(), count=3)
+
+    def test_damage_spills_from_one_mob_member_to_the_next(self):
+        state = thirteenth_age.new_foe(SCRAPPER.to_dict(), count=5)
+        after = thirteenth_age.hurt_foe(state, 15)  # 7 + 7 + 1: two fall, a third is hurt
+        assert (after["hp"], after["count"], after["fallen"]) == (20, 3, 2)
+
+    def test_a_mob_falls_whole_when_its_pool_is_gone(self):
+        after = thirteenth_age.hurt_foe(thirteenth_age.new_foe(SCRAPPER.to_dict(), count=2), 30)
+        assert (after["hp"], after["count"], after["fallen"], after["down"]) == (0, 0, 2, True)
+
+    def test_a_single_foe_is_staggered_at_half_and_down_at_zero(self):
+        state = thirteenth_age.new_foe(GRABBER.to_dict())
+        half = thirteenth_age.hurt_foe(state, 20)
+        assert half["staggered"] and not half["down"]
+        assert thirteenth_age.hurt_foe(half, 25)["down"]
+
+    def test_a_mob_is_never_staggered(self):
+        state = thirteenth_age.new_foe(SCRAPPER.to_dict(), count=5)
+        assert not thirteenth_age.hurt_foe(state, 30)["staggered"]
+
+
+class TestLimitedUses:
+    @pytest.mark.parametrize(("text", "limit"), [
+        ("1/battle", (1, "battle")), ("2/battle", (2, "battle")), ("1/round", (1, "round")),
+        ("Only when the escalation die is odd", None), (None, None)])
+    def test_a_counted_limit_is_read_and_others_are_left_to_the_gm(self, text, limit):
+        assert thirteenth_age.foe_limit(text) == limit
+
+
+class TestAudit:
+    def test_a_true_record_has_no_problems(self):
+        result = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(18, 3, 4))
+        assert thirteenth_age.audit_foe_attack(GRABBER.to_dict(), result.to_record()) == []
+
+    def test_a_trigger_the_roll_did_not_earn_is_named(self):
+        record = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(11, 3, 4)).to_record()
+        record["fired"].append({"kind": "natural_at_least", "rider": "", "effects": []})
+        problems = thirteenth_age.audit_foe_attack(GRABBER.to_dict(), record)
+        assert len(problems) == 1 and "natural 11" in problems[0]
+
+    def test_a_trigger_the_roll_earned_but_left_out_is_named(self):
+        record = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(18, 3, 4)).to_record()
+        record["fired"] = record["fired"][:1]
+        assert thirteenth_age.audit_foe_attack(GRABBER.to_dict(), record)
+
+    def test_a_total_that_is_not_natural_plus_bonus_is_named(self):
+        record = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(11, 3, 4)).to_record()
+        record["total"] = 30
+        assert any("total" in p for p in thirteenth_age.audit_foe_attack(GRABBER.to_dict(),
+                                                                         record))
+
+    def test_damage_on_a_natural_1_is_named(self):
+        record = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(1)).to_record()
+        record["damage"] = 2
+        assert thirteenth_age.audit_foe_attack(GRABBER.to_dict(), record)
