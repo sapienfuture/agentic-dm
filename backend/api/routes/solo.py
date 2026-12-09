@@ -19,7 +19,7 @@ from backend.agents import solo_gm
 from backend.agents.sheet_tool import now_iso
 from backend.api import auth
 from backend.api.routes.homebrew import dm_only
-from backend.campaign import characters, solo_changes, solo_log
+from backend.campaign import battle, characters, solo_changes, solo_log
 from backend.core.config import settings
 from backend.core.database import neo4j_session, read_only_session
 from backend.model.text import ModelError
@@ -79,6 +79,7 @@ def _log(found: dict) -> dict:
         return {"session": found,
                 "events": solo_log.events(tx, session_id=found["id"]),
                 "battle": solo_log.battle(tx, session_id=found["id"]),
+                "board": battle.board(tx, session_id=found["id"]),
                 "pending": solo_changes.pending(tx, session_id=found["id"])}
 
     with read_only_session() as session:
@@ -101,7 +102,8 @@ def start(http: Request, request: StartRequest) -> dict:
 
 @router.get("/log")
 def log(http: Request, campaign: str, session: str) -> dict:
-    """The session's events in order, the battle if one is on, and what waits for an OK."""
+    """The session's events in order, the battle and its board if one is on, and what waits
+    for an OK."""
     dm_only(http, campaign, _GM_READS_THE_BOOK)
     return _refused(lambda: _log(solo_gm.held(campaign, session)))
 

@@ -150,3 +150,25 @@ only. First run (2026-12-09, local, after a fresh `load_13th_age --apply` into t
 words-only run on the same load reproduced 42.5% first hit and 50% top 3. Embeddings lift top 3
 by 17.5 points but trade first hits: t20, t25 and t26 gain one, t14, t16, t23 and t29 lose
 one. Both stay well short of the 85% first-hit bar. 21 of 40 questions still anchor on no name.
+
+Re-saved 2026-12-09 with the gated local reranker (`docs/plans/13th-age-reader-rerank.md`: a
+cross-encoder re-sorts the top 5 passages when no resolved name leads): 60% first hit, 67.5% top 3,
+MRR 0.65. Eight questions gain a first hit (t07, t08, t09, t10, t11, t15, t23, t29), none lose one.
+Lookup median 0.32s and slowest 0.74s on Seth's Mac; the 13th Age run's limit is 0.45s median, 1.0s
+slowest (Seth, 2026-12-09).
+
+## rules-practice-first-hit.json, re-saved with the reranker
+
+The held-out SRD practice set, re-saved 2026-12-09 in the reranker PR: first hit 23.5% to 29.4%
+(p02 and p09 gain, p01 loses: "falling off a 60-foot cliff" anchors on a name, but a text passage
+led, so the reranker ran and placed `falling-hazard` third). Top 3 unchanged at 41%.
+
+## Rules baselines rescored over answerable questions (2026-12-09)
+
+`docs/plans/grade-no-answer-questions.md`: first hit, top 3, MRR and recall now count only the
+questions the books can answer; the no-answer questions get their own "came back empty" figure.
+Every rules baseline was rescored by arithmetic (each no-answer question was a miss in all of
+them, which the rescoring asserted): SRD names and words 71.4% / 81.0% of 42, SRD blended
+88.1% / 88.1% of 42, practice 41.7% / 58.3% of 12, 13th Age names and words 47.2% / 55.6% of 36,
+13th Age blended (with the reranker) 66.7% / 75.0% of 36. Not in the books: 0 came back empty
+in every set.

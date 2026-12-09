@@ -16,7 +16,7 @@ from typing import Any
 import pymupdf
 
 from backend.system.thirteenth_age_bestiary_pages import NAME_SIZE, Bar, Line, stream
-from backend.system.thirteenth_age_monsters import Monster
+from backend.system.thirteenth_age_monsters import LOWER_PD_MD, Monster
 
 _SIZES = ("Large", "Huge", "Small", "Tiny")
 _INDENT = 3.0  # a line this far right of the column edge continues the paragraph above
@@ -43,6 +43,9 @@ _NATURAL = re.compile(
     r"|(?:even|odd) hit or miss|(?:even|odd) (?:hit|miss))\s*:\s*(?P<text>.*)$",
     re.IGNORECASE,
 )
+#: "Any hit:" alone; "Any hit so long as ..." has a condition the code can't check.
+_ANY_HIT = re.compile(r"^Any hit\s*:\s*(?P<text>.*)$")
+_IMMEDIATE = re.compile(r"immediate\s+(easy|normal|hard)\s+save", re.IGNORECASE)
 _ONGOING = re.compile(r"(\d+) ongoing [a-z]+ damage", re.IGNORECASE)
 _SAVE = re.compile(r"\((easy|normal|hard) save", re.IGNORECASE)
 _CONDITIONS = (
@@ -109,6 +112,10 @@ def _int(text: str) -> int:
 
 
 def _trigger(text: str) -> dict[str, Any] | list[dict[str, Any]] | None:
+    any_hit = _ANY_HIT.match(text)
+    if any_hit:
+        rest = _clean(any_hit["text"])
+        return {"kind": "any_hit", "text": rest, "effects": _effects(rest)}
     m = _NATURAL.match(text)
     if not m:
         return None
@@ -141,13 +148,15 @@ def _effects(text: str) -> list[dict[str, Any]]:
     """Effects code can apply: ongoing damage and named conditions, each with its save."""
     save_m = _SAVE.search(text)
     save = save_m.group(1).lower() if save_m else None
+    immediate_m = _IMMEDIATE.search(text)
+    guard = {"immediate": immediate_m.group(1).lower()} if immediate_m else {}
     effects: list[dict[str, Any]] = []
     for m in _ONGOING.finditer(text):
-        effects.append({"kind": "ongoing", "amount": int(m.group(1)), "save": save})
+        effects.append({"kind": "ongoing", "amount": int(m.group(1)), "save": save, **guard})
     lowered = text.lower()
     for cond in _CONDITIONS:
         if re.search(rf"\b(?:is|are|be|becomes?|and)\s+(?:\w+\s+and\s+)?{cond}\b", lowered):
-            effects.append({"kind": "condition", "condition": cond, "save": save})
+            effects.append({"kind": "condition", "condition": cond, "save": save, **guard})
     return effects
 
 
@@ -158,12 +167,11 @@ def _build_attack(paragraph: list[Line], extra: list[str]) -> dict[str, Any] | N
     if not m:
         return None
     paren = m["paren"].strip()
-    if m["defense"] not in ("AC", "PD", "MD"):
-        return {"unmodeled": f"{m['name']}: aims at {m['defense']}"}
+    defense = LOWER_PD_MD if m["defense"].startswith("the lower") else m["defense"]
     attack: dict[str, Any] = {
         "name": _clean(m["name"]).rstrip(":"),
         "bonus": _int(m["bonus"]),
-        "defense": m["defense"],
+        "defense": defense,
         "hit_damage": "0",
         "reach": "ranged" if (m["prefix"] or "").lower() in ("ranged", "r") else "close",
         "quick_action": "quick action" in paren.lower(),

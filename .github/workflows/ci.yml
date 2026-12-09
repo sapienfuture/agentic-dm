@@ -125,7 +125,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/models
-          key: embedding-model-bge-small-en-v1.5
+          key: embedding-model-bge-small-en-v1.5-rerank-ms-marco-minilm-l6
       - name: Fetch the SRD 5.2.1 PDF (checksum-pinned, never committed)
         # The `srd52` tests read the real PDF; the dry run prints what the reader found.
         run: |
@@ -270,7 +270,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/models
-          key: embedding-model-bge-small-en-v1.5
+          key: embedding-model-bge-small-en-v1.5-rerank-ms-marco-minilm-l6
       - run: uv run python -m backend.scripts.fetch_srd
       - name: Write the SRD sections (no embeddings yet)
         run: uv run python -m backend.scripts.load_srd --doc srd52 --apply

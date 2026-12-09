@@ -19,7 +19,6 @@
   "backend/core/config.py::embedding_dimensions::variable",
   "backend/core/config.py::model_config::variable",
   "backend/core/config.py::openai_embedding_model::variable",
-  "backend/core/config.py::rerank_top_k::variable",
   "backend/core/config.py::retrieval_top_k::variable",
   "backend/graph/schema.py::AUTHORED_LOCATION_SUBTYPES::variable",
   "backend/graph/schema.py::BOOK_LABEL::variable",

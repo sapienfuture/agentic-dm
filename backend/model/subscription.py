@@ -108,6 +108,14 @@ def _usage(raw: dict | None) -> Usage:
     )
 
 
+def _too_many_turns(request: Request, usage: dict | None, recorder: Recorder) -> TooManyTurns:
+    return TooManyTurns(
+        f"no final answer after {request.max_turns} turns",
+        _usage(usage),
+        tuple(recorder.calls),
+    )
+
+
 async def run(request: Request, query_fn: Callable[..., Any] | None = None) -> TextResult:
     from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
     from claude_agent_sdk import query as sdk_query
@@ -129,16 +137,19 @@ async def run(request: Request, query_fn: Callable[..., Any] | None = None) -> T
     except ModelError:
         raise
     except Exception as exc:  # noqa: BLE001 - CLI missing, not signed in, process died
+        # The SDK yields the error_max_turns result and then raises ResultError for
+        # the CLI's non-zero exit; a turn limit is the caller's fallback, not a 502.
+        if getattr(exc, "subtype", None) == "error_max_turns" or (
+            final is not None and final.subtype == "error_max_turns"
+        ):
+            raw = final.usage if final is not None else getattr(exc, "data", {}).get("usage")
+            raise _too_many_turns(request, raw, recorder) from exc
         raise ModelError(f"the Claude Agent SDK failed: {exc}") from exc
 
     if final is None:
         raise ModelError("the Claude Agent SDK ended without a result")
     if final.subtype == "error_max_turns":
-        raise TooManyTurns(
-            f"no final answer after {request.max_turns} turns",
-            _usage(final.usage),
-            tuple(recorder.calls),
-        )
+        raise _too_many_turns(request, final.usage, recorder)
     if final.is_error:
         raise ModelError("; ".join(final.errors or []) or final.subtype)
     return TextResult(

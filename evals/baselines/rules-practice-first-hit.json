@@ -33,10 +33,10 @@
      "n": 8
     }
    },
-   "first_hit": 0.33333333333333337,
+   "first_hit": 0.4166666666666667,
    "hits": 8,
-   "median_seconds": 0.3202085640000405,
-   "mrr": 0.45833333333333337,
+   "median_seconds": 0.23115612500259886,
+   "mrr": 0.5000000000000001,
    "no_anchor": [
     "p02",
     "p03",
@@ -59,22 +59,22 @@
    },
    "recall_anchored": 0.6666666666666666,
    "recall_overall": 0.6666666666666667,
-   "slowest_seconds": 0.34212421900008394,
+   "slowest_seconds": 0.27957724999942,
    "top3": 0.5833333333333334,
    "total": 17
   }
  },
- "first_hit": 0.33333333333333337,
+ "first_hit": 0.4166666666666667,
  "first_hit_by_question": {
-  "p01": true,
-  "p02": false,
+  "p01": false,
+  "p02": true,
   "p03": true,
   "p04": false,
   "p05": false,
   "p06": false,
   "p07": false,
   "p08": false,
-  "p09": false,
+  "p09": true,
   "p10": true,
   "p11": true,
   "p12": false,
@@ -84,10 +84,10 @@
   "p16": false,
   "p17": false
  },
- "label": "ci practice 6e0bdb77082bb1229ba42acdf245020b17c8bdfd (rescored: answerable only, 2026-12-09)",
+ "label": "blended with the gated local reranker (rescored: answerable only, 2026-12-09)",
  "limit": 8,
- "median_seconds": 0.3202085640000405,
- "mrr": 0.45833333333333337,
+ "median_seconds": 0.23115612500259886,
+ "mrr": 0.5000000000000001,
  "no_answer": {
   "empty": 0,
   "empty_ids": [],
@@ -122,6 +122,6 @@
  "questions": 17,
  "recall_anchored": 0.6666666666666666,
  "recall_overall": 0.6666666666666667,
- "slowest_seconds": 0.34212421900008394,
+ "slowest_seconds": 0.27957724999942,
  "top3": 0.5833333333333334
 }

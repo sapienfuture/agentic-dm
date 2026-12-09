@@ -112,6 +112,35 @@ def get_embedder() -> Embedder:
     return LocalEmbedder()
 
 
+class Reranker(Protocol):
+    def score(self, query: str, documents: Sequence[str]) -> list[float]: ...
+
+
+class LocalReranker:
+    """The configured cross-encoder, loaded on first use, cached beside the embedder."""
+
+    def __init__(self) -> None:
+        self._model = None
+
+    def _loaded(self):
+        if self._model is None:
+            from fastembed.rerank.cross_encoder import TextCrossEncoder
+
+            self._model = TextCrossEncoder(
+                settings.rerank_model,
+                cache_dir=str(settings.local_embedding_cache_dir),
+            )
+        return self._model
+
+    def score(self, query: str, documents: Sequence[str]) -> list[float]:
+        return [float(s) for s in self._loaded().rerank(query, list(documents))]
+
+
+@lru_cache
+def get_reranker() -> Reranker:
+    return LocalReranker()
+
+
 def section_embedding_text(heading: str | None, text: str) -> str:
     """What a section is embedded as: its heading, then its text."""
     return f"{heading}\n{text}" if heading else text

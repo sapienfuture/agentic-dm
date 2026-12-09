@@ -3,7 +3,8 @@ its own module here, so no other package hard-codes a rule set.
 
 Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS`, `DM_PROMPT`, `edition_label(edition)`,
 its character sheet as `SHEET_FIELDS` and `CONDITIONS`, and its play rules as
-`ESCALATION` and `needs_ok(field, before, after)`. They are loaded by name on
+`ESCALATION` and `needs_ok(field, before, after)`. A system with a position board also
+offers `POSITIONING`, `ROLES` and `INTENTS` (`PositionSystem`). They are loaded by name on
 first use, so this package never imports the modules that import it.
 """
 
@@ -91,6 +92,25 @@ class Escalation:
     cap: int
 
 
+@dataclass(frozen=True)
+class Positioning:
+    """Range words from the hero, nearest first; the nearest is engagement, a link between
+    two combatants. `leave_check` is the roll that leaves engagement; `bloodied` is the
+    word for a foe hurt enough that a coward flees."""
+
+    ranges: tuple[str, ...]
+    leave_check: str
+    bloodied: str
+
+    @property
+    def engaged(self) -> str:
+        return self.ranges[0]
+
+    @property
+    def apart(self) -> tuple[str, ...]:
+        return self.ranges[1:]
+
+
 @runtime_checkable
 class GameSystem(Protocol):
     KEY: str
@@ -113,7 +133,9 @@ class GameSystem(Protocol):
 @runtime_checkable
 class FoeSystem(GameSystem, Protocol):
     """A system that resolves foe attacks from plain stat-block data, so callers never
-    import its monster types."""
+    import its monster types: it finds a block, reads the hero's defense, turns a result
+    into sheet changes, keeps a foe's hit points (and a mob's pool), counts limited uses,
+    and audits a logged attack against its own roll."""
 
     def resolve_foe_attack(
         self,
@@ -124,12 +146,45 @@ class FoeSystem(GameSystem, Protocol):
         rng: random.Random | None = None,
     ) -> Any: ...
 
+    def find_foe(self, name: str) -> dict[str, Any]:
+        """A stat block from the system's local bestiary, or ValueError."""
+
+    def hero_defense(self, sheet: Mapping[str, Any], defense: str) -> int: ...
+
+    def foe_attack_changes(self, sheet: Mapping[str, Any], result: Any) -> list[dict[str, Any]]:
+        """The sheet changes a resolved attack makes, as `change_sheet` entries."""
+
+    def new_foe(self, block: Mapping[str, Any], *, count: int = 1,
+                extras: bool = False) -> dict[str, Any]: ...
+
+    def hurt_foe(self, state: Mapping[str, Any], amount: int) -> dict[str, Any]: ...
+
+    def foe_limit(self, limited_use: str | None) -> tuple[int, str] | None: ...
+
+    def foe_role(self, block: Mapping[str, Any]) -> str: ...
+
+    def audit_foe_attack(self, block: Mapping[str, Any], record: Mapping[str, Any],
+                         sheet: Mapping[str, Any] | None = None) -> list[str]: ...
+
+    def describe_foe(self, name: str, block: Mapping[str, Any], state: Mapping[str, Any],
+                     used: Mapping[str, int]) -> list[str]: ...
+
 
 @runtime_checkable
 class SampleSystem(GameSystem, Protocol):
     """A system that ships an invented, filled sheet for seeded screens and flow walks."""
 
     SAMPLE_SHEET: Mapping[str, object]
+
+
+@runtime_checkable
+class PositionSystem(GameSystem, Protocol):
+    """A system with a position board: its range words, each combatant role with one line
+    of guidance, and each intent a foe logs with a move, with the actions it may go with."""
+
+    POSITIONING: Positioning
+    ROLES: Mapping[str, str]
+    INTENTS: Mapping[str, tuple[str, ...]]
 
 
 def system_keys() -> tuple[str, ...]:
@@ -147,4 +202,11 @@ def get_foe_system(key: str) -> FoeSystem:
     system = get_system(key)
     if not isinstance(system, FoeSystem):
         raise ValueError(f"game system {key!r} has no foe rules yet")
+    return system
+
+
+def get_position_system(key: str) -> PositionSystem:
+    system = get_system(key)
+    if not isinstance(system, PositionSystem):
+        raise ValueError(f"{system.NAME} has no positioning yet, so its battles have no board")
     return system

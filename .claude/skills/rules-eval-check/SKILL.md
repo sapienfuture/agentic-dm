@@ -14,7 +14,7 @@ Here the proof that a rules or retrieval change works is the retrieval eval.
 2. **New run** on your branch:
    `uv run python -m backend.scripts.eval_retrieval --save evals/baselines/YYYY-MM-DD-<change>.json --label "<change>"`
    For the 13th Age rules set, run it as one system, with the speed limits CI uses on the blended run:
-   `uv run python -m backend.scripts.eval_retrieval --system 13th-age-2e --max-median 0.3 --max-slowest 1.0 --save evals/baselines/YYYY-MM-DD-13th-age-<change>.json --label "<change>"`
+   `uv run python -m backend.scripts.eval_retrieval --system 13th-age-2e --max-median 0.45 --max-slowest 1.0 --save evals/baselines/YYYY-MM-DD-13th-age-<change>.json --label "<change>"`
 3. **Compare** (spends nothing, reads no graph):
    `uv run python -m backend.scripts.eval_retrieval --compare <baseline> <new>`
 4. **Paste the delta** (the `--compare` output) into the PR body under "How it was verified".
