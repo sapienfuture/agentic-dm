@@ -15,7 +15,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 from backend.canon.aliases import normalize
-from backend.canon.embeddings import Embedder, get_embedder, reciprocal_rank_fusion
+from backend.canon.embeddings import (
+    Embedder,
+    Reranker,
+    get_embedder,
+    get_reranker,
+    reciprocal_rank_fusion,
+)
 from backend.canon.lookup import (
     CANON_PLANE,
     EDGES,
@@ -441,6 +447,8 @@ class CanonRetriever:
         book: str | Sequence[str] = "cos",
         embeddings: bool | None = None,
         embedder: Embedder | None = None,
+        rerank: bool | None = None,
+        reranker: Reranker | None = None,
     ) -> None:
         """`book` is the ONE book this retriever reads (or the several books of one rule
         system, searched as one: 13th Age's two).
@@ -455,6 +463,9 @@ class CanonRetriever:
         #: `None` follows the settings switch; a bool overrides it (the eval scores both).
         self.embeddings = embeddings
         self._embedder = embedder
+        #: `None` follows `settings.rerank_enabled`; a bool overrides it.
+        self.rerank = rerank
+        self._reranker = reranker
         #: Whether this book's chapters are unrelated, read once on demand.
         self._is_anthology: bool | None = None
         self._book_wide: frozenset[str] = frozenset()
@@ -470,10 +481,8 @@ class CanonRetriever:
         extra: ExtraNames = NO_EXTRA,
     ) -> Retrieval:
         """Canon for a question, from this book plus any `extra` names; never a table's material."""
-        return replace(
-            self._retrieve(question, limit=limit, carry=carry, focus=focus, extra=extra),
-            book_title=self.title,
-        )
+        result = self._retrieve(question, limit=limit, carry=carry, focus=focus, extra=extra)
+        return replace(self._reranked(result), book_title=self.title)
 
     def names_in(
         self, text: str, extra: ExtraNames = NO_EXTRA
@@ -766,13 +775,44 @@ class CanonRetriever:
         self._anthology()
         return self._book_wide or frozenset()
 
-    def _by_meaning(self, session, question: str, limit: int) -> list[Passage]:
-        """Sections nearest the question's meaning; empty unless this book is embedded."""
+    def _meaning_on(self, session) -> bool:
+        """Meaning search runs here: the switch is on and every book of this one is embedded."""
         on = settings.embeddings_enabled if self.embeddings is None else self.embeddings
         if not on:
-            return []
+            return False
         flags = self._rows(session, BOOK_EMBEDDED)
-        if not (flags and flags[0]["flags"] and all(flags[0]["flags"])):
+        return bool(flags and flags[0]["flags"] and all(flags[0]["flags"]))
+
+    def _reranked(self, result: Retrieval) -> Retrieval:
+        """The top passages re-sorted by the local cross-encoder, unless a resolved name led.
+
+        Order only: every passage keeps its verbatim text, and none is added or dropped.
+        Runs only where meaning search runs, so words-only and unembedded books never pay
+        for the model. A name that resolved and leads is a fact, so its order stands.
+        """
+        on = settings.rerank_enabled if self.rerank is None else self.rerank
+        passages = list(result.passages)
+        if not on or len(passages) < 2:
+            return result
+        if result.anchors and passages[0].path == PATH_GRAPH:
+            return result
+        with self._session() as session:
+            if not self._meaning_on(session):
+                return result
+        head = passages[: settings.rerank_depth]
+        documents = [f"{p.section}\n{p.text[: settings.rerank_chars]}" for p in head]
+        try:
+            scores = (self._reranker or get_reranker()).score(result.question, documents)
+        except Exception:
+            logger.warning("reranking failed; the found order stands", exc_info=True)
+            return result
+        # Stable: equal scores keep the order they arrived in.
+        order = sorted(range(len(head)), key=lambda i: -scores[i])
+        return replace(result, passages=tuple([head[i] for i in order] + passages[len(head):]))
+
+    def _by_meaning(self, session, question: str, limit: int) -> list[Passage]:
+        """Sections nearest the question's meaning; empty unless this book is embedded."""
+        if not self._meaning_on(session):
             return []
         try:
             vector = (self._embedder or get_embedder()).embed_query(question)

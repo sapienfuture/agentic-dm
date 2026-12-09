@@ -60,7 +60,11 @@ class Settings(BaseSettings):
 
     # RAG
     retrieval_top_k: int = 5
-    rerank_top_k: int = 3
+    #: Local cross-encoder over the top passages; see CanonRetriever._reranked.
+    rerank_enabled: bool = True
+    rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    rerank_depth: int = 5
+    rerank_chars: int = 600
 
     # Deepgram
     deepgram_api_key: str = ""
