@@ -3,58 +3,46 @@
 /* Table's design tokens. `DESIGN.md` is the specification; this file is the
    only place its values live, and every component reads them by name.
 
-   THE PRODUCT IS ON PAPER NOW, and that is a reversal of the ruling this file
-   used to carry. It said DARK ALWAYS, and gave a measured reason: all four
-   source hues failed 3:1 on paper, so a light theme needed a second full set
-   of source hues, CVD-simulated before it shipped. That was the right gate.
-   It has now been met -- the second set below was searched, not picked, and
-   `__tests__/hues.test.ts` recomputes it from this file on every run.
-
-   WHAT IT COST, said plainly: the dark palette carried its sources at
-   7.76-9.17 against their ground. Paper cannot do that with hues anyone would
-   still call green, amber, blue and rose -- the ceiling is roughly 5.4 before
-   they turn to mud. These sit at 4.50-5.37, above the 4.5 floor and nowhere
-   near the old headroom. `yours` at 4.50 on ground is the tightest token in
-   the product: darken the ground and it fails. */
+   THE TABLE IS DARK GREEN NOW: parchment ink, gold chrome, Cinzel for titles.
+   Seth chose it on 2026-12-08 over keeping the paper theme ("Daylight", in
+   DESIGN.md's history). Every value below was measured, not picked, and
+   `__tests__/hues.test.ts` recomputes the floors from this file on every run:
+   4.5 contrast for anything carrying words, dE 25 between sources under both
+   common colour blindnesses. */
 
 @theme {
-  /* GROUND LADDER. Elevation is lightness, and on paper that still holds --
-     it simply runs upward into white instead of up out of black. Three steps,
-     because two collapsed: surface and overlay were both #ffffff in the first
-     draft, which left a popover indistinguishable from the panel under it. */
-  --color-ground: #f4efe7;
-  --color-surface: #faf7f2;
-  --color-overlay: #ffffff;
-  --color-line: #e6e0d6;
+  /* GROUND LADDER. Elevation is lightness, climbing up out of the dark green.
+     Three distinct steps: a popover must not vanish into the panel under it. */
+  --color-ground: #1d2620;
+  --color-surface: #26302a;
+  --color-overlay: #2f3a33;
+  --color-line: #3a463e;
 
-  /* INK LADDER. Three text roles, assigned rather than accidental. The floor
-     is `ink-faint`, and it is a real floor: the first paper draft put it at
-     #7a7266, which measured 4.15 on this ground and failed. */
-  --color-ink: #1c1917;
-  --color-ink-dim: #534e46;
-  --color-ink-faint: #726a5f;
-  --color-chrome: #1c1917;
+  /* INK LADDER, PARCHMENT. Three text roles, assigned rather than accidental.
+     `ink-faint` is a real floor: the drawn #968c74 failed 4.5 on surface and
+     overlay, so it was lifted. Ratios: ground / surface / overlay. */
+  --color-ink: #efe6d0;        /* 12.5 / 11.0 / 9.5 */
+  --color-ink-dim: #c4b99e;    /* 8.0 / 7.0 / 6.1 */
+  --color-ink-faint: #ada48a;  /* 6.3 / 5.5 / 4.8 */
 
-  /* THE FOUR SOURCES, ON PAPER -- a second searched set, not the dark ones
-     lightened. Each keeps its hue family so nothing has to be re-learned, and
-     lightness and chroma were tuned for THIS ground under both common colour
-     blindnesses. Worst pair is dE 42.2 (book against invented, protanopia);
-     every pair clears 36, against a floor of 25.
+  /* CHROME IS GOLD: the primary action's fill (its label in `ground`, 7.9:1),
+     the focus ring and the selected tab. A hue used ONLY for chrome -- never
+     for a source, never for a game moment. */
+  --color-chrome: #d9b45a;    /* 7.9 / 6.9 / 6.0 */
 
-     The dark set, for the record, was #64bd9e / #fdab16 / #56b5fe / #fda4af
-     at dE 35.8. Brighter ground, better separation, less contrast. */
-  --color-book: #11767e;      /* 4.68 ground / 5.02 surface / 5.36 overlay */
-  --color-yours: #b74d01;     /* 4.50 / 4.82 / 5.15  <- the tightest token */
-  --color-table: #0866d9;     /* 4.69 / 5.02 / 5.37 */
-  --color-invented: #b1438b;  /* 4.54 / 4.86 / 5.19 */
+  /* THE FOUR SOURCES, searched for this ground: each keeps its hue family
+     (teal, amber, blue, rose) so nothing has to be re-learned. Worst pair
+     under deuteranopia or protanopia is dE 35.1, against a floor of 25; the
+     drawn set failed it at 17.5. Paper set, for the record: #11767e /
+     #b74d01 / #0866d9 / #b1438b. */
+  --color-book: #67b9bc;      /* 6.84 ground / 6.01 surface / 5.21 overlay */
+  --color-yours: #ec8946;     /* 6.10 / 5.35 / 4.64  <- the tightest token */
+  --color-table: #39bbfa;     /* 7.16 / 6.28 / 5.45 */
+  --color-invented: #f59ad7;  /* 7.77 / 6.82 / 5.91 */
 
-  /* THERE IS NO BRAND ACCENT TOKEN HERE, and that is deliberate. A fifth hue
-     was searched for and the best tasteful candidate reached only dE 28.0
-     against the four sources -- the wheel is full at green/amber/blue/rose.
-     An accent (#7a1f3d) exists for brand surfaces and lives in Figma until
-     there is a marketing surface to put it on. A token in this file would be
-     borrowed by a component within the week, and then a hue would be naming
-     something other than a source. That is the one thing forbidden. */
+  /* NO OTHER HUE. Gold is chrome's alone; a sixth hue would be borrowed by a
+     component within the week, and then a colour would be naming something
+     other than a source or an action. That is the one thing forbidden. */
 
   --radius-md: 6px;
 
@@ -81,19 +69,19 @@
   --font-mono: var(--font-geist-mono);
   /* THE SERIF IS A PROVENANCE CHANNEL, not a mood. It appears exactly where
      the words are the published book's -- see DESIGN.md §4. It survives the
-     theme change untouched, and on paper it does more work than before:
-     contrast is thinner here, so the non-colour channels carry more. */
+     theme change untouched. */
   --font-serif: var(--font-literata);
+  /* CINZEL, THE CARVED FACE, names places only: screen titles and the
+     campaign name. Never body text, never the book's words. */
+  --font-display: var(--font-cinzel);
 }
 
 body {
-  /* ONE LIGHT SOURCE, FROM ABOVE, STILL. On black it was a warm wash lifting
-     the top of the page out of the dark; on paper it runs the other way, from
-     ground up into white. Every ratio in DESIGN.md is computed against the
-     wash's brightest point, which on paper is the WORST case for dark text --
-     so the floor is measured at #ffffff, not at the ground. */
+  /* ONE LIGHT SOURCE, FROM ABOVE: a gold lamp washing the top of the table.
+     At 18% it lifts the ground by less than the surface step, so every ratio
+     above, measured against the plain ground, still holds. */
   background:
-    radial-gradient(64rem 32rem at 50% -6rem, rgb(255 255 255 / 0.8), transparent 72%),
+    radial-gradient(64rem 32rem at 50% -6rem, rgb(217 180 90 / 0.18), transparent 70%),
     var(--color-ground);
   color: var(--color-ink);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
@@ -111,11 +99,17 @@ body {
   text-transform: uppercase;
 }
 
-/* A PANEL'S TOP EDGE. On black this was a white hairline at 10% -- the light
-   catching the lip of a raised surface, which is why shadows were banned. On
-   paper a white hairline is nothing at all, so the same edge is drawn in
-   `line`. The rule it serves is unchanged: elevation is lightness, and the
-   edge marks where a surface begins. Shadows stay banned. */
+/* A PANEL'S TOP EDGE, drawn in `line`: elevation is lightness, and the edge
+   marks where a surface begins. Shadows stay banned. */
+/* A SCREEN'S TITLE: Cinzel at the title step. Places only (DESIGN.md §4). */
+@utility screen-title {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 @utility lit {
   border-top: 1px solid var(--color-line);
 }
@@ -138,28 +132,28 @@ body {
   inset-inline: 0;
   bottom: 0;
   height: 40%;
-  background: linear-gradient(transparent, rgb(244 239 231 / 0.9));
+  background: linear-gradient(transparent, rgb(29 38 32 / 0.9));
   pointer-events: none;
 }
 
-/* THE CHROME LADDER. Hueless chrome reads as interactive through lightness
-   over the ground ladder -- never a hue, because every hue is spoken for. The
-   alphas are unchanged; only their sign is. Ink over paper resolves to
-   #e9e4dd hover / #e1dcd4 selected on ground. */
+/* THE CHROME LADDER. A row reads as interactive through lightness over the
+   ground ladder: parchment at low alpha lifts it. The selected row or tab adds
+   weight and a gold underline, chrome's one hue -- never a source's. */
 @utility chrome-row {
   &:hover {
-    background-color: rgb(28 25 23 / 0.05);
+    background-color: rgb(239 230 208 / 0.06);
   }
 }
 
 @utility chrome-selected {
-  background-color: rgb(28 25 23 / 0.09);
+  background-color: rgb(239 230 208 / 0.1);
   font-weight: 500;
   color: var(--color-ink);
+  box-shadow: inset 0 -2px 0 var(--color-chrome);
 }
 
 @layer base {
-  /* ONE FOCUS TREATMENT, everywhere, at 15.28:1 against the ground. */
+  /* ONE FOCUS TREATMENT, everywhere: gold, 7.9:1 against the ground. */
   :focus-visible {
     outline: 1.5px solid var(--color-chrome);
     outline-offset: 1px;

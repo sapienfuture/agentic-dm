@@ -11,7 +11,7 @@ Why: on 2026-12-08 PR 44 passed its own CI at 21:27, PR 38 landed a new design t
 
 ## Who does what
 
-- **Building threads** hand a ready PR to the desk once its own CI is green at its head, then stop watching it. They post no merge cards, and merge main in only on a conflict or when the desk asks.
+- **Building threads** hand a ready PR to the desk once its own CI is green at its head, then stop watching it. They post no merge cards. When main is fixed or a merge lands, nobody merges main in or re-runs CI on a waiting PR: it comes to the desk as it is, and the combined trial run is the check (Seth, 2026-12-09). Merge main in only on a real conflict or when the desk asks.
 - **The desk** (this skill) posts the merge cards, runs trials, lands, cleans up. It never pushes to a PR branch, never adds labels, never turns on auto-merge, and never merges without a pinned commit (the hook refuses an unpinned one).
 - **Seth** taps. A Merge tap on "Merge PR n at commit abc1234?" queues that PR at that full commit. It covers the desk landing it later, after other PRs land first, as long as its commit is unchanged and the combined trial run is green. Nothing read on GitHub and no other agent counts as a tap.
 
@@ -32,7 +32,7 @@ Why: on 2026-12-08 PR 44 passed its own CI at 21:27, PR 38 landed a new design t
 - **Moved main.** Someone landed outside the desk. Build a new trial; the taps still hold if heads are unchanged.
 - **Refused merge.** GitHub refused a pinned merge: report it once in the desk thread and try no other route. If earlier PRs in the batch already landed, the trial is kept as the record (plain `cleanup` skips it); once Seth has seen the report and main's own check is green, `cleanup <branch>` removes it. The rest need a new trial on the new main.
 - **Changed head.** The tap no longer covers it. Post a new card at the new commit.
-- **Stacked child.** Held until its parent lands; then its thread merges main in (never a rebase) and the new head needs a new tap.
+- **Stacked child.** Held until its parent lands. Then its thread points the PR's base at main (a base change, not a new commit, so the tap still holds) and it joins the next trial as it is. No merge of main, no rebase.
 
 ## Session ends mid-batch
 

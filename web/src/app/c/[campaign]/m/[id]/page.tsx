@@ -98,7 +98,7 @@ export default function MapPage() {
     >
       <div className="mx-auto max-w-7xl px-6 py-8">
         <div className="flex items-baseline gap-3">
-          <h1 className="text-title font-medium text-ink">
+          <h1 className="screen-title text-ink">
             {sheet?.name ?? mapId}
           </h1>
           {sheet && (

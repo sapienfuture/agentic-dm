@@ -62,7 +62,7 @@ export default function SettingsPage() {
     <Shell campaign={campaign} section="settings">
       <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-12">
         <section>
-          <h1 className="text-title font-medium text-ink">This table</h1>
+          <h1 className="screen-title text-ink">This table</h1>
           <div className="mt-4 flex gap-2">
             <input
               value={name}

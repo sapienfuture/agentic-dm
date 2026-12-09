@@ -1,0 +1,116 @@
+# A scripted 13th Age 2e solo scene: 15 player turns, a made-up 1st-level hero, no book text.
+# The fake model plays each `reply` and makes each `calls` entry; the runner plays it through
+# the real solo routes, checks the sheet after each turn, then reconciles the whole session
+# (backend/scripts/reconcile_solo.py). Gold is numbers and field names only.
+#
+# Placeholders: {roll.N} is the total of the turn's Nth roll call; {sheet.FIELD} is the
+# field's expected value after the turn; {prev} (in `expect`) is its value before the turn.
+# `expect` values are numbers, a list (conditions), or sums like "{prev} + {roll.1}".
+system: 13th-age-2e
+seed: 1307
+character:
+  name: Tamsin Reed
+  hp_max: 33
+  sheet:
+    class: ranger
+    kin: human
+    recovery_die: 1d8
+    backgrounds:
+      - {name: ferry hand, points: 2}
+    icon_relationships:
+      - {icon: the Lantern Queen, attitude: positive, points: 2}
+turns:
+  - say: I step off the road and look over the ruined toll house.
+    reply: Moss has taken the toll house, and a lantern burns in one window. Something inside is moving.
+    expect: {hp_current: 33, recoveries: 8, conditions: []}
+    battle: null
+    pending: 0
+
+  - say: I greet the lantern keeper as a friend of the Lantern Queen.
+    reply: "Your ties to the Lantern Queen come up: [1d6 = {roll.0}] and [1d6 = {roll.1}]. A 5 or 6 would help you; the keeper listens and lets you in."
+    calls:
+      - {tool: roll, args: {expression: 1d6, reason: icon relationship}}
+      - {tool: roll, args: {expression: 1d6, reason: icon relationship}}
+
+  - say: Can my time as a ferry hand tell me what the cellar door is for?
+    reply: "Your ferry hand years fit this: [1d20+2 = {roll.0}]. The door is a flood gate."
+    calls:
+      - {tool: roll, args: {expression: 1d20, modifier: 2, reason: ferry hand background}}
+
+  - say: Bog hounds break out of the cellar. I draw my bow.
+    reply: Bog hounds burst from the cellar. The battle begins, and the escalation die starts at 0.
+    calls:
+      - {tool: escalation, args: {action: start}}
+    battle: {round: 1, escalation: 0}
+
+  - say: I shoot the nearest hound.
+    reply: "You loose an arrow: [1d20+4 = {roll.0}]."
+    calls:
+      - {tool: roll, args: {expression: 1d20, modifier: 4, reason: arrow}}
+
+  - say: I stay in the doorway.
+    reply: A hound's jaws close on you, leaving you at {sheet.hp_current} HP.
+    calls:
+      - {tool: change_sheet, args: {pc: Tamsin Reed, why: hound bite, changes: [{field: hp_current, delta: -6}]}}
+    expect: {hp_current: 27}
+
+  - say: Round two. I shoot again.
+    reply: "Round 2, and the die is 1. You fire again: [1d20+5 = {roll.0}]."
+    calls:
+      - {tool: escalation, args: {action: advance}}
+      - {tool: roll, args: {expression: 1d20, modifier: 5, reason: arrow}}
+    battle: {round: 2, escalation: 1}
+
+  - say: I try to dodge the chain.
+    reply: A swung chain catches you, you're dazed, and you are down to {sheet.hp_current} HP.
+    calls:
+      - {tool: change_sheet, args: {pc: Tamsin Reed, why: chain, changes: [{field: hp_current, delta: -4}, {field: conditions, add: [dazed]}]}}
+    expect: {hp_current: 23, conditions: [dazed]}
+
+  - say: Round three. I loose an arrow, then spend a recovery.
+    reply: "Round 3. [1d20+6 = {roll.0}] on your shot. You spend a recovery, [1d8 = {roll.1}], and have {sheet.recoveries} recoveries left at {sheet.hp_current} HP."
+    calls:
+      - {tool: escalation, args: {action: advance}}
+      - {tool: roll, args: {expression: 1d20, modifier: 6, reason: arrow}}
+      - {tool: roll, args: {expression: 1d8, reason: recovery}}
+      - {tool: change_sheet, args: {pc: Tamsin Reed, why: spent a recovery, changes: [{field: recoveries, delta: -1}, {field: hp_current, delta: "{roll.1}"}]}}
+    battle: {round: 3, escalation: 2}
+    expect: {recoveries: 7, hp_current: "{prev} + {roll.1}"}
+
+  - say: I shake off the daze.
+    reply: "You shake your head and make the save: [1d20 = {roll.0}]. You are no longer dazed."
+    calls:
+      - {tool: roll, args: {expression: 1d20, reason: save}}
+      - {tool: change_sheet, args: {pc: Tamsin Reed, why: save made, changes: [{field: conditions, remove: [dazed]}]}}
+    expect: {conditions: []}
+
+  - say: The last hound flees. I lower my bow.
+    reply: The last hound flees and the battle ends.
+    calls:
+      - {tool: escalation, args: {action: end}}
+    battle: null
+
+  - say: I ask the keeper what lives behind the flood gate.
+    reply: The keeper points at a cellar door sealed with chalk and says the real trouble sleeps there.
+    expect: {hp_current: "{prev}"}
+
+  - say: I open the door.
+    reply: A troll tears through the door and a crushing blow lands. It would end you, so it waits for your OK.
+    calls:
+      - {tool: change_sheet, args: {pc: Tamsin Reed, why: troll blow, changes: [{field: hp_current, delta: -60}]}}
+    expect: {hp_current: "{prev}"}
+    pending: 1
+
+  - say: I take it.
+    reply: You take the blow.
+    expect: {hp_current: "{prev}"}
+    pending: 1
+    then: accept
+    expect_after: {hp_current: "{prev} - 60"}
+
+  - say: I hold on.
+    reply: You are at {sheet.hp_current} HP and dying. You gain a Skull.
+    calls:
+      - {tool: change_sheet, args: {pc: Tamsin Reed, why: dying, changes: [{field: skulls, delta: 1}]}}
+    expect: {skulls: 1}
+    pending: 0

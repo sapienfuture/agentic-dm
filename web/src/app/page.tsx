@@ -70,7 +70,7 @@ export default function Home() {
   return (
     <Shell>
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <h1 className="text-title font-medium text-ink">Your tables</h1>
+        <h1 className="screen-title text-ink">Your tables</h1>
         <p className="mt-2 max-w-prose text-ui leading-relaxed text-ink-dim">
           Each one draws on the books it was set up with. What the book says and
           what you wrote are kept apart everywhere in here.
@@ -133,7 +133,7 @@ export default function Home() {
                 <button
                   onClick={make}
                   disabled={!slug}
-                  className="rounded-md bg-chrome px-3 py-1 text-meta text-ground transition-colors hover:bg-white disabled:opacity-30"
+                  className="rounded-md bg-chrome px-3 py-1 text-meta text-ground transition-colors hover:bg-ink disabled:opacity-30"
                 >
                   make it
                 </button>
