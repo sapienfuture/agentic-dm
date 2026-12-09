@@ -19,6 +19,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from backend.canon.assembler import slugify
+from backend.canon.outline import OutlineSpec
+from backend.canon.outline import read as read_outline
 from backend.canon.srd import Report, read
 from backend.core.config import settings
 from backend.core.database import neo4j_session
@@ -36,8 +38,9 @@ BOOK = """
 MERGE (b:Book {slug:$slug})
 SET b.id = $slug, b.title = $title, b.display_name = $title,
     b.plane = 'canon',
-    // THE MARK THAT MAKES IT PUBLIC, and the reason it is allowed.
-    b.reference = true, b.licence = $licence, b.attribution = $attribution,
+    // THE MARK THAT MAKES IT PUBLIC, and the reason it is allowed: the licence lets
+    // everyone read it. A private book is stored with it false (RuleDocument.public).
+    b.reference = $reference, b.licence = $licence, b.attribution = $attribution,
     b.edition = $edition
 RETURN b.slug AS slug
 """
@@ -107,7 +110,8 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
 
         session.execute_write(lambda tx: tx.run(BOOK, {
             "slug": prefix, "title": doc.title, "licence": doc.licence,
-            "attribution": doc.attribution, "edition": doc.edition}).consume())
+            "attribution": doc.attribution, "edition": doc.edition,
+            "reference": doc.public}).consume())
 
         chapters = {}
         for index, title in enumerate(report.chapters):
@@ -153,7 +157,10 @@ def write(report: Report, doc: RuleDocument, prefix: str | None = None) -> dict:
 
 
 def load(pdf: Path, doc: RuleDocument, apply: bool) -> dict:
-    report = read(pdf, doc.spec)
+    if isinstance(doc.spec, OutlineSpec):
+        report = read_outline(pdf, doc.spec)
+    else:
+        report = read(pdf, doc.spec)
     counts = Counter(e.kind for e in report.entries)
     totals = {
         "entries": len(report.entries), "chapters": len(report.chapters),

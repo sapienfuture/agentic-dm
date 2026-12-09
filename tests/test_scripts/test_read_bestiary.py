@@ -16,6 +16,7 @@ import pymupdf
 import pytest
 
 from backend.scripts import read_bestiary as rb
+from backend.system.thirteenth_age_bestiary_by_hand import template
 from backend.system.thirteenth_age_monsters import Monster
 
 REPO = Path(__file__).resolve().parents[2]
@@ -264,6 +265,71 @@ def test_the_cache_path_is_gitignored_and_outside_the_diff():
         "13th-age-2e",
         "monsters.json",
     )
+
+
+def _hand(path, *names):
+    entry = template()["monsters"][0]
+    path.write_text(
+        json.dumps({"monsters": [{**entry, "name": n} for n in names]}), encoding="utf-8"
+    )
+    return path
+
+
+def test_a_hand_typed_monster_clears_its_miss_and_lands_in_the_cache(pdf, tmp_path):
+    out = tmp_path / "monsters.json"
+    hand = _hand(tmp_path / "by-hand.json", "Quiet Statue")
+    report = rb.run(pdf, out, pages=range(0, 2), by_hand=hand)
+    assert report["misses"] == []
+    assert report["typed_by_hand"] == 1
+    saved = json.loads(out.read_text())
+    assert saved["misses"] == []
+    assert saved["monsters"][-1]["name"] == "Quiet Statue"
+
+
+def test_a_hand_entry_overrides_a_read_monster_and_clears_its_check(pdf, tmp_path):
+    out = tmp_path / "monsters.json"
+    entry = {**template()["monsters"][0], "name": "Mossback Brute", "hp": 77}
+    hand = tmp_path / "by-hand.json"
+    hand.write_text(json.dumps({"monsters": [entry]}), encoding="utf-8")
+    report = rb.run(pdf, out, pages=range(0, 2), by_hand=hand)
+    assert report["typed_by_hand"] == 1
+    brutes = [m for m in json.loads(out.read_text())["monsters"] if m["name"] == "Mossback Brute"]
+    assert [m["hp"] for m in brutes] == [77]
+
+
+def test_a_bad_hand_file_leaves_the_old_cache_alone(pdf, tmp_path):
+    out = tmp_path / "monsters.json"
+    out.write_text("OLD CACHE", encoding="utf-8")
+    hand = tmp_path / "by-hand.json"
+    hand.write_text(json.dumps({"monsters": [{"name": "Broken Foe"}]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="Broken Foe"):
+        report = rb.run(pdf, out, pages=range(0, 2), by_hand=hand)
+        assert report is None  # never reached: run raises before it writes
+    assert out.read_text() == "OLD CACHE"
+
+
+def test_the_report_counts_what_was_typed_by_hand(pdf, tmp_path, capsys):
+    hand = _hand(tmp_path / "by-hand.json", "Quiet Statue")
+    report = rb.run(pdf, tmp_path / "m.json", pages=range(0, 2), by_hand=hand)
+    rb.print_report(report)
+    assert "Typed by hand:" in capsys.readouterr().out
+
+
+def test_template_prints_a_blank_monster_without_a_pdf(capsys):
+    assert rb.main(["--template"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["monsters"][0]["name"] == "Example Foe"
+
+
+def test_a_missing_pdf_still_needs_a_path(capsys):
+    assert rb.main([]) == 2
+
+
+def test_the_hand_file_path_is_gitignored():
+    result = subprocess.run(
+        ["git", "check-ignore", "-q", str(rb.BY_HAND_PATH.relative_to(REPO))], cwd=REPO, check=False
+    )
+    assert result.returncode == 0
 
 
 def _guide() -> Path | None:
