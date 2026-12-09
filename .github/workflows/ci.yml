@@ -14,13 +14,18 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # desk/** holds the merge desk's trial branches (tools/merge_desk.py): one
+    # run checks a whole batch of tapped PRs merged together before any lands.
+    branches: [main, 'desk/**']
   pull_request:
 
 concurrency:
-  # A second push supersedes the first: the only run that matters is the tip.
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # On a PR branch a second push supersedes the first: the only run that
+  # matters is the tip. On main every commit keeps its own run to the end
+  # (grouped by sha, never cancelled): the desk reads main's newest finished
+  # run before landing, and a cancelled run proves nothing.
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   web:

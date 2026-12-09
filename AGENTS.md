@@ -31,7 +31,7 @@ An explicit instruction covers only what it names. If Seth is away, finish what 
 - Secrets: never read .env. If a live key turns up, stop and tell Seth. [hook]
 - Paid runs: any model run over a whole book or corpus (ingest_canon, extract_canon, a paid eval) runs its estimate first (`--estimate` on ingest_canon; scripts without one get one before their first paid run) and waits for Seth's go on cost. [hook, planned]
 - Git: never push to main, force-push, rewrite main's history, or change branch protection. [hook]
-- Merging: only on Seth's word for that PR at its current head, with CI green. Never auto-merge; never add labels. [hook]
+- Merging: the desk only (dm-land), on Seth's tap at that commit, trial CI green, pinned. Never auto-merge or label. [hook]
 - Deploys: no Railway or other cloud deploy, and no change to sign-in or access code paths shipping, without Seth's go. [rule]
 - Data: never delete campaign or canon data in the development Neo4j without Seth's go. [rule]
 - Dependencies: package changes go through a PR. `mcp` stays below 2.0 until its migration is planned. [rule]
