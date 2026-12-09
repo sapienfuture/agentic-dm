@@ -72,7 +72,7 @@ describe('the DM nav', () => {
     seat = { identified: true, role: 'dm', reader: 'chris' }
   })
 
-  it('is seven rooms and the Lab, in that order and at those addresses', async () => {
+  it('is eight rooms and the Lab, in that order and at those addresses', async () => {
     render(<Shell campaign="p13-home" section="prep"><div /></Shell>)
     await waitFor(() => expect(screen.getByText('Prep')).toBeTruthy())
 
@@ -82,6 +82,7 @@ describe('the DM nav', () => {
       ['Party', '/c/p13-home/party'],
       ['Library', '/c/p13-home/library'],
       ['Play', '/c/p13-home/play'],
+      ['Solo', '/c/p13-home/solo'],
       ['Told', '/c/p13-home/told'],
       ['Setup', '/c/p13-home/settings'],
       ['Lab', '/lab'],
