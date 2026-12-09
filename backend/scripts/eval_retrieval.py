@@ -81,31 +81,50 @@ def score(question: dict, result: Retrieval) -> dict:
 
 
 def summarize(rows: list[dict]) -> dict:
+    """Headline figures over the ANSWERABLE questions (those with gold sections).
+
+    A question with no gold is not in the books; the lookup always returns
+    something, so counting it as a miss capped every score. Those rows get their
+    own `no_answer` figure: how many came back empty, by id.
+    """
     total = len(rows)
-    anchored = [r for r in rows if r["anchored"]]
-    hits = [r for r in rows if r["hit"]]
+    answerable_rows = [r for r in rows if r.get("gold")]
+    none_rows = [r for r in rows if not r.get("gold")]
+    answerable = len(answerable_rows)
+    anchored = [r for r in answerable_rows if r["anchored"]]
+    hits = [r for r in answerable_rows if r["hit"]]
+    rows_all = rows
+    rows = answerable_rows
     return {
         "total": total,
+        "answerable": answerable,
+        "no_answer": {
+            "n": len(none_rows),
+            "empty": sum(1 for r in none_rows if not r.get("retrieved")),
+            "empty_ids": [r["id"] for r in none_rows if not r.get("retrieved")],
+            "returned_ids": [r["id"] for r in none_rows if r.get("retrieved")],
+        },
         "anchored": len(anchored),
         "hits": len(hits),
         # Recall over anchored questions only, beside overall recall.
-        "recall_overall": len(hits) / total if total else 0.0,
+        "recall_overall": len(hits) / answerable if answerable else 0.0,
         # Hits among the anchored, not all hits: text fallback answers unanchored ones.
         "recall_anchored": (
             sum(1 for r in anchored if r["hit"]) / len(anchored) if anchored else 0.0
         ),
-        "mrr": sum(r["rr"] for r in rows) / total if total else 0.0,
+        "mrr": sum(r["rr"] for r in rows) / answerable if answerable else 0.0,
         # The rules eval's headline: the FIRST passage shown is the right one.
-        "first_hit": sum(1 for r in rows if r.get("first_hit")) / total if total else 0.0,
-        "top3": sum(1 for r in rows if r.get("top3")) / total if total else 0.0,
+        "first_hit": (
+            sum(1 for r in rows if r.get("first_hit")) / answerable if answerable else 0.0),
+        "top3": sum(1 for r in rows if r.get("top3")) / answerable if answerable else 0.0,
         "no_anchor": [r["id"] for r in rows if not r["anchored"]],
         "anchored_but_missed": [r["id"] for r in rows if r["anchored"] and not r["hit"]],
         # Wall time per lookup. The median is the typical wait, the slowest the worst.
         "median_seconds": (
-            statistics.median(r["seconds"] for r in rows if "seconds" in r)
-            if any("seconds" in r for r in rows) else 0.0
+            statistics.median(r["seconds"] for r in rows_all if "seconds" in r)
+            if any("seconds" in r for r in rows_all) else 0.0
         ),
-        "slowest_seconds": max((r["seconds"] for r in rows if "seconds" in r), default=0.0),
+        "slowest_seconds": max((r["seconds"] for r in rows_all if "seconds" in r), default=0.0),
         # How the question anchored, not which path answered.
         "by_path": {
             path: {
@@ -179,12 +198,20 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
         out.append("")
 
     out.append(f"  questions            {summary['total']}")
-    out.append(f"  anchored             {summary['anchored']}/{summary['total']}")
+    out.append(f"  answerable           {summary['answerable']}")
+    out.append(f"  anchored             {summary['anchored']}/{summary['answerable']}")
     out.append(f"  recall (all)         {summary['recall_overall']:.0%}")
     out.append(f"  recall (anchored)    {summary['recall_anchored']:.0%}")
     out.append(f"  MRR                  {summary['mrr']:.2f}")
-    out.append(f"  first hit            {summary['first_hit']:.0%}")
-    out.append(f"  top 3                {summary['top3']:.0%}")
+    of = f"  (of {summary['answerable']} answerable)"
+    out.append(f"  first hit            {summary['first_hit']:.0%}{of}")
+    out.append(f"  top 3                {summary['top3']:.0%}{of}")
+    none = summary["no_answer"]
+    if none["n"] > 0:
+        line = f"  not in the books: {none['empty']} of {none['n']} came back empty"
+        if none["returned_ids"]:
+            line += f" (returned something: {', '.join(none['returned_ids'])})"
+        out.append(line)
     out.append(f"  lookup median        {summary['median_seconds']:.3f}s")
     out.append(f"  lookup slowest       {summary['slowest_seconds']:.3f}s")
     out.append("")
@@ -295,7 +322,7 @@ def _print_by_book(rows: list[dict], questions: list[dict], books: list[str]) ->
             f"    {book:8} {len(subset):3} questions   "
             f"recall {found['recall_overall']:.0%} all, "
             f"{found['recall_anchored']:.0%} anchored   "
-            f"anchored {found['anchored']}/{len(subset)}   "
+            f"anchored {found['anchored']}/{found['answerable']}   "
             f"MRR {found['mrr']:.2f}"
         )
 
@@ -397,6 +424,12 @@ def check_baseline(baseline: Path, rows: list[dict]) -> int:
     a miss is not hidden by another that flipped to a hit.
     """
     saved = json.loads(baseline.read_text())
+    if "answerable" not in saved:
+        print(f"  {baseline} was scored the old way (every question in the "
+              "denominator, no-answer ones counted as misses). Its figures are not "
+              "comparable with this run: it must be re-saved with --save before "
+              "it can gate.")
+        return 1
     current = summarize(rows)
     lost = sorted(
         r["id"] for r in rows
@@ -410,7 +443,13 @@ def check_baseline(baseline: Path, rows: list[dict]) -> int:
         print(f"  DROP {name}: {saved[name]:.1%} -> {current[name]:.1%}")
     if lost:
         print(f"  DROP questions no longer answered first: {', '.join(lost)}")
-    if dropped or lost:
+    empty_dropped = False
+    if "no_answer" in saved and current["no_answer"]["empty"] < saved["no_answer"]["empty"]:
+        empty_dropped = True
+        print(f"  DROP not-in-the-books questions that came back empty: "
+              f"{saved['no_answer']['empty']} -> {current['no_answer']['empty']}"
+              f" (returned something: {', '.join(current['no_answer']['returned_ids'])})")
+    if dropped or lost or empty_dropped:
         return 1
     gained = current["first_hit"] > saved["first_hit"] + 1e-9
     gained_top3 = current["top3"] > saved["top3"] + 1e-9
@@ -443,6 +482,8 @@ def _save(path: Path, label: str, limit: int, questions, rows, books) -> None:
         "recall_overall": found["recall_overall"],
         "recall_anchored": found["recall_anchored"],
         "anchored": found["anchored"],
+        "answerable": found["answerable"],
+        "no_answer": found["no_answer"],
         "mrr": found["mrr"],
         "first_hit": found["first_hit"],
         "top3": found["top3"],
@@ -469,10 +510,26 @@ def _compare(before: Path, after: Path) -> int:
         ("recall (all)", a["recall_overall"], b["recall_overall"]),
         ("recall (anchored)", a["recall_anchored"], b["recall_anchored"]),
         ("MRR", a["mrr"], b["mrr"]),
+        ("first hit", a.get("first_hit"), b.get("first_hit")),
+        ("top 3", a.get("top3"), b.get("top3")),
     ):
+        if was is None or now is None:
+            continue
         arrow = "->" if was != now else "=="
         print(f"  {name:20} {was:.2%} {arrow} {now:.2%}" if name != "MRR"
               else f"  {name:20} {was:.2f} {arrow} {now:.2f}")
+    for label, run in (("before", a), ("after", b)):
+        if "answerable" not in run:
+            print(f"  note: the {label} file was scored the old way (all questions "
+                  "in the denominator); its figures are not comparable with a "
+                  "file scored over answerable questions.")
+    if "no_answer" in a and "no_answer" in b:
+        was, now = a["no_answer"], b["no_answer"]
+        print(f"  {'not in the books':20} came back empty {was['empty']} of {was['n']}"
+              f" -> {now['empty']} of {now['n']}"
+              if was["empty"] != now["empty"] else
+              f"  {'not in the books':20} came back empty {was['empty']} of "
+              f"{was['n']} == {now['empty']} of {now['n']}")
     moved = {
         qid: (a["outcomes"].get(qid, "absent"), b["outcomes"].get(qid, "absent"))
         for qid in sorted(set(a["outcomes"]) | set(b["outcomes"]))

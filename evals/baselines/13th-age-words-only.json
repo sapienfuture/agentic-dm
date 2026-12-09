@@ -1,5 +1,6 @@
 {
  "anchored": 19,
+ "answerable": 36,
  "by_book": {
   "13a2gmg": {
    "anchored": 5,
@@ -7,6 +8,7 @@
     "t32",
     "t36"
    ],
+   "answerable": 7,
    "by_answer": {
     "graph": 3,
     "text": 1
@@ -37,17 +39,24 @@
      "n": 3
     }
    },
-   "first_hit": 0.5,
+   "first_hit": 0.5714285714285714,
    "hits": 4,
-   "mrr": 0.5,
+   "mrr": 0.5714285714285714,
    "no_anchor": [
     "t30",
-    "t35",
-    "t37"
+    "t35"
    ],
+   "no_answer": {
+    "empty": 0,
+    "empty_ids": [],
+    "n": 1,
+    "returned_ids": [
+     "t37"
+    ]
+   },
    "recall_anchored": 0.6,
-   "recall_overall": 0.5,
-   "top3": 0.5,
+   "recall_overall": 0.5714285714285714,
+   "top3": 0.5714285714285714,
    "total": 8
   },
   "13a2hh": {
@@ -55,6 +64,7 @@
    "anchored_but_missed": [
     "t27"
    ],
+   "answerable": 29,
    "by_answer": {
     "graph": 8,
     "text": 16
@@ -85,9 +95,9 @@
      "n": 18
     }
    },
-   "first_hit": 0.40625,
+   "first_hit": 0.4482758620689655,
    "hits": 24,
-   "mrr": 0.5057291666666667,
+   "mrr": 0.5580459770114943,
    "no_anchor": [
     "t02",
     "t03",
@@ -103,18 +113,25 @@
     "t18",
     "t19",
     "t28",
-    "t29",
-    "t38",
-    "t39",
-    "t40"
+    "t29"
    ],
+   "no_answer": {
+    "empty": 0,
+    "empty_ids": [],
+    "n": 3,
+    "returned_ids": [
+     "t38",
+     "t39",
+     "t40"
+    ]
+   },
    "recall_anchored": 0.9285714285714286,
-   "recall_overall": 0.75,
-   "top3": 0.5,
+   "recall_overall": 0.8275862068965517,
+   "top3": 0.5517241379310345,
    "total": 32
   }
  },
- "first_hit": 0.425,
+ "first_hit": 0.4722222222222222,
  "first_hit_by_question": {
   "t01": false,
   "t02": false,
@@ -157,9 +174,20 @@
   "t39": false,
   "t40": false
  },
- "label": "13th Age 2e, both books as one system, names and words only (cloud, no embedding model)",
+ "label": "13th Age 2e, both books as one system, names and words only (cloud, no embedding model) (rescored: answerable only, 2026-12-09)",
  "limit": 8,
- "mrr": 0.5045833333333334,
+ "mrr": 0.5606481481481482,
+ "no_answer": {
+  "empty": 0,
+  "empty_ids": [],
+  "n": 4,
+  "returned_ids": [
+   "t37",
+   "t38",
+   "t39",
+   "t40"
+  ]
+ },
  "outcomes": {
   "t01": "hit",
   "t02": "no-anchor",
@@ -204,6 +232,6 @@
  },
  "questions": 40,
  "recall_anchored": 0.8421052631578947,
- "recall_overall": 0.7,
- "top3": 0.5
+ "recall_overall": 0.7777777777777778,
+ "top3": 0.5555555555555556
 }

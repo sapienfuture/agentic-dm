@@ -1,14 +1,14 @@
 {
- "anchored": 8,
+ "anchored": 6,
+ "answerable": 12,
  "by_book": {
   "srd52": {
-   "anchored": 8,
+   "anchored": 6,
    "anchored_but_missed": [
     "p04",
-    "p07",
-    "p13",
-    "p15"
+    "p07"
    ],
+   "answerable": 12,
    "by_answer": {
     "fused": 6,
     "graph": 0,
@@ -33,29 +33,38 @@
      "n": 8
     }
    },
-   "first_hit": 0.23529411764705882,
+   "first_hit": 0.33333333333333337,
    "hits": 8,
    "median_seconds": 0.3202085640000405,
-   "mrr": 0.3235294117647059,
+   "mrr": 0.45833333333333337,
    "no_anchor": [
     "p02",
     "p03",
     "p05",
     "p08",
     "p11",
-    "p12",
-    "p14",
-    "p16",
-    "p17"
+    "p12"
    ],
-   "recall_anchored": 0.5,
-   "recall_overall": 0.47058823529411764,
+   "no_answer": {
+    "empty": 0,
+    "empty_ids": [],
+    "n": 5,
+    "returned_ids": [
+     "p13",
+     "p14",
+     "p15",
+     "p16",
+     "p17"
+    ]
+   },
+   "recall_anchored": 0.6666666666666666,
+   "recall_overall": 0.6666666666666667,
    "slowest_seconds": 0.34212421900008394,
-   "top3": 0.4117647058823529,
+   "top3": 0.5833333333333334,
    "total": 17
   }
  },
- "first_hit": 0.23529411764705882,
+ "first_hit": 0.33333333333333337,
  "first_hit_by_question": {
   "p01": true,
   "p02": false,
@@ -75,10 +84,22 @@
   "p16": false,
   "p17": false
  },
- "label": "ci practice 6e0bdb77082bb1229ba42acdf245020b17c8bdfd",
+ "label": "ci practice 6e0bdb77082bb1229ba42acdf245020b17c8bdfd (rescored: answerable only, 2026-12-09)",
  "limit": 8,
  "median_seconds": 0.3202085640000405,
- "mrr": 0.3235294117647059,
+ "mrr": 0.45833333333333337,
+ "no_answer": {
+  "empty": 0,
+  "empty_ids": [],
+  "n": 5,
+  "returned_ids": [
+   "p13",
+   "p14",
+   "p15",
+   "p16",
+   "p17"
+  ]
+ },
  "outcomes": {
   "p01": "hit",
   "p02": "no-anchor",
@@ -99,8 +120,8 @@
   "p17": "no-anchor"
  },
  "questions": 17,
- "recall_anchored": 0.5,
- "recall_overall": 0.47058823529411764,
+ "recall_anchored": 0.6666666666666666,
+ "recall_overall": 0.6666666666666667,
  "slowest_seconds": 0.34212421900008394,
- "top3": 0.4117647058823529
+ "top3": 0.5833333333333334
 }
