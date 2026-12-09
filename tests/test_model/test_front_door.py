@@ -249,13 +249,14 @@ class TestSubscriptionBackend:
         from claude_agent_sdk import ResultError
 
         async def stream(**_):
+            for message in ():  # an async generator that yields nothing, then fails
+                yield message
             raise ResultError(
                 "Claude Code returned an error result: Reached maximum number of turns (3)",
                 data={"subtype": "error_max_turns", "is_error": True,
                       "errors": ["Reached maximum number of turns (3)"],
                       "usage": {"input_tokens": 30, "output_tokens": 3}},
                 exit_code=1)
-            yield  # pragma: no cover - makes this an async generator
 
         request = model.Request(
             model="m", system="", messages=[{"role": "user", "content": "x"}],
@@ -268,9 +269,10 @@ class TestSubscriptionBackend:
         from claude_agent_sdk import ResultError
 
         async def stream(**_):
+            for message in ():  # an async generator that yields nothing, then fails
+                yield message
             raise ResultError("api error", data={"subtype": "success", "is_error": True,
                                                  "terminal_reason": "api_error"})
-            yield  # pragma: no cover - makes this an async generator
 
         request = model.Request(
             model="m", system="", messages=[{"role": "user", "content": "x"}],
