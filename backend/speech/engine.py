@@ -26,9 +26,7 @@ class Line:
 
 
 class SpeechEngine(Protocol):
-    def warm(self) -> None:
-        """Get ready for the first clip (load the model); a no-op when there is none."""
-        ...
+    def warm(self) -> None: ...
 
     async def transcribe_clip(self, audio: bytes, *, mime: str) -> Clip:
         """Text for one whole recording. The audio is never written to disk here."""
