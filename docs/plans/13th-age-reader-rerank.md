@@ -112,3 +112,5 @@ Rows touched: N1 rules lookup (canon: retrieval, embeddings) and core (config). 
   - grading "not in the books" questions apart from first hit.
 
 Look back (dm-deeper-prompt): the rewrite pointed at names first. Measuring showed names net zero and the reranker as the lever, so the plan changed.
+
+Built 2026-12-09: 13th Age 40% to 60% first hit, SRD unchanged at 84%, practice 23.5% to 29.4%. The outside proof held on the held-out practice set (net +1). CI's SRD median stays far under 0.3 s (about 0.1 s), so the CI limit did not change; Seth's 0.45 s applies to the 13th Age run on his Mac.
