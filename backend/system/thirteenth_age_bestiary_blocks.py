@@ -15,7 +15,7 @@ from typing import Any
 
 import pymupdf
 
-from backend.scripts._bestiary_pages import NAME_SIZE, Bar, Line, stream
+from backend.system.thirteenth_age_bestiary_pages import NAME_SIZE, Bar, Line, stream
 from backend.system.thirteenth_age_monsters import Monster
 
 _SIZES = ("Large", "Huge", "Small", "Tiny")
