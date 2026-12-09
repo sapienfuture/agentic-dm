@@ -16,9 +16,11 @@ from functools import partial
 from backend.agents.dm_agent import DMAgent
 from backend.agents.sheet_tool import Play, log_roll, now_iso, record_roll, tools_for
 from backend.campaign import characters, solo_changes, solo_log
+from backend.campaign.battle import board as battle_board
+from backend.campaign.battle import describe as battle_describe
 from backend.campaign.overlay import CampaignRetriever
 from backend.core.database import neo4j_session, read_only_session
-from backend.system import get_system
+from backend.system import PositionSystem, get_system
 
 #: Finished turns the GM is sent as conversation, beside the sheet and the battle.
 MEMORY_TURNS = 8
@@ -57,7 +59,8 @@ def _play(found: dict) -> Play:
 
 
 def briefing(play: Play) -> str:
-    """What the GM is told each call: the sheet as it stands, the battle, what waits."""
+    """What the GM is told each call: the sheet as it stands, the battle and its board (each
+    combatant's range and role, and a line of guidance for each role on it), what waits."""
     sheet = _read(characters.one, slug=play.slug, pc=play.pc)["vitals"]
     lines = [f"SOLO PLAY. You are the GM; the player plays {play.name} (id {play.pc}).",
              f"{play.name}'s sheet now:"]
@@ -66,6 +69,9 @@ def briefing(play: Play) -> str:
     battle = _read(solo_log.battle, session_id=play.session)
     if battle is not None:
         lines.append(f"Battle: round {battle['round']}, escalation die: {battle['escalation']}.")
+        if isinstance(play.system, PositionSystem):
+            board = _read(battle_board, session_id=play.session) or []
+            lines += battle_describe(board, play.system, play.name)
     elif play.system.ESCALATION is not None:
         lines.append("No battle is on.")
     for wait in _read(solo_changes.pending, session_id=play.session):
@@ -95,6 +101,7 @@ def _agent(found: dict) -> tuple[DMAgent, Play]:
 
 def state(play: Play) -> dict:
     return {"battle": _read(solo_log.battle, session_id=play.session),
+            "board": _read(battle_board, session_id=play.session),
             "pending": _read(solo_changes.pending, session_id=play.session)}
 
 

@@ -3,7 +3,8 @@ its own module here, so no other package hard-codes a rule set.
 
 Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS`, `DM_PROMPT`, `edition_label(edition)`,
 its character sheet as `SHEET_FIELDS` and `CONDITIONS`, and its play rules as
-`ESCALATION` and `needs_ok(field, before, after)`. They are loaded by name on
+`ESCALATION` and `needs_ok(field, before, after)`. A system with a position board also
+offers `POSITIONING`, `ROLES` and `INTENTS` (`PositionSystem`). They are loaded by name on
 first use, so this package never imports the modules that import it.
 """
 
@@ -91,6 +92,25 @@ class Escalation:
     cap: int
 
 
+@dataclass(frozen=True)
+class Positioning:
+    """Range words from the hero, nearest first; the nearest is engagement, a link between
+    two combatants. `leave_check` is the roll that leaves engagement; `bloodied` is the
+    word for a foe hurt enough that a coward flees."""
+
+    ranges: tuple[str, ...]
+    leave_check: str
+    bloodied: str
+
+    @property
+    def engaged(self) -> str:
+        return self.ranges[0]
+
+    @property
+    def apart(self) -> tuple[str, ...]:
+        return self.ranges[1:]
+
+
 @runtime_checkable
 class GameSystem(Protocol):
     KEY: str
@@ -129,6 +149,16 @@ class SampleSystem(GameSystem, Protocol):
     SAMPLE_SHEET: Mapping[str, object]
 
 
+@runtime_checkable
+class PositionSystem(GameSystem, Protocol):
+    """A system with a position board: its range words, each combatant role with one line
+    of guidance, and the intents a foe logs with each move."""
+
+    POSITIONING: Positioning
+    ROLES: Mapping[str, str]
+    INTENTS: tuple[str, ...]
+
+
 def system_keys() -> tuple[str, ...]:
     return tuple(_MODULES)
 
@@ -144,4 +174,11 @@ def get_foe_system(key: str) -> FoeSystem:
     system = get_system(key)
     if not isinstance(system, FoeSystem):
         raise ValueError(f"game system {key!r} has no foe rules yet")
+    return system
+
+
+def get_position_system(key: str) -> PositionSystem:
+    system = get_system(key)
+    if not isinstance(system, PositionSystem):
+        raise ValueError(f"{system.NAME} has no positioning yet, so its battles have no board")
     return system
