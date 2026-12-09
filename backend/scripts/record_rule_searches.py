@@ -20,6 +20,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import logging
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -33,6 +34,8 @@ from backend.core.pricing import Usage, estimate
 from backend.model import front
 from backend.model.text import Tool, TooManyTurns
 from backend.system import get_system
+
+logger = logging.getLogger(__name__)
 
 #: set name -> (question file, game system).
 SETS = {
@@ -104,7 +107,7 @@ async def _one(question: dict, system: str, wording: str) -> list[str]:
             max_turns=2,
         )
     except TooManyTurns:
-        pass
+        logger.info("%s: the DM kept calling tools; its first call is kept", question["id"])
     if not calls:
         raise NoLookup(f"{question['id']}: the DM answered without calling lookup_rule")
     searches = rules_tool.clean_searches(calls[0])
