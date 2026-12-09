@@ -20,6 +20,11 @@ class FakeEngine:
     ) -> None:
         self.clip_text = clip_text
         self.lines = lines
+        self.warmed = False
+
+    def warm(self) -> None:
+        """Nothing to load; records that it was asked, so a test can see it."""
+        self.warmed = True
 
     async def transcribe_clip(self, audio: bytes, *, mime: str) -> Clip:
         return Clip(text=self.clip_text)

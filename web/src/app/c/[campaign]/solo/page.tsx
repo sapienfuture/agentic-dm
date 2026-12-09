@@ -1,7 +1,7 @@
 'use client'
 
 import { useParams } from 'next/navigation'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { DiceTray } from '@/components/solo/DiceTray'
 import { EscalationBar } from '@/components/solo/EscalationBar'
@@ -10,6 +10,7 @@ import { SheetPanel } from '@/components/solo/SheetPanel'
 import { SoloChat } from '@/components/solo/SoloChat'
 import { Shell } from '@/components/product/Shell'
 import { describeFailure, tableAPI } from '@/lib/api'
+import { useSheetSaves } from '@/lib/sheetSaves'
 import {
   mergeEvents, soloAPI, systemOf, writeSheet,
   type Battle, type SheetValues, type SoloEvent, type SystemDeclaration,
@@ -26,8 +27,7 @@ export default function SoloPage() {
   const campaign = decodeURIComponent(params.campaign)
 
   const [system, setSystem] = useState<SystemDeclaration | null>(null)
-  const [pc, setPc] = useState('')
-  const [values, setValues] = useState<SheetValues>({})
+  const pcRef = useRef('')
   const [status, setStatus] = useState<string[]>([])
   const [session, setSession] = useState('')
   const [events, setEvents] = useState<SoloEvent[]>([])
@@ -36,14 +36,15 @@ export default function SoloPage() {
   const [failed, setFailed] = useState('')
   const [logOpen, setLogOpen] = useState(false)
 
-  const loadSheet = useCallback(
-    (who: string) =>
-      tableAPI.character(campaign, who).then((c) => {
-        setValues(c.vitals as unknown as SheetValues)
-        setStatus(c.labels ?? [])
-      }),
-    [campaign],
-  )
+  const { values, load: loadSheet, edit: saveSheet } = useSheetSaves<SheetValues>({
+    read: async () => {
+      const c = await tableAPI.character(campaign, pcRef.current)
+      setStatus(c.labels ?? [])
+      return c.vitals as unknown as SheetValues
+    },
+    write: (fields) => writeSheet(campaign, pcRef.current, fields),
+    onError: (e) => setFailed(describeFailure(e)),
+  })
 
   useEffect(() => {
     let alive = true
@@ -51,9 +52,10 @@ export default function SoloPage() {
       const [decl, roster] = await Promise.all([systemOf(campaign), tableAPI.characters(campaign)])
       const hero = roster.characters.find((c) => c.active) ?? roster.characters[0]
       if (!hero) throw new Error('There is no character at this table yet. Make one on the Character page.')
-      const [, started] = await Promise.all([loadSheet(hero.id), soloAPI.start(campaign, hero.id)])
+      pcRef.current = hero.id
+      const [, started] = await Promise.all([loadSheet(), soloAPI.start(campaign, hero.id)])
       if (!alive) return
-      setSystem(decl); setPc(hero.id); setSession(started.session.id); setEvents(started.events); setBattle(started.battle)
+      setSystem(decl); setSession(started.session.id); setEvents(started.events); setBattle(started.battle)
     }
     open().catch((e) => alive && setFailed(describeFailure(e)))
     return () => { alive = false }
@@ -65,7 +67,7 @@ export default function SoloPage() {
     try {
       const fresh = await go()
       setEvents((old) => mergeEvents(old, fresh))
-      await loadSheet(pc)
+      await loadSheet()
     } catch (e) {
       setFailed(describeFailure(e))
     } finally {
@@ -73,14 +75,9 @@ export default function SoloPage() {
     }
   }
 
-  const edit = async (fields: SheetValues) => {
+  const edit = (fields: SheetValues) => {
     setFailed('')
-    try {
-      await writeSheet(campaign, pc, fields)
-      await loadSheet(pc)
-    } catch (e) {
-      setFailed(describeFailure(e))
-    }
+    return saveSheet(fields)
   }
 
   const roll = async (expression: string) => {
@@ -97,7 +94,7 @@ export default function SoloPage() {
         {failed && <p role="alert" className="border-b border-line px-3 py-2 text-ui">{failed}</p>}
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1fr_22rem]">
           <section aria-label="Chat" className="min-h-0 border-r border-line">
-            <SoloChat events={events} busy={busy}
+            <SoloChat events={events} busy={busy} campaign={campaign}
               labels={labels}
               onSend={(text) => act(async () => {
                 const result = await soloAPI.turn(campaign, session, text)

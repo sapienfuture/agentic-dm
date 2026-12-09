@@ -8,6 +8,7 @@ a change can't do that now (the detail names what is in the way).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 
@@ -19,8 +20,11 @@ from backend.agents.sheet_tool import now_iso
 from backend.api import auth
 from backend.api.routes.homebrew import dm_only
 from backend.campaign import battle, characters, solo_changes, solo_log
+from backend.core.config import settings
 from backend.core.database import neo4j_session, read_only_session
 from backend.model.text import ModelError
+from backend.speech.front import get_engine
+from backend.speech.wav import WavError, pcm_of
 
 logger = logging.getLogger(__name__)
 
@@ -157,3 +161,48 @@ def reject(http: Request, request: ChangeRequest) -> dict:
 def undo(http: Request, request: ChangeRequest) -> dict:
     """Write an applied change's earlier values back, once, and log that as a change."""
     return _decide(http, request, solo_changes.undo, by=auth.reader_of(http))
+
+
+#: Up to 60 s of 16 kHz mono 16-bit audio is 1.92 MB; 2 MB leaves room for the header.
+MAX_CLIP_BYTES = 2 * 1024 * 1024
+
+
+async def _clip_body(http: Request) -> bytes:
+    """The request's raw body, refused as soon as it passes the cap (never read whole first)."""
+    declared = http.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_CLIP_BYTES:
+        raise HTTPException(status_code=413, detail="the clip is over 2 MB (about 60 seconds)")
+    body = bytearray()
+    async for part in http.stream():
+        body += part
+        if len(body) > MAX_CLIP_BYTES:
+            raise HTTPException(status_code=413, detail="the clip is over 2 MB (about 60 seconds)")
+    return bytes(body)
+
+
+@router.get("/speech")
+def speech_engine(http: Request, campaign: str) -> dict:
+    """Which speech engine runs; the push-to-talk button shows only for `local`."""
+    dm_only(http, campaign, _GM_READS_THE_BOOK)
+    return {"engine": settings.speech_engine}
+
+
+@router.post("/speech/warm")
+async def speech_warm(http: Request, campaign: str) -> dict:
+    """Load the speech model now, so the first press of the mic does not wait for it."""
+    dm_only(http, campaign, _GM_READS_THE_BOOK)
+    await asyncio.to_thread(get_engine().warm)
+    return {"engine": settings.speech_engine, "ready": True}
+
+
+@router.post("/speech")
+async def speech_clip(http: Request, campaign: str) -> dict:
+    """A spoken clip (a raw 16 kHz mono 16-bit WAV body) in; its words out. Never stored."""
+    dm_only(http, campaign, _GM_READS_THE_BOOK)
+    body = await _clip_body(http)
+    try:
+        pcm_of(body)  # the format check; the engine gets the whole WAV
+    except WavError as bad:
+        raise HTTPException(status_code=400, detail=str(bad)) from bad
+    clip = await get_engine().transcribe_clip(body, mime="audio/wav")
+    return {"text": clip.text}
