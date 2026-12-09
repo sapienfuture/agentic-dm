@@ -301,6 +301,44 @@ class TestTheSubscriptionBackend:
         assert response.message == "With what I have: no."
         assert sdk.options[-1].allowed_tools == []
 
+    @pytest.mark.parametrize("result_first", [True, False])
+    async def test_the_sdks_turn_limit_error_is_answered_without_tools(
+        self, sdk, monkeypatch, result_first
+    ):
+        """The real SDK (0.2.x) yields the error_max_turns result and then raises
+        ResultError, or raises it alone; either way the player still gets a reply."""
+        from claude_agent_sdk import ResultError, ResultMessage
+
+        frame = {"type": "result", "subtype": "error_max_turns", "is_error": True,
+                 "num_turns": 3, "terminal_reason": "max_turns",
+                 "errors": ["Reached maximum number of turns (3)"],
+                 "usage": {"input_tokens": 40, "output_tokens": 4}}
+
+        async def out_of_turns(*, prompt, options):
+            sdk.options.append(options)
+            if options.allowed_tools:
+                tools = {t.name: t for t in options.mcp_servers["dm"]["tools"]}
+                await tools["roll"].handler({"expression": "1d20+3"})
+                if result_first:
+                    yield ResultMessage(
+                        subtype="error_max_turns", duration_ms=1, duration_api_ms=1,
+                        is_error=True, num_turns=3, session_id="s",
+                        usage=frame["usage"], errors=frame["errors"])
+                raise ResultError(
+                    "Claude Code returned an error result: Reached maximum number of "
+                    "turns (3)", data=frame, exit_code=1)
+            yield ResultMessage(
+                subtype="success", duration_ms=1, duration_api_ms=1, is_error=False,
+                num_turns=1, session_id="s", result="With what I have: you break free.")
+
+        import claude_agent_sdk
+
+        monkeypatch.setattr(claude_agent_sdk, "query", out_of_turns)
+        response = await an_agent().process_message("I try to break the grapple.")
+        assert response.message == "With what I have: you break free."
+        assert sdk.options[-1].allowed_tools == []
+        assert "roll(" in sdk.options[-1].system_prompt
+
 
 # --- the prompt, per system ------------------------------------------------------------
 

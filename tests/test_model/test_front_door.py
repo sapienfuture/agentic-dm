@@ -243,6 +243,43 @@ class TestSubscriptionBackend:
             run(subscription.run(request, query_fn=stream))
 
 
+    def test_the_sdks_turn_limit_error_becomes_too_many_turns(self):
+        """SDK 0.2.x raises ResultError after the error_max_turns result; the calls
+        made so far and the usage must survive into TooManyTurns, not a 502."""
+        from claude_agent_sdk import ResultError
+
+        async def stream(**_):
+            raise ResultError(
+                "Claude Code returned an error result: Reached maximum number of turns (3)",
+                data={"subtype": "error_max_turns", "is_error": True,
+                      "errors": ["Reached maximum number of turns (3)"],
+                      "usage": {"input_tokens": 30, "output_tokens": 3}},
+                exit_code=1)
+            yield  # pragma: no cover - makes this an async generator
+
+        request = model.Request(
+            model="m", system="", messages=[{"role": "user", "content": "x"}],
+            tools=(_roll_tool([]),), max_tokens=10, temperature=None, max_turns=3)
+        with pytest.raises(model.TooManyTurns) as cut:
+            run(subscription.run(request, query_fn=stream))
+        assert cut.value.usage.input_tokens == 30 and cut.value.usage.output_tokens == 3
+
+    def test_any_other_sdk_result_error_is_still_a_model_error(self):
+        from claude_agent_sdk import ResultError
+
+        async def stream(**_):
+            raise ResultError("api error", data={"subtype": "success", "is_error": True,
+                                                 "terminal_reason": "api_error"})
+            yield  # pragma: no cover - makes this an async generator
+
+        request = model.Request(
+            model="m", system="", messages=[{"role": "user", "content": "x"}],
+            tools=(), max_tokens=10, temperature=None, max_turns=3)
+        with pytest.raises(model.ModelError) as err:
+            run(subscription.run(request, query_fn=stream))
+        assert not isinstance(err.value, model.TooManyTurns)
+
+
 class TestNonClaudeModelNames:
     """Old web state may still send an OpenAI model name; play must not break on it."""
 
