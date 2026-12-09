@@ -216,7 +216,8 @@ class Desk:
         if pr["base_ref"] != "main":
             return "hold", (
                 f"PR {number} is stacked on {pr['base_ref']}; it waits for its parent to land, "
-                "then its thread merges main in and it needs a new tap"
+                "then its thread points the PR at main as it is (no merge of main) "
+                "and the trial tests it"
             )
         return None
 
