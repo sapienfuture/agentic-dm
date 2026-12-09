@@ -121,3 +121,31 @@ class TestAuthAndEstimate:
         assert est["input_tokens"] > 3 * 2 * 500
         assert est["usd"] > 0
         assert est["model"] == settings.model_dm
+
+
+class TestMain:
+    def test_estimate_prints_the_cost_and_records_nothing(self, tmp_path, capsys):
+        assert rec.main(["--set", "practice", "--label", "B", "--estimate",
+                         "--passes", "3", "--out", str(tmp_path / "x.yaml")]) == 0
+        assert "calls on" in capsys.readouterr().out
+        assert not (tmp_path / "x.yaml").exists()
+        assert fake.requests == []
+
+    def test_a_pass_writes_the_file(self, tmp_path):
+        fake.answer_by_default(fake.Reply("", calls=(("lookup_rule", {"searches": ["a"]}),)))
+        out = tmp_path / "p.yaml"
+        assert rec.main(["--set", "practice", "--label", "B", "--out", str(out)]) == 0
+        saved = yaml.safe_load(out.read_text())
+        assert saved["label"] == "B" and saved["searches"]
+
+    def test_a_reply_without_a_lookup_ends_the_run_with_an_error(self, tmp_path, capsys):
+        fake.answer_by_default(fake.Reply("two squares"))
+        out = tmp_path / "p.yaml"
+        assert rec.main(["--set", "practice", "--label", "B", "--out", str(out)]) == 1
+        assert "FAILED" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_a_call_with_only_blank_searches_fails_loudly(self):
+        fake.answer_by_default(fake.Reply("", calls=(("lookup_rule", {"searches": [" "]}),)))
+        with pytest.raises(rec.NoLookup, match="no search"):
+            record(QUESTIONS[:1])

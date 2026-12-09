@@ -359,9 +359,7 @@ def main() -> int:
 
     recorded = load_searches(args.searches) if args.searches else None
     if recorded is not None:
-        missing = [q["id"] for q in questions if not recorded.get(q["id"])]
-        if missing:
-            raise SystemExit(f"no recorded searches for: {', '.join(missing)}")
+        require_searches(questions, recorded)
     rows = _run(questions, args.limit, args.embeddings,
                 system=system_books(args.system) if args.system else None,
                 recorded=recorded)
@@ -385,6 +383,12 @@ def load_searches(path: Path) -> dict[str, list[str]]:
     return yaml.safe_load(path.read_text())["searches"]
 
 
+def require_searches(questions: list[dict], recorded: dict[str, list[str]]) -> None:
+    missing = [q["id"] for q in questions if not recorded.get(q["id"])]
+    if missing:
+        raise SystemExit(f"no recorded searches for: {', '.join(missing)}")
+
+
 def run_searches(questions: list[dict], recorded: dict[str, list[str]], retriever,
                  *, limit: int) -> list[dict]:
     """Score each question on the searches the DM wrote, merged as the tool merges them.
@@ -393,9 +397,7 @@ def run_searches(questions: list[dict], recorded: dict[str, list[str]], retrieve
     """
     from backend.agents.rules_tool import searched
 
-    missing = [q["id"] for q in questions if not recorded.get(q["id"])]
-    if missing:
-        raise SystemExit(f"no recorded searches for: {', '.join(missing)}")
+    require_searches(questions, recorded)
     rows = []
     for question in questions:
         started = time.perf_counter()

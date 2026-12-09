@@ -205,6 +205,12 @@ class TestLookupRule:
                "a", "  ", "b", "c", "d")
         assert {q for _, q in books.asked} == {"a", "b", "c"}
 
+    def test_a_bare_string_for_searches_is_one_search(self):
+        books = ByQuery({"fall damage": ["srd52:f"]})
+        tool = rules_tool.lookup_rule("dnd5e", retriever_for=books)
+        out = json.loads(asyncio.run(call_handler(tool, {"searches": "fall damage"})))
+        assert [p["section_id"] for p in out["passages"]] == ["srd52:f"]
+
     def test_a_lookup_with_no_search_is_an_error(self):
         out = search(rules_tool.lookup_rule("dnd5e", retriever_for=Books({})), " ")
         assert "error" in out

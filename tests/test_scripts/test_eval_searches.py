@@ -58,3 +58,8 @@ def test_it_saves_like_any_run(tmp_path):
     rows = ev.run_searches(QUESTIONS[:1], {"q1": ["x"]}, retriever, limit=3)
     ev._save(tmp_path / "r.json", "DM path", 3, QUESTIONS[:1], rows, ["b"])
     assert json.loads((tmp_path / "r.json").read_text())["first_hit"] == 1.0
+
+
+def test_require_searches_names_every_missing_question():
+    with pytest.raises(SystemExit, match="q1, q2"):
+        ev.require_searches(QUESTIONS, {})
