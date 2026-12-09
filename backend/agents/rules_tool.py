@@ -138,11 +138,12 @@ def lookup_rule(
         description=(
             f"Look up a rule in this campaign's {rules.NAME} books. Use for EVERY rules "
             "question or ruling, before answering. Search for the rule, not the "
-            f"situation: write 1 to 3 short searches in {rules.NAME}'s own rule terms "
-            "(its spell, condition, action or rule names), the way its rulebook would "
-            "head the section. Returns passages with a section id, book, edition and "
-            "the book's exact words; cite the id in square brackets. If it finds "
-            "nothing, the rule isn't in the player's books."
+            "situation. Make the first search ONE full sentence (under 12 words) that "
+            f"asks for the rule in {rules.NAME}'s own terms, as its rulebook would "
+            "state it. Use a second or third search only for another name the rule "
+            "might go by. Never borrow another game's rule names. Returns passages "
+            "with a section id, book, edition and the book's exact words; cite the id "
+            "in square brackets. If it finds nothing, the rule isn't in the player's books."
         ),
         schema={
             "type": "object",
@@ -153,11 +154,11 @@ def lookup_rule(
                     "minItems": 1,
                     "maxItems": MAX_SEARCHES,
                     "description": (
-                        f"1 to {MAX_SEARCHES} short searches (a few words each) naming the "
-                        f"rule in {rules.NAME} terms, not the situation: "
-                        "the rule's name or the rulebook's words for it, not "
-                        "how the player described what happened. Use a second or "
-                        "third search for another name the rule might go by."
+                        f"1 to {MAX_SEARCHES} searches. The first is one full sentence "
+                        f"(under 12 words) asking for the rule in {rules.NAME} terms, "
+                        "not the situation: the rulebook's words for the rule, not how "
+                        "the player described what happened. Any others are short "
+                        "alternate names for the same rule."
                     ),
                 }
             },

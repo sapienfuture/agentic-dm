@@ -181,6 +181,13 @@ class TestLookupRule:
         assert "13th Age" in text
         assert "not the situation" in text
 
+    def test_the_first_search_is_asked_to_be_one_full_sentence_in_the_systems_terms(self):
+        tool = rules_tool.lookup_rule("13th-age-2e", retriever_for=Books({}))
+        text = tool.description + tool.schema["properties"]["searches"]["description"]
+        assert "ONE full sentence" in tool.description
+        assert "full sentence" in text
+        assert "another game's rule names" in tool.description
+
     def test_three_searches_come_back_merged_without_repeats(self):
         books = ByQuery({
             "opportunity attack": ["srd52:a", "srd52:b"],
