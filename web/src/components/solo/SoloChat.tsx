@@ -6,6 +6,7 @@ import { SourceMark } from '@/components/product/SourceMark'
 import { CHROME, SOURCE_EDGE } from '@/lib/palette'
 import { latestByChange, rootOf, voiceOf, type SoloEvent, type Voice } from '@/lib/solo'
 import { ChangeLine, RollLine } from './EventViews'
+import { PushToTalk } from './PushToTalk'
 
 /** Small chrome buttons on a change (Accept, Reject). */
 const ACTION = `${CHROME.row} rounded-md px-2 text-meta`
@@ -34,6 +35,7 @@ export function SoloChat({
   events,
   labels,
   busy,
+  campaign,
   onSend,
   onAccept,
   onReject,
@@ -42,6 +44,8 @@ export function SoloChat({
   /** Field name to the label the declaration gives it. */
   labels: Record<string, string>
   busy: boolean
+  /** Names the table; with it the input row can offer push-to-talk. */
+  campaign?: string
   onSend: (text: string) => void
   onAccept: (id: string) => void
   onReject: (id: string) => void
@@ -94,6 +98,10 @@ export function SoloChat({
         <textarea aria-label="Your move" rows={2} value={text}
           onChange={(e) => setText(e.target.value)}
           className="min-w-0 flex-1 rounded-md border border-line bg-ground px-2 py-1 text-body" />
+        {campaign && (
+          <PushToTalk campaign={campaign} disabled={busy}
+            onText={(words) => setText((old) => (old.trim() ? `${old.trimEnd()} ${words}` : words))} />
+        )}
         {/* The screen's one primary action (§3): gold, once. */}
         <button type="button" disabled={busy || !text.trim()} onClick={send}
           className={`${CHROME.primary} min-h-11 rounded-md px-4 text-ui`}>Send</button>

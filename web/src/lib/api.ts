@@ -435,6 +435,20 @@ export async function postTo<T>(path: string, body: unknown): Promise<T> {
   return response.json()
 }
 
+/** Posts raw bytes (a spoken clip) to a path outside `/lab`; the reply is JSON. */
+export async function postBytes<T>(path: string, bytes: Uint8Array, type: string): Promise<T> {
+  const response = await send(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': type },
+    body: bytes as BodyInit,
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(readableDetail(body) || `${path} failed: ${response.status}`)
+  }
+  return response.json()
+}
+
 function readableDetail(body: unknown): string {
   const detail = (body as { detail?: unknown } | null)?.detail
   if (!detail) return ''

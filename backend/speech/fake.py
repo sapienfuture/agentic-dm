@@ -21,6 +21,9 @@ class FakeEngine:
         self.clip_text = clip_text
         self.lines = lines
 
+    def warm(self) -> None:
+        """Nothing to load."""
+
     async def transcribe_clip(self, audio: bytes, *, mime: str) -> Clip:
         return Clip(text=self.clip_text)
 
