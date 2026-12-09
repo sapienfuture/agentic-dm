@@ -88,6 +88,19 @@ describe('quick sheet edits', () => {
     expect(rowsOf(h.writes[1].fields)[1]).toEqual({ name: 'Frost', usage: 'at will' })
   })
 
+  it('the second edit builds on the first even while the sheet is still re-reading', async () => {
+    // The sweep's case: the save lands fast, the re-read is slow, the second edit comes in between.
+    let release = () => {}
+    h.loadGate = new Promise<void>((r) => { release = r })
+    setUsage(1, 'per battle')
+    await flush()
+    await act(async () => h.writes[0].done())
+    rename(1, 'Fire lash')
+    await flush()
+    expect(rowsOf(h.writes[1].fields)[0]).toEqual({ name: 'Fire lash', usage: 'per battle' })
+    await act(async () => { release() })
+  })
+
   it('sends writes one at a time, in the order made', async () => {
     setUsage(1, 'per battle')
     rename(2, 'Ice')

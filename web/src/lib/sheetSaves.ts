@@ -42,7 +42,8 @@ export function useSheetSaves<V extends Fields>({ read, write, onError }: Option
       (e) => latest.current.onError(e),
     ).then(() => {
       pending.current -= 1
-      if (pending.current === 0) return load().catch((e) => latest.current.onError(e))
+      // Not returned: a slow re-read must never hold the next write back.
+      if (pending.current === 0) void load().catch((e) => latest.current.onError(e))
     })
     queue.current = done
     return done
