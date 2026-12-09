@@ -190,6 +190,16 @@ def _mark_the_neo4j_tests(items) -> None:
             item.add_marker(pytest.mark.neo4j)
 
 
+def _deselect_speech_local(config, items):
+    """Leave the real speech model out unless RUN_SPEECH_LOCAL=1 (Seth's Mac; CI never sets it)."""
+    if os.environ.get("RUN_SPEECH_LOCAL") == "1":
+        return
+    gone = [item for item in items if "speech_local" in item.keywords]
+    if gone:
+        config.hook.pytest_deselected(items=gone)
+        items[:] = [item for item in items if item not in gone]
+
+
 def _has_no_corpus(item, canon_loaded: bool) -> bool:
     """A `private_books` test loads the owner's PDFs itself, so it needs them, not canon."""
     if item.get_closest_marker("private_books"):
@@ -202,7 +212,7 @@ def _has_no_corpus(item, canon_loaded: bool) -> bool:
     return not canon_loaded
 
 
-def pytest_collection_modifyitems(config, items):
+def _collection_checks(config, items):
     """Skip the corpus tests when there is no corpus to read.
 
     THEY WERE PASSING BY ACCIDENT. The suite ran against the development
@@ -221,6 +231,7 @@ def pytest_collection_modifyitems(config, items):
     which is what makes the skip the right shape rather than a loss.
     """
     _mark_the_neo4j_tests(items)
+    _deselect_speech_local(config, items)
     if not any(item.get_closest_marker("corpus") for item in items):
         return
     try:
@@ -237,6 +248,13 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if item.get_closest_marker("corpus") and _has_no_corpus(item, bool(loaded)):
             item.add_marker(skip)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_collection_modifyitems(config, items):
+    """Run the checks first, so the CI shard report snapshots the collection after them."""
+    _collection_checks(config, items)
+    return (yield)
 
 
 @pytest.fixture
