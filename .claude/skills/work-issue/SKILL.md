@@ -46,6 +46,7 @@ If the change touches rules quoting, the DM agent, `backend/player/`, access or 
 
 - Push, open a **draft** PR whose body has: What changed, How it was verified (commands and output, the red and green test runs, the eval before and after), the targeted local checks you ran, the CI result and commit sha, "Waiting on a go", Follow-ups. Start with the project's PR attribution lines.
 - CI is the gate (Seth, 2026-12-08): it runs the full suite on every PR. Run targeted checks locally, mark ready, and call the piece done only when CI is green on its head.
-- Never merge, auto-merge, add labels or push to main. Merges happen only on Seth's typed "merge" or merge-card tap for that PR at its current head, with CI green.
+- Never merge, auto-merge, add labels or push to main. The merge desk lands PRs (`dm-land`): once CI is green at your head and the PR is ready, tell the desk thread and stop watching. Post no merge card of your own.
+- Don't merge main into your branch after another PR lands; the desk's trial tests the combination. Merge main in only on a conflict or when the desk asks (never a rebase).
 - Sort follow-ups: bugs, roadmap items and decisions go to Seth; the rest go on the Parked list.
 - End with one short plain-English message to Seth, no code: the PR link, any decision cards needed, and what's waiting on him.
