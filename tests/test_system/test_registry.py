@@ -49,11 +49,11 @@ class TestThirteenthAge:
 
     def test_it_names_the_two_books_without_a_download(self):
         docs = thirteenth_age.RULE_DOCUMENTS
-        assert {d.prefix for d in docs.values()} == {"13a2e-hh", "13a2e-gm"}
+        assert {d.prefix for d in docs.values()} == {"13a2hh", "13a2gmg"}
         for doc in docs.values():
             assert doc.url is None and doc.sha256 is None  # private files
             assert doc.filename.endswith(".pdf")
             assert doc.edition == thirteenth_age.EDITION
 
-    def test_the_reader_spec_waits_for_pr_3(self):
-        assert all(d.spec is None for d in thirteenth_age.RULE_DOCUMENTS.values())
+    def test_both_books_have_a_reader_spec(self):
+        assert all(d.spec is not None for d in thirteenth_age.RULE_DOCUMENTS.values())

@@ -78,7 +78,7 @@ export function Tonight({ campaign, who }: { campaign: string; who: Whoami | nul
   return (
     <div className="mx-auto grid max-w-5xl gap-8 px-6 py-12 md:grid-cols-[1fr_18rem]">
       <div>
-        <h1 className="text-title font-medium text-ink">Tonight</h1>
+        <h1 className="screen-title text-ink">Tonight</h1>
 
         {/* `Sittings` brings its own heading, bar and answer buttons. */}
         <div className="mt-4">

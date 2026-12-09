@@ -129,3 +129,13 @@ same PR (`eval_retrieval --questions evals/rules-questions.yaml --save
 evals/baselines/rules-first-hit.json`). The job runs it with embeddings off
 (names and words). The blended score, with embeddings on, has its own file,
 `rules-first-hit-blended.json`, saved the same way with `--embeddings on`. First scores (2026-12-08, before PR D's fixes): names and words 0% first hit, 73% top 3; blended 2% first hit, 73% top 3.
+
+## 13th-age-words-only.json (the 13th Age 2e rules eval, `evals/rules-questions-13th-age.yaml`)
+
+Both books (Heroes' Handbook, Gamemaster's Guide) searched as one system: `eval_retrieval
+--system 13th-age-2e --embeddings off --save evals/baselines/13th-age-words-only.json`.
+Ids and outcomes only. The books are private and never reach CI, so
+`tests/test_canon/test_13th_age_real.py` checks this file only where the PDFs sit under
+`data/books/13th-age-2e/`. First scored run (2026-12-08, cloud, names and words because the
+embedding model cannot be fetched there): 42.5% first hit, 50% top 3, every gold id resolved.
+The blended run with embeddings is owed on Seth's machine and gets its own file beside this one.

@@ -261,7 +261,7 @@ export function ChatPane({
             <button
               onClick={ask}
               disabled={busy || !draft.trim()}
-              className="rounded-md bg-chrome px-4 py-2 text-ui font-medium text-ground hover:bg-white transition-opacity disabled:opacity-30"
+              className="rounded-md bg-chrome px-4 py-2 text-ui font-medium text-ground hover:bg-ink transition-opacity disabled:opacity-30"
             >
               Ask
             </button>

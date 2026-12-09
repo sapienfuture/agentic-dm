@@ -7,8 +7,12 @@ RANK sections; the answer is still a verbatim slice of section text (`passage.py
 
 from __future__ import annotations
 
+import hashlib
+import json
+import re
 from collections.abc import Sequence
 from functools import lru_cache
+from pathlib import Path
 from typing import Protocol
 
 from backend.core.config import settings
@@ -44,6 +48,63 @@ class LocalEmbedder:
 
     def embed_query(self, text: str) -> list[float]:
         return next(iter(self._loaded().query_embed(text))).tolist()
+
+
+class CachedEmbedder:
+    """Section vectors kept on disk, so a fresh database needn't run the model again.
+
+    A vector is reused only for the same model id and exactly the same embedding text
+    (keyed by a sha256 of both), so a changed section or a changed model misses. Vectors
+    are stored as the model returned them, so a hit is the vector a miss would make.
+    Queries pass straight through. Nothing is written until `save()`; an unreadable
+    file is treated as empty. CI keeps the folder in the Actions cache under data/.
+    """
+
+    def __init__(self, inner: Embedder, folder: Path, model_id: str) -> None:
+        self.inner = inner
+        self.model_id = model_id
+        slug = re.sub(r"[^A-Za-z0-9._-]+", "-", model_id)
+        self.path = Path(folder) / f"{slug}.json"
+        self.hits = 0
+        self.misses = 0
+        self._vectors = self._read()
+        self._dirty = False
+
+    def _read(self) -> dict[str, list[float]]:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict) or data.get("model") != self.model_id:
+            return {}
+        vectors = data.get("vectors")
+        return vectors if isinstance(vectors, dict) else {}
+
+    def _key(self, text: str) -> str:
+        return hashlib.sha256(f"{self.model_id}\n{text}".encode()).hexdigest()
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        keys = [self._key(text) for text in texts]
+        missing = dict.fromkeys(k for k in keys if k not in self._vectors)
+        self.hits += len(keys) - sum(1 for k in keys if k in missing)
+        self.misses += sum(1 for k in keys if k in missing)
+        if missing:
+            todo = {k: t for k, t in zip(keys, texts) if k in missing}
+            fresh = self.inner.embed_documents(list(todo.values()))
+            self._vectors.update(zip(todo.keys(), fresh))
+            self._dirty = True
+        return [self._vectors[k] for k in keys]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.inner.embed_query(text)
+
+    def save(self) -> None:
+        if not self._dirty:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"model": self.model_id, "vectors": self._vectors}
+        self.path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+        self._dirty = False
 
 
 @lru_cache

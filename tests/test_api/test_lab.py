@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from backend.api.routes import lab
 from backend.canon.retrieval import PATH_GRAPH, Anchor, Passage, Retrieval
 from backend.core.config import settings
+from backend.core.database import neo4j_session
 from backend.core.pricing import Usage
 from backend.model import fake
 
@@ -93,7 +94,12 @@ def client(monkeypatch):
 
     test_client = TestClient(app)
     test_client.completions = completions
-    return test_client
+    yield test_client
+    # The chat route saves the lab session's memory to the real test graph. Left
+    # behind under a campaign no test created, it breaks the invariant that every
+    # node's campaign exists -- seen once the suite ran in shards.
+    with neo4j_session() as session:
+        session.run("MATCH (m:SessionMemory {id: 'lab'}) DETACH DELETE m").consume()
 
 
 class TestConfig:

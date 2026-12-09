@@ -7,10 +7,10 @@
  *   table     said in conversation, in no book
  *   invented  the model supplied it, nothing stands behind it
  *
- * Chrome is carried by contrast (`CHROME`, `DESIGN.md` §3); caution is a ⚠,
- * not a hue. Hues are searched for colour-blind separation, and on paper sit
- * just above 4.5:1, so hue never works alone: every source also has a glyph,
- * and the book is set in a serif. Values live in `globals.css` as tokens.
+ * Chrome is lightness plus one hue of its own, gold, used for nothing else
+ * (`CHROME`, `DESIGN.md` §3); caution is a ⚠, not a hue. Hues are searched for
+ * colour-blind separation, and hue never works alone: every source also has a
+ * glyph, and the book is set in a serif. Values live in `globals.css` as tokens.
  */
 
 /** The four sources. Nothing else may use these. */
@@ -49,20 +49,20 @@ export const SOURCE_WORD = {
 
 export type Source = keyof typeof SOURCE
 
-/** Chrome: contrast, never hue.
+/** Chrome: lightness, and gold where it must be found.
  *
- *  Interactivity is a step on the ink ladder: hover lifts, selection lifts
- *  more and adds weight, focus rings in `chrome`, one filled primary action
- *  per screen. On paper the ladder runs downward and `primary` inverts.
+ *  Interactivity is a step on the ground ladder: hover lifts, selection lifts
+ *  more, adds weight and a gold underline; focus rings in gold; one gold-filled
+ *  primary action per screen, its label in the ground colour.
  */
 export const CHROME = {
   /** A row or tab that responds to the pointer. */
   row: 'chrome-row transition-colors',
-  /** The chosen row, tab or option. Fill plus weight — never colour. */
+  /** The chosen row, tab or option. Fill, weight and the gold underline. */
   selected: 'chrome-selected',
   /** The one action a screen is for. Once per screen. */
   primary:
-    'bg-chrome text-ground font-medium hover:bg-[#2e2926] transition-colors disabled:opacity-40',
+    'bg-chrome text-ground font-medium hover:bg-ink transition-colors disabled:opacity-40',
   /** A panel that catches the light from above, instead of a shadow. */
   lit: 'bg-surface lit',
   /** A draggable divider under the cursor. */
