@@ -212,7 +212,7 @@ def _has_no_corpus(item, canon_loaded: bool) -> bool:
     return not canon_loaded
 
 
-def pytest_collection_modifyitems(config, items):
+def _collection_checks(config, items):
     """Skip the corpus tests when there is no corpus to read.
 
     THEY WERE PASSING BY ACCIDENT. The suite ran against the development
@@ -248,6 +248,13 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if item.get_closest_marker("corpus") and _has_no_corpus(item, bool(loaded)):
             item.add_marker(skip)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_collection_modifyitems(config, items):
+    """Run the checks first, so the CI shard report snapshots the collection after them."""
+    _collection_checks(config, items)
+    return (yield)
 
 
 @pytest.fixture
