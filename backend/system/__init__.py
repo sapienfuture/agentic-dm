@@ -152,11 +152,11 @@ class SampleSystem(GameSystem, Protocol):
 @runtime_checkable
 class PositionSystem(GameSystem, Protocol):
     """A system with a position board: its range words, each combatant role with one line
-    of guidance, and the intents a foe logs with each move."""
+    of guidance, and each intent a foe logs with a move, with the actions it may go with."""
 
     POSITIONING: Positioning
     ROLES: Mapping[str, str]
-    INTENTS: tuple[str, ...]
+    INTENTS: Mapping[str, tuple[str, ...]]
 
 
 def system_keys() -> tuple[str, ...]:

@@ -317,5 +317,11 @@ targets:
       - name: a combatant joins only once
         find: 'if check.is_hero(asked) or any(n.lower() == asked.lower() for n in check.board):'
         replace: 'if False:'
+      - name: a foe's intent fits its move
+        find: 'if action not in self.system.INTENTS[intent]:'
+        replace: 'if False:'
+      - name: the disengage roll is made this turn
+        find: 'if not any(e["id"] == roll_id and e["seq"] > turn for e in self.events):'
+        replace: 'if False:'
 
 retired: []

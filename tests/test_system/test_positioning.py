@@ -24,9 +24,12 @@ def test_13th_age_declares_roles_with_one_line_of_guidance_each():
         assert line and "\n" not in line and len(line) < 160, role
 
 
-def test_13th_age_declares_foe_intents():
+def test_13th_age_declares_foe_intents_and_the_moves_each_fits():
     age = get_position_system("13th-age-2e")
-    assert age.INTENTS == ("engage", "hold back", "intercept", "retreat")
+    assert list(age.INTENTS) == ["engage", "hold back", "intercept", "retreat"]
+    assert age.INTENTS["intercept"] == ("engage",)
+    assert "engage" not in age.INTENTS["hold back"]
+    assert "engage" not in age.INTENTS["retreat"]
 
 
 def test_5e_has_no_positioning_and_is_refused_as_a_position_system():

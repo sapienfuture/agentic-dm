@@ -374,10 +374,7 @@ def foe_moves(events: list[dict], hero: str) -> list[dict]:
                 out.append({"who": event["who"], "action": event["action"],
                             "role": who["role"], "intent": event.get("intent") or "",
                             "bloodied": who["bloodied"], "flees": who["flees"]})
-        if event["kind"] == "battle_start":
-            seen = {}
-        for name, c in (board or {}).items():
-            seen[name] = dict(c)
+        seen = {name: dict(c) for name, c in (board or {}).items()}
     return out
 
 

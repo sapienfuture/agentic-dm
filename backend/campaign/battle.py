@@ -62,10 +62,10 @@ def _disengage(board: dict[str, dict], event: dict, hero: str) -> None:
     if not event.get("success", True):
         return
     who, left = event["who"], list(event.get("left") or ())
-    for name in [who, *left]:
-        if name in board:
-            board[name]["engaged_with"] = [
-                n for n in board[name]["engaged_with"] if n not in (who, *left)]
+    for other in left:
+        for one, two in ((who, other), (other, who)):
+            if one in board and two in board[one]["engaged_with"]:
+                board[one]["engaged_with"].remove(two)
     for name in (left if who == hero else [who]):
         if name in board:
             board[name]["range"] = event["range"]
@@ -159,6 +159,15 @@ def _text(args: dict, key: str) -> str:
     return str(args.get(key) or "").strip()
 
 
+def _flag(args: dict, key: str, default: bool) -> bool:
+    value = args.get(key, default)
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise ValueError(f"`{key}` is true or false, not {value!r}")
+    return value
+
+
 class _Check:
     """One move's checks against the system and the board as it stands."""
 
@@ -210,7 +219,12 @@ class _Check:
                 raise ValueError(f"{who} is a foe: log its intent with this move "
                                  f"({', '.join(self.system.INTENTS)})")
             return ""
-        return self.intent_word(word)
+        intent = self.intent_word(word)
+        if action not in self.system.INTENTS[intent]:
+            fits = [i for i, acts in self.system.INTENTS.items() if action in acts]
+            raise ValueError(f"intent {intent!r} doesn't fit a {action}; "
+                             f"a {action} may be: {', '.join(fits) or 'none'}")
+        return intent
 
     def intent_word(self, word: str) -> str:
         for have in self.system.INTENTS:
@@ -226,6 +240,10 @@ class _Check:
                              f"the roll's id as `roll`")
         if not any(e["kind"] == "roll" and e["id"] == roll_id for e in self.events):
             raise ValueError(f"no roll {roll_id!r} in this session")
+        turn = max((e["seq"] for e in self.events if e["kind"] == "turn"), default=0)
+        if not any(e["id"] == roll_id and e["seq"] > turn for e in self.events):
+            raise ValueError(f"roll {roll_id!r} was made before this turn; roll the {check} "
+                             "now")
         if any(e["kind"] == "position" and e.get("roll") == roll_id for e in self.events):
             raise ValueError(f"roll {roll_id!r} already decided a {check}")
         return roll_id
@@ -253,7 +271,7 @@ def _event(check: _Check, args: dict) -> dict:
             raise ValueError(f"unknown side {side!r}; use {' or '.join(SIDES)}")
         return {"action": action, "who": asked, "side": side,
                 "role": check.role(_text(args, "role"), required=side == FOE),
-                "range": check.range(_text(args, "range")), "flees": bool(args.get("flees"))}
+                "range": check.range(_text(args, "range")), "flees": _flag(args, "flees", False)}
     who = check.known(asked)
     if action in ("hold", "move", "mark", "remove") and who == check.hero:
         raise ValueError(f"ranges are measured from {check.hero}: move the others instead")
@@ -275,7 +293,7 @@ def _event(check: _Check, args: dict) -> dict:
         if not check.engaged(who):
             raise ValueError(f"{who} is not {words.engaged} with anyone")
         roll_id = check.roll(_text(args, "roll"), who)
-        success = args.get("success", True) is not False
+        success = _flag(args, "success", True)
         to = check.range(_text(args, "range") or words.apart[0])
         return {**out, "roll": roll_id, "success": success, "range": to,
                 "left": check.engaged(who) if success else []}

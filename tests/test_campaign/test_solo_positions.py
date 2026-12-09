@@ -143,6 +143,12 @@ REFUSALS = [
     ({"action": "disengage", "who": "Alyssa"}, "needs a disengage check"),
     ({"action": "disengage", "who": "Alyssa", "roll": "solo-nope#9"}, "roll"),
     ({"action": "fly", "who": "Ash archer"}, "action"),
+    # An intent must fit the move: an engage is never "hold back", a hold never "intercept".
+    ({"action": "engage", "who": "Ash archer", "target": "Alyssa", "intent": "hold back"},
+     "doesn't fit"),
+    ({"action": "hold", "who": "Ash archer", "intent": "intercept"}, "doesn't fit"),
+    ({"action": "add", "who": "Bog hag", "role": "caster", "range": "nearby",
+      "flees": "false"}, "true or false"),
 ]
 
 
@@ -206,3 +212,35 @@ def test_positions_never_touch_the_sheet(tables):
         after = s.execute_read(lambda tx: characters.one(
             tx, slug=AGE, pc=f"hb:{AGE}:alyssa"))["vitals"]
     assert after == before
+
+
+@pytest.mark.neo4j
+def test_a_disengage_roll_must_be_made_this_turn(tables):
+    age = tables["age"]
+    _fight(age)
+    _place(age, action="engage", who="Gate brute", target="Alyssa", intent="engage")
+    old = _roll(age)
+    _w(solo_log.append, session_id=age["id"], kind="turn",
+       data={"player": "I pull away.", "reply": None, "checks": []})
+    before = _events(age)
+    with pytest.raises(ValueError, match="before this turn"):
+        _place(age, action="disengage", who="Alyssa", roll=old["id"])
+    assert _events(age) == before
+    _place(age, action="disengage", who="Alyssa", roll=_roll(age)["id"])
+    assert _by_name(age)["Gate brute"]["engaged_with"] == []
+
+
+@pytest.mark.neo4j
+def test_a_disengage_breaks_only_the_movers_own_links(tables):
+    age = tables["age"]
+    _fight(age)
+    _place(age, action="add", who="Mire hound", role="troop", range="nearby")
+    _place(age, action="engage", who="Gate brute", target="Alyssa", intent="engage")
+    _place(age, action="engage", who="Mire hound", target="Alyssa", intent="engage")
+    _place(age, action="engage", who="Gate brute", target="Mire hound", intent="engage")
+    _place(age, action="disengage", who="Gate brute", roll=_roll(age)["id"], intent="retreat")
+    board = _by_name(age)
+    assert board["Gate brute"]["engaged_with"] == []
+    assert board["Gate brute"]["range"] == "nearby"
+    assert board["Mire hound"]["engaged_with"] == ["Alyssa"]
+    assert board["Mire hound"]["range"] == "engaged"

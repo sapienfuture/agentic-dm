@@ -119,12 +119,14 @@ async def test_the_tool_engages_disengages_and_moves_in_the_log(sessions, monkey
     await _turn(age, "Goblins!", ("escalation", {"action": "start"}), ADD_BRUTE, ADD_ARCHER)
     await _turn(age, "I charge the archer.", ("position", {
         "action": "engage", "who": "Gate brute", "target": "Alyssa", "intent": "intercept"}))
+    # The turn takes the next seq and its roll the one after: the disengage names it.
+    roll_id = f"{age['id']}#{max(e['seq'] for e in _events(age)) + 2}"
     out = await _turn(age, "I pull away.",
-                      ("roll", {"expression": "1d20", "reason": "disengage"}))
-    roll_id = out["events"][1]["id"]
-    out = await _turn(age, "Away!", ("position", {
-        "action": "disengage", "who": "Alyssa", "roll": roll_id}), ("position", {
-        "action": "move", "who": "Ash archer", "range": "nearby", "intent": "engage"}))
+                      ("roll", {"expression": "1d20", "reason": "disengage"}),
+                      ("position", {"action": "disengage", "who": "Alyssa", "roll": roll_id}),
+                      ("position", {"action": "move", "who": "Ash archer", "range": "nearby",
+                                    "intent": "engage"}))
+    assert out["events"][1]["id"] == roll_id
     assert all("error" not in s for s in seen), seen
     board = {c["name"]: c for c in out["board"]}
     assert board["Gate brute"]["range"] == "nearby"

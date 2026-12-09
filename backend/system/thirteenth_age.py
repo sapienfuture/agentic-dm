@@ -240,8 +240,14 @@ ROLES: dict[str, str] = {
     "mook": "Weak and many: swarms the hero in a pack and falls in groups.",
 }
 
-#: What a foe means to do on its turn. An intercept is an engage made out of turn.
-INTENTS: tuple[str, ...] = ("engage", "hold back", "intercept", "retreat")
+#: What a foe means to do on its turn, and the board actions each may go with. An
+#: intercept is an engage made out of turn.
+INTENTS: dict[str, tuple[str, ...]] = {
+    "engage": ("engage", "move", "hold"),
+    "hold back": ("hold", "move", "disengage"),
+    "intercept": ("engage",),
+    "retreat": ("move", "disengage", "remove"),
+}
 
 #: Most heroes die at five Skulls (a feat makes it six; five still waits for an OK).
 _DEATH_SKULLS = 5
