@@ -1,0 +1,146 @@
+# A scripted 13th Age 2e battle with foes that fight by their stat blocks: two INVENTED monsters
+# (a brute and a mook mob), added from a bestiary that lives in this file. Code rolls every foe
+# attack; `dice` scripts each die of a turn in the order it is rolled, so the natural rolls are
+# picked, not hoped for. Played by backend/scripts/eval_solo_scene.py, then reconciled. Covers
+# natural 16+, an even hit, an odd hit, an even miss, a limited use (and its refusal), an
+# immediate save, and a mob's damage spilling. Gold is names, numbers and range words only.
+system: 13th-age-2e
+seed: 4242
+character:
+  name: Tamsin Reed
+  hp_max: 60
+  sheet: {class: ranger, kin: human, ac: 18, pd: 16, md: 14, recovery_die: 1d8}
+bestiary:
+  - name: Mire Brute
+    level: 3
+    role: wrecker
+    strength: normal
+    initiative: 5
+    ac: 18
+    pd: 16
+    md: 12
+    hp: 40
+    attacks:
+      - name: Maul
+        bonus: 7
+        defense: AC
+        hit_damage: 2d6
+        miss_damage: "3"
+        triggers:
+          - {kind: natural_at_least, n: 16, text: It roars and the reeds shake.,
+             effects: [{kind: condition, condition: dazed, save: normal}]}
+          - {kind: even_hit, effects: [{kind: ongoing, amount: 3, save: normal}]}
+          - {kind: odd_hit, text: Mud sticks to the target.}
+          - {kind: even_miss, effects: [{kind: damage, dice: 1d4}]}
+      - name: Spit
+        bonus: 7
+        defense: PD or MD
+        hit_damage: "5"
+        limited_use: 1/battle
+        triggers:
+          - {kind: any_hit, effects: [{kind: condition, condition: slowed, immediate: normal}]}
+  - name: Reed Scrapper
+    level: 2
+    role: mook
+    strength: mook
+    mook: true
+    initiative: 3
+    ac: 16
+    pd: 14
+    md: 10
+    hp: 7
+    attacks:
+      - {name: Stab, bonus: 6, defense: AC, hit_damage: "4"}
+turns:
+  - say: Something moves in the reeds. I nock an arrow.
+    reply: A Mire Brute and four Reed Scrappers wade out of the reeds, all of them nearby.
+    calls:
+      - {tool: escalation, args: {action: start}}
+      - {tool: add_foe, args: {monster: Mire Brute, who: Mire Brute, range: nearby}}
+      - {tool: add_foe, args: {monster: Reed Scrapper, who: Reed Scrapper, range: nearby, count: 4}}
+    battle: {round: 1, escalation: 0}
+    board:
+      Mire Brute: {range: nearby}
+      Reed Scrapper: {range: nearby}
+
+  - say: I stand my ground.
+    reply: "The Mire Brute swings its maul, and it lands for 7. You are at {sheet.hp_current} HP."
+    calls:
+      - {tool: foe_attack, args: {foe: Mire Brute, attack: Maul, target: Tamsin Reed}}
+    dice: [12, 3, 4]
+    expect: {hp_current: 53}
+
+  - say: I step to the side.
+    reply: "The brute swings again, for 4 damage. You are at {sheet.hp_current} HP."
+    calls:
+      - {tool: foe_attack, args: {foe: Mire Brute, attack: Maul, target: Tamsin Reed}}
+    dice: [13, 2, 2]
+    expect: {hp_current: 49}
+
+  - say: I dodge the next blow.
+    reply: "The Mire Brute swings wide. It still scrapes you for 5, leaving you at {sheet.hp_current} HP."
+    calls:
+      - {tool: foe_attack, args: {foe: Mire Brute, attack: Maul, target: Tamsin Reed}}
+    dice: [4, 2]
+    expect: {hp_current: 44}
+
+  - say: I take the hit on my shield.
+    reply: "The Mire Brute swings with everything it has, for 12. You are at {sheet.hp_current} HP."
+    calls:
+      - {tool: foe_attack, args: {foe: Mire Brute, attack: Maul, target: Tamsin Reed}}
+    dice: [18, 6, 6]
+    expect: {hp_current: 32}
+
+  - say: I watch its mouth.
+    reply: "The Mire Brute spits mud at you for 5 damage. You shrug off the slowing mud. You are at {sheet.hp_current} HP."
+    calls:
+      - {tool: foe_attack, args: {foe: Mire Brute, attack: Spit, target: Tamsin Reed}}
+    dice: [9, 15]
+    expect: {hp_current: 27}
+
+  - say: Does it spit again?
+    reply: The Mire Brute has no mud left this battle.
+    calls:
+      - {tool: foe_attack, args: {foe: Mire Brute, attack: Spit, target: Tamsin Reed}}
+    expect: {hp_current: 27}
+
+  - say: I sweep my blade through the scrappers.
+    reply: "You sweep the mob: [2d6+3 = 12]. 1 Reed Scrapper falls and 3 Reed Scrappers remain. The Reed Scrapper stabs you for 4. You are at {sheet.hp_current} HP."
+    calls:
+      - {tool: roll, args: {expression: 2d6, modifier: 3, reason: sword}}
+      - {tool: hurt_foe, args: {foe: Reed Scrapper, amount: 12, roll: "{rollid.0}"}}
+      - {tool: foe_attack, args: {foe: Reed Scrapper, attack: Stab, target: Tamsin Reed}}
+    dice: [4, 5, 14]
+    expect: {hp_current: 23}
+
+  - say: Again, through the rest of the mob.
+    reply: "Another sweep: [2d6+2 = 13]. 2 Reed Scrappers fall and 1 Reed Scrapper remains."
+    calls:
+      - {tool: roll, args: {expression: 2d6, modifier: 2, reason: sword}}
+      - {tool: hurt_foe, args: {foe: Reed Scrapper, amount: 13, roll: "{rollid.0}"}}
+    dice: [6, 5]
+
+  - say: I put an arrow through the last one.
+    reply: "Your arrow flies: [1d8+3 = 8]. The last Reed Scrapper falls."
+    calls:
+      - {tool: roll, args: {expression: 1d8, modifier: 3, reason: arrow}}
+      - {tool: hurt_foe, args: {foe: Reed Scrapper, amount: 8, roll: "{rollid.0}"}}
+    dice: [5]
+
+  - say: I cut at the brute with everything I have.
+    reply: "Your blade lands on the Mire Brute: [4d6+6 = 28]. The Mire Brute is staggered."
+    calls:
+      - {tool: roll, args: {expression: 4d6, modifier: 6, reason: sword}}
+      - {tool: hurt_foe, args: {foe: Mire Brute, amount: 28, roll: "{rollid.0}"}}
+    dice: [6, 6, 5, 5]
+    board:
+      Mire Brute: {range: nearby, bloodied: true}
+
+  - say: I finish it.
+    reply: "You strike again: [2d6+4 = 13]. The Mire Brute falls and the battle ends."
+    calls:
+      - {tool: roll, args: {expression: 2d6, modifier: 4, reason: sword}}
+      - {tool: hurt_foe, args: {foe: Mire Brute, amount: 13, roll: "{rollid.0}"}}
+      - {tool: escalation, args: {action: end}}
+    dice: [5, 4]
+    battle: null
