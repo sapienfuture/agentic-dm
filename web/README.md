@@ -62,3 +62,4 @@ long version is reachable.
 
 A drag handle, not a toggle. Two hardcoded widths were two guesses at what
 somebody wanted to read, and both were wrong.
+
