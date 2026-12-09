@@ -45,6 +45,13 @@ dev = [
     "pytest-split>=0.10.0",
 ]
 
+# Not synced by `uv sync --all-extras --dev` (CI), so CI never installs torch.
+# On the Mac: `uv sync --all-extras --dev --group speech`.
+[dependency-groups]
+speech = [
+    "whisperlivekit[mlx-whisper]>=0.2.28,<0.3",
+]
+
 [tool.setuptools.packages]
 find = { where = ["."], include = ["backend*"] }
 
@@ -67,6 +74,7 @@ markers = [
     "neo4j: test requires a running Neo4j (docker compose up -d); deselect with -m 'not neo4j'",
     "ci_only: guard test that is slow or needs git history; runs in CI, not in the Stop hook's fast tier",
     "srd52: test reads the real SRD 5.2.1 PDF, fetched into data/ (CI fetches it first; locally the first run downloads it).",
+    "speech_local: runs the real local speech model; only on a computer with the `speech` extra, never in CI.",
     "private_books: test loads the owner's private 13th Age PDFs from data/books/ into the test graph itself; skipped when the files are absent, which is always so in CI. Always paired with `corpus`; conftest checks the PDFs, not loaded canon, for these.",
     "corpus: test reads the ingested book and asserts what it says; skipped when the database holds no canon. These only read, so a populated database is safe to point them at.",
 ]

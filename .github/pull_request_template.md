@@ -4,7 +4,8 @@
 <!-- One short paragraph on the behavior, then the pieces. Name the issue or plan it comes from. -->
 
 ## How it was verified
-<!-- The behavior test that failed before this change and passes after it. For a bug fix, paste the red run. -->
+<!-- The behavior test that failed before this change and passes after it. For a bug fix, paste the red run.
+     Added or changed a guard: paste the mutation-check summary line and name each guard. -->
 
 ## Checks
 <!-- The targeted local checks you ran (the red-then-green test, the touched test folders, ruff, fast guards, web tsc/eslint)

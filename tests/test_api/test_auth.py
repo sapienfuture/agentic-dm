@@ -10,7 +10,7 @@ or this fails.
 """
 
 import pytest
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
 from backend.api import auth
@@ -126,6 +126,12 @@ class TestTheGateLetsTheRightPeopleThrough:
         credential was accepted, which is the only thing under test here."""
         response = gated.get("/api/lab/config", headers={"Authorization": f"Bearer {ALICE}"})
         assert response.status_code != 401
+
+    def test_only_a_bearer_token_is_read(self, gated):
+        """A good token under another scheme is still no credential: the gate
+        reads `Bearer` and nothing else, so `Basic <token>` must not pass."""
+        response = gated.get("/api/lab/config", headers={"Authorization": f"Basic {ALICE}"})
+        assert response.status_code == 401
 
     def test_health_answers_without_one(self, gated):
         """A platform must be able to see the process is up without holding a
@@ -292,3 +298,29 @@ class TestTheGateSaysWhoItLetThrough:
             scope: dict = {}
 
         assert auth.reader_of(_Req()) == ""
+
+
+class TestRequireReader:
+    """The route-level form of the gate, held to the same rule as `ReaderGate`."""
+
+    def test_open_when_nothing_is_configured(self, open_):
+        assert auth.require_reader("").startswith("anyone")
+
+    def test_a_gated_deployment_wants_a_token(self, gated):
+        with pytest.raises(HTTPException) as refused:
+            auth.require_reader("")
+        assert refused.value.status_code == 401
+        assert refused.value.headers == {"WWW-Authenticate": "Bearer"}
+
+    def test_a_good_token_under_another_scheme_is_refused(self, gated):
+        with pytest.raises(HTTPException) as refused:
+            auth.require_reader(f"Basic {ALICE}")
+        assert refused.value.status_code == 401
+
+    def test_an_unknown_token_is_refused(self, gated):
+        with pytest.raises(HTTPException) as refused:
+            auth.require_reader("Bearer dm-not-one-of-ours")
+        assert refused.value.status_code == 401
+
+    def test_a_good_token_names_its_reader(self, gated):
+        assert auth.require_reader(f"Bearer {BOB}") == "bob"

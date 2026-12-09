@@ -174,6 +174,17 @@ class TestTheShapeThatKeepsItTrue:
                 f"{name} does not check for a rulebook")
 
 
+    def test_a_passage_needs_its_entity_granted_too(self, graph):
+        """Anchors are already granted, but the passage query must refuse an
+        ungranted entity on its own: a revealed section is no way to reach a
+        figure the table was never shown, nor the other way round."""
+        from backend.player import retrieval
+
+        _reveal(graph, VILLAGE)
+        rows = graph.run(retrieval.GRANTED_PASSAGES,
+                         {"slug": SLUG, "ids": [COACHMAN], "limit": 5}).data()
+        assert rows == []
+
 class TestPeopleSaySurnames:
     """"What do we know about Saltmarrow" is the question a player asks.
     Matching only the full name answers it with silence, which reads as "your

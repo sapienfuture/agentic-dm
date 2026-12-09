@@ -201,6 +201,17 @@ def test_a_rejected_proposal_leaves_the_sheet_for_good(play):
 
 
 @pytest.mark.neo4j
+def test_only_a_waiting_proposal_can_be_rejected(play):
+    applied = _change(play, [{"field": "hp_current", "delta": -3}])
+    with pytest.raises(solo_changes.Conflict, match="applied"):
+        _w(solo_changes.reject, session_id=play["id"], change_id=applied["id"])
+    proposal = _change(play, [{"field": "hp_current", "value": 0}])
+    _w(solo_changes.reject, session_id=play["id"], change_id=proposal["id"])
+    with pytest.raises(solo_changes.Conflict, match="rejected"):
+        _w(solo_changes.reject, session_id=play["id"], change_id=proposal["id"])
+    assert [e["status"] for e in _events(play)] == ["applied", "proposed", "rejected"]
+
+@pytest.mark.neo4j
 def test_a_fifth_skull_waits_for_an_ok(play):
     _change(play, [{"field": "skulls", "value": 4}])
     event = _change(play, [{"field": "skulls", "delta": 1}])
