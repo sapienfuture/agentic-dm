@@ -1,0 +1,88 @@
+set: 13th-age
+label: A
+model: claude-sonnet-5-5
+auth: subscription
+wording: legacy
+wording_hash: 3a9c93183048
+searches:
+  t01:
+  - 'escalation die: why attacks get better as the fight goes on'
+  t02:
+  - 'Disengage: how to move away from an engaged enemy without opportunity attack'
+  t03:
+  - What provokes an opportunity attack?
+  t04:
+  - How does rallying work, and can you rally more than once in
+  t05:
+  - Can the party flee or retreat from a fight? Running away rules
+  t06:
+  - What happens when you roll a natural 20 on an attack (critical
+  t07:
+  - How many hit points do you regain when you spend a recovery?
+  t08:
+  - What happens when a character drops to 0 hit points?
+  t09:
+  - How many death saves can a hero fail before dying?
+  t10:
+  - 'What happens during a quick rest between fights: recoveries, regaining daily
+    and'
+  t11:
+  - When do heroes get a full heal-up?
+  t12:
+  - Is there a bonus for flanking an enemy?
+  t13:
+  - What does the dazed condition do?
+  t14:
+  - What ability scores does a new character start with? Ability score generation
+  t15:
+  - How do I make a skill check (ability check with backgrounds)?
+  t16:
+  - How many background points do characters get at creation?
+  t17:
+  - What is a One Unique Thing for?
+  t18:
+  - 'Rolling icon dice at the start of an arc / session: what'
+  t19:
+  - 'incremental advancement: gaining power before reaching the next level'
+  t20:
+  - How long does a barbarian's rage last?
+  t21:
+  - Rogue Sneak Attack extra damage and when it can be used
+  t22:
+  - Fighter class Momentum mechanic
+  t23:
+  - 'cleric heal spell: uses per battle and action required'
+  t24:
+  - 'Magic Missile spell: does it automatically hit or can it miss?'
+  t25:
+  - sorcerer charging up a double-strength spell (overcharge / double strength casting)
+  t26:
+  - Wizard mana storm spell effect depending on escalation die
+  t27:
+  - Do lower level spells scale up when cast by a higher level
+  t28:
+  - human racial power that helps act first in a fight (initiative)
+  t29:
+  - Dwarf racial power That's Your Best Shot?
+  t30:
+  - How many monsters for a battle? Building battles for a party of
+  t31:
+  - 'surprise round ambush: do monsters get a free round when they ambush'
+  t32:
+  - 'skill check difficulty class DCs by tier: hard DC in champion tier'
+  t33:
+  - How do you stop a troll from regenerating? Troll regeneration rules
+  t34:
+  - owlbear attack stat block
+  t35:
+  - Can a hero use a magic item right away when found? Attunement,
+  t36:
+  - Penalty and losing the escalation die when fighting a large or huge
+  t37:
+  - beholder monster stat block
+  t38:
+  - warlock eldritch blast
+  t39:
+  - mounted combat, fighting on horseback
+  t40:
+  - Druid wild shape power

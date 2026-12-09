@@ -1,0 +1,119 @@
+{
+ "anchored": 11,
+ "answerable": 12,
+ "by_book": {
+  "srd52": {
+   "anchored": 11,
+   "anchored_but_missed": [],
+   "answerable": 12,
+   "by_answer": {
+    "fused": 1,
+    "graph": 11,
+    "text": 0
+   },
+   "by_needs": {
+    "text": {
+     "anchored": 11,
+     "answered_by_graph": 11,
+     "answered_by_text": 1,
+     "hits": 12,
+     "n": 12
+    }
+   },
+   "by_path": {
+    "fused": {
+     "hits": 1,
+     "n": 1
+    },
+    "graph": {
+     "hits": 11,
+     "n": 11
+    }
+   },
+   "first_hit": 1.0,
+   "hits": 12,
+   "median_seconds": 0.2746803749978426,
+   "mrr": 1.0,
+   "no_anchor": [
+    "p02"
+   ],
+   "no_answer": {
+    "empty": 0,
+    "empty_ids": [],
+    "n": 5,
+    "returned_ids": [
+     "p13",
+     "p14",
+     "p15",
+     "p16",
+     "p17"
+    ]
+   },
+   "recall_anchored": 1.0,
+   "recall_overall": 1.0,
+   "slowest_seconds": 0.8716550000026473,
+   "top3": 1.0,
+   "total": 17
+  }
+ },
+ "first_hit": 1.0,
+ "first_hit_by_question": {
+  "p01": true,
+  "p02": true,
+  "p03": true,
+  "p04": true,
+  "p05": true,
+  "p06": true,
+  "p07": true,
+  "p08": true,
+  "p09": true,
+  "p10": true,
+  "p11": true,
+  "p12": true,
+  "p13": false,
+  "p14": false,
+  "p15": false,
+  "p16": false,
+  "p17": false
+ },
+ "label": "dm searches pass B",
+ "limit": 8,
+ "median_seconds": 0.2746803749978426,
+ "mrr": 1.0,
+ "no_answer": {
+  "empty": 0,
+  "empty_ids": [],
+  "n": 5,
+  "returned_ids": [
+   "p13",
+   "p14",
+   "p15",
+   "p16",
+   "p17"
+  ]
+ },
+ "outcomes": {
+  "p01": "hit",
+  "p02": "no-anchor",
+  "p03": "hit",
+  "p04": "hit",
+  "p05": "hit",
+  "p06": "hit",
+  "p07": "hit",
+  "p08": "hit",
+  "p09": "hit",
+  "p10": "hit",
+  "p11": "hit",
+  "p12": "hit",
+  "p13": "no-anchor",
+  "p14": "no-anchor",
+  "p15": "missed",
+  "p16": "no-anchor",
+  "p17": "no-anchor"
+ },
+ "questions": 17,
+ "recall_anchored": 1.0,
+ "recall_overall": 1.0,
+ "slowest_seconds": 0.8716550000026473,
+ "top3": 1.0
+}
