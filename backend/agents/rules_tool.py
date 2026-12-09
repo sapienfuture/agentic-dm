@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from itertools import zip_longest
 from typing import Protocol
 
@@ -25,6 +26,9 @@ NAME = "lookup_rule"
 
 #: Passages kept from each book, before interleaving.
 PER_BOOK = 3
+
+#: Most searches one lookup runs; the DM writes them, each a few words long.
+MAX_SEARCHES = 3
 
 NOT_FOUND = (
     "No passage in this campaign's rule books covers that. Tell the player that rule "
@@ -43,6 +47,46 @@ class RuleBook(Protocol):
     def retrieve(self, question: str) -> Retrieval: ...
 
 
+def clean_searches(arguments: dict) -> list[str]:
+    """The searches a call asked for: `searches`, else the old `question`; blanks dropped."""
+    asked = arguments.get("searches")
+    if asked is None:
+        asked = [arguments.get("question")]
+    elif isinstance(asked, str):
+        asked = [asked]
+    found = [str(a).strip() for a in asked if a and str(a).strip()]
+    return found[:MAX_SEARCHES]
+
+
+def merge_ranked(lists: Sequence[Sequence], limit: int | None = None) -> list:
+    """Rank-interleave passage lists, each search's best first, repeats dropped.
+
+    The one merge: play uses it across a book's searches, and `eval_retrieval
+    --searches` calls it too, so the eval scores what play returns.
+    """
+    seen: set[str] = set()
+    merged = []
+    for rank in zip_longest(*lists):
+        for p in rank:
+            if p is None or p.section_id in seen:
+                continue
+            seen.add(p.section_id)
+            merged.append(p)
+    return merged if limit is None else merged[:limit]
+
+
+def searched(
+    retriever: RuleBook, searches: Sequence[str], *, limit: int | None = None
+) -> Retrieval:
+    """Every search through one retriever, merged as `merge_ranked` merges them."""
+    results = [retriever.retrieve(s) for s in searches]
+    anchors = tuple(dict.fromkeys(a for r in results for a in r.anchors))
+    return replace(
+        results[0], anchors=anchors,
+        passages=tuple(merge_ranked([r.passages for r in results], limit)),
+    )
+
+
 def _book(prefix: str) -> RuleBook:
     return CanonRetriever(book=prefix, limit=PER_BOOK)
 
@@ -58,13 +102,13 @@ def lookup_rule(
     documents = list(rules.RULE_DOCUMENTS.values())
 
     def handler(arguments: dict) -> str:
-        question = str(arguments.get("question") or "").strip()
-        if not question:
-            return json.dumps({"error": "ask a question"})
+        searches = clean_searches(arguments)
+        if not searches:
+            return json.dumps({"error": "give 1 to 3 searches"})
         per_doc, unreadable = [], []
         for doc in documents:
             try:
-                found = retriever_for(doc.prefix).retrieve(question)
+                found = searched(retriever_for(doc.prefix), searches)
             except Exception:  # noqa: BLE001 - one unreadable book must not hide the rest
                 logger.warning("rules lookup failed in %s", doc.prefix, exc_info=True)
                 unreadable.append(doc.prefix)
@@ -93,19 +137,31 @@ def lookup_rule(
         name=NAME,
         description=(
             f"Look up a rule in this campaign's {rules.NAME} books. Use for EVERY rules "
-            "question or ruling, before answering. Returns passages with a section id, "
-            "book, edition and the book's exact words; cite the id in square brackets. "
-            "If it finds nothing, the rule isn't in the player's books."
+            "question or ruling, before answering. Search for the rule, not the "
+            f"situation: write 1 to 3 short searches in {rules.NAME}'s own rule terms "
+            "(its spell, condition, action or rule names), the way its rulebook would "
+            "head the section. Returns passages with a section id, book, edition and "
+            "the book's exact words; cite the id in square brackets. If it finds "
+            "nothing, the rule isn't in the player's books."
         ),
         schema={
             "type": "object",
             "properties": {
-                "question": {
-                    "type": "string",
-                    "description": "The rule asked about, in plain words.",
+                "searches": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 1,
+                    "maxItems": MAX_SEARCHES,
+                    "description": (
+                        f"1 to {MAX_SEARCHES} short searches (a few words each) naming the "
+                        f"rule in {rules.NAME} terms, not the situation: "
+                        "the rule's name or the rulebook's words for it, not "
+                        "how the player described what happened. Use a second or "
+                        "third search for another name the rule might go by."
+                    ),
                 }
             },
-            "required": ["question"],
+            "required": ["searches"],
         },
         handler=handler,
     )

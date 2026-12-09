@@ -44,6 +44,32 @@ def ask(tool, question="How does grappling work?"):
     return json.loads(asyncio.run(call_handler(tool, {"question": question})))
 
 
+def search(tool, *searches):
+    return json.loads(asyncio.run(call_handler(tool, {"searches": list(searches)})))
+
+
+class ByQuery:
+    """A fake book whose answer depends on the search text."""
+
+    def __init__(self, answers: dict[str, list[str]]):
+        self.answers = answers
+        self.asked: list[tuple[str, str]] = []
+
+    def __call__(self, book):
+        outer = self
+
+        class One:
+            def retrieve(self, question, **_):
+                outer.asked.append((book, question))
+                ids = outer.answers.get(question, []) if book == "srd52" else []
+                return Retrieval(
+                    question=question, passages=tuple(passage(s) for s in ids),
+                    path=PATH_TEXT,
+                )
+
+        return One()
+
+
 class TestLookupRule:
     def test_it_searches_only_the_campaigns_system_books(self):
         books = Books({"srd52": ["srd52:rules-glossary/grappled"]})
@@ -142,11 +168,52 @@ class TestLookupRule:
         out = ask(rules_tool.lookup_rule("dnd5e", retriever_for=retriever_for))
         assert "could not be read" in out["message"]
 
-    def test_a_tool_with_a_name_a_description_and_a_question(self):
+    def test_a_tool_with_a_name_a_description_and_searches(self):
         tool = rules_tool.lookup_rule("dnd5e", retriever_for=Books({}))
         assert tool.name == "lookup_rule"
-        assert tool.schema["required"] == ["question"]
+        assert tool.schema["required"] == ["searches"]
+        assert tool.schema["properties"]["searches"]["maxItems"] == 3
         assert "Use " in tool.description
+
+    def test_the_guidance_names_the_rule_not_the_situation_and_the_system(self):
+        tool = rules_tool.lookup_rule("13th-age-2e", retriever_for=Books({}))
+        text = tool.description + tool.schema["properties"]["searches"]["description"]
+        assert "13th Age" in text
+        assert "not the situation" in text
+
+    def test_three_searches_come_back_merged_without_repeats(self):
+        books = ByQuery({
+            "opportunity attack": ["srd52:a", "srd52:b"],
+            "disengage": ["srd52:b", "srd52:c"],
+            "reaction": ["srd52:a", "srd52:d"],
+        })
+        out = search(rules_tool.lookup_rule("dnd5e", retriever_for=books, per_book=4),
+                     "opportunity attack", "disengage", "reaction")
+        ids = [p["section_id"] for p in out["passages"]]
+        assert ids == ["srd52:a", "srd52:b", "srd52:c", "srd52:d"]
+        assert {q for _, q in books.asked} == {"opportunity attack", "disengage", "reaction"}
+
+    def test_the_old_question_argument_still_works(self):
+        books = ByQuery({"how does grappling work": ["srd52:g"]})
+        out = ask(rules_tool.lookup_rule("dnd5e", retriever_for=books),
+                  "how does grappling work")
+        assert [p["section_id"] for p in out["passages"]] == ["srd52:g"]
+
+    def test_more_than_three_searches_are_cut_and_blanks_dropped(self):
+        books = ByQuery({})
+        search(rules_tool.lookup_rule("dnd5e", retriever_for=books),
+               "a", "  ", "b", "c", "d")
+        assert {q for _, q in books.asked} == {"a", "b", "c"}
+
+    def test_a_lookup_with_no_search_is_an_error(self):
+        out = search(rules_tool.lookup_rule("dnd5e", retriever_for=Books({})), " ")
+        assert "error" in out
+
+    def test_the_eval_scores_the_same_merge_the_tool_returns(self):
+        books = ByQuery({"x": ["srd52:a", "srd52:b"], "y": ["srd52:b", "srd52:c"]})
+        out = search(rules_tool.lookup_rule("dnd5e", retriever_for=books), "x", "y")
+        merged = rules_tool.searched(books("srd52"), ["x", "y"], limit=3)
+        assert list(merged.section_ids) == [p["section_id"] for p in out["passages"]]
 
 
 class TestRoll:
