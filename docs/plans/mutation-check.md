@@ -2,7 +2,7 @@
 
 **2026-12-08.** Goal: prove that the tests behind the player-visibility rules, the sign-in gate and the "death waits for Seth's OK" rule would fail if any one of those guards were deleted, and keep proving it.
 
-Deeper prompt: ran (automatic, in the thread "Add mutation checks for guards"). Doc: https://claude.ai/artifact/DME4JWnUbrNU4pFT1Rc1Zq
+Status: built in PR 60 (48 guards, all killed in CI). Deeper prompt: ran (automatic, in the thread "Add mutation checks for guards"). Doc: https://claude.ai/artifact/DME4JWnUbrNU4pFT1Rc1Zq
 
 ## Locked decisions (Seth, 2026-12-08)
 

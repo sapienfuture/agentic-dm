@@ -238,3 +238,35 @@ async def test_a_damage_call_to_zero_is_proposed_not_written(sessions):
     assert _sheet()["hp_current"] == 33
     assert out["events"][1]["status"] == "proposed"
     assert out["pending"][0]["id"] == out["events"][1]["id"]
+
+
+def _recording_change_sheet(seen):
+    """`solo_gm.tools_for`, with change_sheet's replies to the GM kept in `seen`."""
+    original = solo_gm.tools_for
+
+    def spy(play):
+        tools = original(play)
+        for tool in tools:
+            if tool.name == "change_sheet":
+                def recording(arguments, handler=tool.handler):
+                    out = handler(arguments)
+                    seen.append(json.loads(out))
+                    return out
+
+                object.__setattr__(tool, "handler", recording)
+        return tools
+
+    return spy
+
+
+@pytest.mark.neo4j
+@pytest.mark.asyncio
+async def test_the_gm_is_told_a_death_change_waits_for_the_players_ok(sessions, monkeypatch):
+    seen = []
+    monkeypatch.setattr(solo_gm, "tools_for", _recording_change_sheet(seen))
+    await _turn(sessions["age"], "The ogre hits.", ("change_sheet", {
+        "pc": "Alyssa", "changes": [{"field": "hp_current", "delta": -40}],
+        "why": "ogre club"}))
+    assert "applied" not in seen[0]
+    assert seen[0]["proposed"] and seen[0]["waits_for_ok"]
+    assert _sheet()["hp_current"] == 33

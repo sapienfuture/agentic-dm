@@ -306,3 +306,73 @@ class TestTheAliasHoldsAtTheFarEnd:
         assert "Rahadin" not in str(row["connections"])
         assert "The Dusk Elf" in {c["from"] for c in row["connections"]}
         assert "The Dusk Elf" in {c["to"] for c in row["connections"]}
+
+
+class TestEveryGuardHasATest:
+    """Guards the mutation check found no test depending on (tools/mutation)."""
+
+    OTHER = f"{PREFIX}-other"
+
+    @pytest.fixture
+    def other_table(self, graph):
+        """A second table in the same graph: its grants are not this one's."""
+        graph.run("CREATE (:Campaign {slug:$o, name:'Other', campaign:$o})",
+                  {"o": self.OTHER}).consume()
+        yield self.OTHER
+        graph.run("MATCH (c:Campaign {slug:$o}) DETACH DELETE c", {"o": self.OTHER}).consume()
+
+    def _seeds(self, graph, slug=SLUG):
+        return sorted(graph.execute_read(lambda tx: visibility.visible_ids(tx, slug=slug)))
+
+    def test_an_unseated_or_player_reader_is_in_the_player_chair(self, graph):
+        assert visibility.audience(graph, slug=SLUG, reader="stranger") == visibility.PLAYER
+        assert visibility.audience(graph, slug=SLUG, reader="ana") == visibility.PLAYER
+
+    def test_the_dms_audit_lists_only_this_tables_grants(self, graph, other_table):
+        graph.execute_write(lambda tx: visibility.reveal(tx, slug=other_table, target=SECRET))
+        _reveal(graph, STRAHD)
+        found = graph.execute_read(lambda tx: visibility.revealed(tx, slug=SLUG))
+        assert [r["id"] for r in found] == [STRAHD]
+
+    def test_concealing_one_thing_leaves_the_rest(self, graph):
+        _reveal(graph, STRAHD)
+        _reveal(graph, KNOWN)
+        assert graph.execute_write(lambda tx: visibility.conceal(
+            tx, slug=SLUG, target=STRAHD)) == 1
+        assert self._seeds(graph) == [KNOWN]
+
+    def test_concealing_here_leaves_another_tables_grant(self, graph, other_table):
+        graph.execute_write(lambda tx: visibility.reveal(tx, slug=other_table, target=STRAHD))
+        _reveal(graph, STRAHD)
+        graph.execute_write(lambda tx: visibility.conceal(tx, slug=SLUG, target=STRAHD))
+        assert self._seeds(graph, other_table) == [STRAHD]
+
+    def test_an_edge_from_something_unrevealed_does_not_appear(self, graph):
+        """Strahd HUNTS Ireena: with only Ireena revealed, her card has no
+        incoming edge naming him."""
+        _reveal(graph, IREENA)
+        card = _card(graph, "ana", IREENA)
+        assert card["connections"] == []
+        assert "Strahd" not in str(card)
+
+    def _scene(self, graph):
+        return graph.execute_read(lambda tx: visibility.section_for(
+            tx, slug=SLUG, reader="ana", section_id=KNOWN,
+            dm_query="RETURN 1", dm_params={}))
+
+    def test_a_revealed_scene_does_not_name_an_unrevealed_figure(self, graph):
+        _reveal(graph, KNOWN)
+        row = self._scene(graph)
+        assert STRAHD not in {m["entity_id"] for m in row["mentions"]}
+        assert "Strahd" not in str(row)
+
+    def test_a_scenes_connection_needs_its_far_end_revealed(self, graph):
+        graph.run(
+            "MATCH (i:Entity {id:$i}), (sec:Section {id:$sec}) "
+            "CREATE (m:Mention {id:$m})-[:REFERS_TO]->(i) "
+            "CREATE (m)-[:IN_SECTION]->(sec)",
+            {"i": IREENA, "sec": KNOWN, "m": f"{IREENA}@{KNOWN}"}).consume()
+        _reveal(graph, KNOWN)
+        _reveal(graph, STRAHD)
+        row = self._scene(graph)
+        assert "Ireena" not in str(row)

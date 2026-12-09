@@ -1,0 +1,286 @@
+# The guards that must stay tested, for tools/mutation/mutation_check.py.
+#
+# Each guard is a piece of a source file (`find`, exact text that appears once) and
+# what to put in its place (`replace`; left out, the text is removed and its line
+# breaks kept). The checker makes that one change in a scratch copy, runs the target's
+# tests, and expects them to fail (KILLED).
+#
+# THIS LIST ONLY GROWS (CONSTRAINTS.md). A guard on main's copy that is missing here
+# fails tests/test_guards; when the guarded code is really gone, move the guard's name
+# under `retired:` with a reason, in the PR that removes the code.
+#
+# CI's `mutation` job runs a target when a PR changes its source or one of its tests,
+# and every target when the checker or this list changes.
+
+targets:
+  # Player visibility: what a player may see, and what a model may be seeded with.
+  - name: player view (reader)
+    source: backend/player/reader.py
+    tests:
+      - tests/test_player/test_visibility.py
+      - tests/test_player/test_log.py
+      - tests/test_player/test_rulebooks.py
+      - tests/test_player/test_access_gate.py
+      - tests/test_player/test_gated_routes.py
+    guards:
+      - name: entity_for gives the DM query only to the DM chair
+        find: |-
+          is which rows exist, and that belongs in the pattern.
+              """
+              if is_dm_chair(tx, slug=slug, reader=reader):
+        replace: |-
+          is which rows exist, and that belongs in the pattern.
+              """
+              if True:
+      - name: section_for gives the DM query only to the DM chair
+        find: |-
+          """One section's prose, if this reader has been given it."""
+              if is_dm_chair(tx, slug=slug, reader=reader):
+        replace: |-
+          """One section's prose, if this reader has been given it."""
+              if True:
+      - name: audience seats an unknown reader as a player
+        find: return DM if is_dm_chair(tx, slug=slug, reader=reader) else PLAYER
+        replace: return DM
+      - name: may_see asks access.may_read
+        find: return may_read(tx, slug=slug, reader=reader, target=target)
+        replace: return True
+      - name: visible_ids seeds only what this table was shown
+        find: |-
+          MATCH (:Campaign {slug:$slug})-[:REVEALED]->(t)
+          RETURN collect(t.id) AS ids
+        replace: |-
+          MATCH (t) WHERE t:Entity OR t:Section
+          RETURN collect(t.id) AS ids
+      - name: revealed lists this table's grants only
+        find: |-
+          MATCH (:Campaign {slug:$slug})-[g:REVEALED]->(t)
+          RETURN t.id AS id, coalesce(t.name, t.heading) AS name,
+        replace: |-
+          MATCH (:Campaign)-[g:REVEALED]->(t)
+          RETURN t.id AS id, coalesce(t.name, t.heading) AS name,
+      - name: conceal takes back only the named target
+        find: |-
+          -[g:REVEALED]->(t) WHERE t.id = $target
+          DELETE g
+        replace: |-
+          -[g:REVEALED]->(t)
+          DELETE g
+      - name: conceal takes back only this table's grant
+        find: |-
+          MATCH (:Campaign {slug:$slug})-[g:REVEALED]->(t) WHERE t.id = $target
+        replace: |-
+          MATCH (:Campaign)-[g:REVEALED]->(t) WHERE t.id = $target
+      - name: player entity must be revealed or from a rulebook
+        find: |-
+          WHERE (c)-[:REVEALED]->(e) OR """ + public_clause("e") + """
+      - name: player entity's quotes come from revealed sections only
+        find: |-
+          WHERE (c)-[:REVEALED]->(sec) OR """ + public_clause("sec") + """
+      - name: player entity's outgoing connections need a revealed far end
+        find: |-
+          AND ((c)-[:REVEALED]->(far) OR """ + public_clause("far") + """)
+      - name: player entity's incoming connections need a revealed near end
+        find: |-
+          AND ((c)-[:REVEALED]->(near) OR """ + public_clause("near") + """)
+      - name: player entity carries the alias, not the true name
+        find: |-
+          CASE WHEN coalesce(g.as_name, '') <> '' THEN g.as_name ELSE e.name END
+                   AS name,
+        replace: |-
+          e.name AS name,
+      - name: player entity hides the DM's invented note
+        find: null AS invented,
+        replace: e.invented AS invented,
+      - name: player section must be revealed or from a rulebook
+        find: |-
+          WHERE (c)-[:REVEALED]->(s) OR """ + public_clause("s") + """
+      - name: player section names only revealed entities
+        find: |-
+          WHERE (c)-[:REVEALED]->(named) OR """ + public_clause("named") + """
+      - name: player section's connections need a revealed far end
+        find: |-
+          WHERE ((c)-[:REVEALED]->(far) OR """ + public_clause("far") + """)
+            AND
+        replace: |-
+          WHERE true
+            AND
+
+  - name: player answers (retrieval)
+    source: backend/player/retrieval.py
+    tests:
+      - tests/test_player/test_retrieval.py
+      - tests/test_player/test_rulebooks.py
+    guards:
+      - name: anchors only on revealed or rulebook entities
+        find: |-
+          WHERE (c)-[:REVEALED]->(e) OR """ + public_clause("e") + """
+          WITH c, e,
+        replace: |-
+          WITH c, e,
+      - name: a granted alias replaces the true name as a form
+        find: THEN [g.as_name]
+        replace: THEN [g.as_name, e.name] + aliases
+      - name: passages come from revealed or rulebook sections only
+        find: |-
+          WHERE (c)-[:REVEALED]->(s) OR """ + public_clause("s") + """
+          MATCH (e:Entity)
+        replace: |-
+          MATCH (e:Entity)
+      - name: passages name only revealed or rulebook entities
+        find: |-
+          AND ((c)-[:REVEALED]->(e) OR """ + public_clause("e") + """)
+      - name: word search reads revealed or rulebook sections only
+        find: |-
+          WHERE (c)-[:REVEALED]->(s) OR """ + public_clause("s") + """
+          WITH c, s, toLower
+        replace: |-
+          WITH c, s, toLower
+
+  # Sign-in gate: who may read the API at all.
+  - name: sign-in gate (auth)
+    source: backend/api/auth.py
+    tests:
+      - tests/test_api/test_auth.py
+      - tests/test_api/test_access.py
+      - tests/test_player/test_access_gate.py
+      - tests/test_player/test_gated_routes.py
+    guards:
+      - name: readers refuses a malformed ACCESS_TOKENS
+        find: 'if raw and not found:'
+        replace: 'if False:'
+      - name: identify refuses a token when the graph fails
+        find: |-
+          except Exception:
+                  logger.exception("could not check an account token against the graph; refusing it")
+        replace: |-
+          except ZeroDivisionError:
+                  logger.exception("could not check an account token against the graph; refusing it")
+      - name: a failed account read is remembered
+        find: |-
+          _PRIME_FAILED = True
+                  logger.exception
+        replace: |-
+          logger.exception
+      - name: gated retries an unprimed account cache
+        find: 'if not _PRIMED:'
+        replace: 'if False:'
+      - name: gated closes when reader tokens are set
+        find: 'if readers():'
+        replace: 'if False:'
+      - name: gated fails closed when the account read failed
+        find: 'if _PRIME_FAILED:'
+        replace: 'if False:'
+      - name: gated closes when accounts exist
+        find: return _ACCOUNTS_EXIST
+        replace: return False
+      - name: require_reader is open only when nothing is gated
+        find: 'if not gated():'
+        replace: 'if True:'
+      - name: require_reader 401s without a bearer token
+        find: 'if scheme.lower() != "bearer" or not token:'
+        replace: 'if False:'
+      - name: require_reader 401s an unknown token
+        find: |-
+          if not who:
+                  raise HTTPException(status_code=401
+        replace: |-
+          if False:
+                  raise HTTPException(status_code=401
+
+  - name: sign-in gate (ReaderGate)
+    source: backend/api/main.py
+    tests:
+      - tests/test_api/test_auth.py
+      - tests/test_api/test_access.py
+      - tests/test_player/test_access_gate.py
+      - tests/test_player/test_gated_routes.py
+    guards:
+      - name: ReaderGate lets through only when nothing is gated
+        find: 'if not await run_in_threadpool(auth.gated):'
+        replace: 'if False:'
+      - name: ReaderGate skips the token only on open paths
+        find: 'if path in OPEN_PATHS or path.startswith("/invite/"):'
+        replace: 'if path in OPEN_PATHS or path.startswith("/"):'
+      - name: ReaderGate reads only a bearer token
+        find: 'if scheme.lower() == "bearer":'
+        replace: 'if True:'
+      - name: ReaderGate lets through only a known reader
+        find: |-
+          if who:
+                      # Stash who it is
+        replace: |-
+          if True:
+                      # Stash who it is
+
+  # Death waits for the player's OK (Seth, 2026-12-08), in both game systems.
+  - name: death waits for an OK (13th Age 2e)
+    source: backend/system/thirteenth_age.py
+    tests:
+      - tests/test_system/test_play_rules.py
+    guards:
+      - name: a drop to 0 HP or below waits
+        find: 'if field == "hp_current" and sheet.drops_to(before, after, 0):'
+        replace: 'if False:'
+      - name: a killing Skull waits
+        find: 'if field == "skulls" and sheet.reaches(before, after, _DEATH_SKULLS):'
+        replace: 'if False:'
+      - name: dying or dead waits
+        find: 'if field == "conditions" and (word := sheet.gains(before, after, _DEATH_WORDS)):'
+        replace: 'if False:'
+
+  - name: death waits for an OK (D&D 5e)
+    source: backend/system/dnd5e.py
+    tests:
+      - tests/test_system/test_play_rules.py
+    guards:
+      - name: a drop to 0 HP waits
+        find: 'if field == "hp_current" and sheet.drops_to(before, after, 0):'
+        replace: 'if False:'
+      - name: a third failed death save waits
+        find: 'if field == "saves_fail" and sheet.reaches(before, after, _DEATH_SAVES_FAILED):'
+        replace: 'if False:'
+      - name: dying or dead waits
+        find: 'if field == "conditions" and (word := sheet.gains(before, after, _DEATH_WORDS)):'
+        replace: 'if False:'
+
+  - name: death waits for an OK (solo changes)
+    source: backend/campaign/solo_changes.py
+    tests:
+      - tests/test_campaign/test_solo_log.py
+      - tests/test_api/test_solo_routes.py
+    guards:
+      - name: a change that needs an OK is proposed, not applied
+        find: '"status": "proposed" if why_ok else "applied"'
+        replace: '"status": "applied"'
+      - name: a proposed change is not written to the sheet
+        find: 'if not why_ok:'
+        replace: 'if True:'
+      - name: accept takes only a change still waiting
+        find: |-
+          first, latest = _fate(all_changes, change_id)
+              if latest["status"] != "proposed":
+        replace: |-
+          first, latest = _fate(all_changes, change_id)
+              if False:
+      - name: accept refuses when the sheet moved since
+        find: 'if sheet[name] != d["from"]:'
+        replace: 'if False:'
+      - name: reject takes only a change still waiting
+        find: |-
+          first, latest = _fate(_changes(tx, session_id), change_id)
+              if latest["status"] != "proposed":
+        replace: |-
+          first, latest = _fate(_changes(tx, session_id), change_id)
+              if False:
+
+  - name: death waits for an OK (DM sheet tool)
+    source: backend/agents/sheet_tool.py
+    tests:
+      - tests/test_agents/test_sheet_tool.py
+    guards:
+      - name: the DM is told a proposed change waits for the player's OK
+        find: 'if event["status"] == "proposed":'
+        replace: 'if False:'
+
+retired: []
