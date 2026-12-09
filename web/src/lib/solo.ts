@@ -62,7 +62,15 @@ interface TurnEvent extends EventBase {
   /** Quotes the server checked against a section its lookup returned this turn,
    *  with the book's own words (`slice`). Absent on turns from before it sent them. */
   quotes?: VerifiedQuote[]
+  /** The GM's `make_ruling` calls: what it decided with no book behind it. */
+  rulings?: Ruling[]
   replied_at: string | null
+}
+
+/** A call the GM made that no book makes; drawn as invented (§6). */
+export interface Ruling {
+  ruling: string
+  reason: string
 }
 
 /** A quote the server verified: the one section id whose text holds it, the
