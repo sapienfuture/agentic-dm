@@ -3,6 +3,7 @@
     uv run python -m backend.scripts.eval_solo_scene [--scene evals/solo-13th-age.yaml]
     uv run python -m backend.scripts.eval_solo_scene --scene evals/solo-13th-age-battle.yaml
     uv run python -m backend.scripts.eval_solo_scene --scene evals/solo-13th-age-tactics.yaml
+    uv run python -m backend.scripts.eval_solo_scene --scene evals/solo-13th-age-monsters.yaml
     uv run python -m backend.scripts.eval_solo_scene --estimate
 
 The scene is a YAML file of player turns. Each carries the stand-in model's reply and tool
@@ -11,6 +12,10 @@ placeholders). It runs on the stand-in model (`backend/model/fake.py`), which co
 against the test Neo4j (port 7688): the table it makes is cleaned before and after, and
 the development database (7687) is refused. Exit 0 when every expectation held and the
 reconcile check found nothing.
+
+A turn may list `dice`: each die the turn rolls, in order, takes the next value, so the scene
+picks its natural rolls (a foe's attack included). A scene's `bestiary` lists the invented stat
+blocks `add_foe` finds, in place of the local cache. Both are for scripted scenes only.
 
 A file with `scenarios` instead of `turns` is a tactics set: each scenario is played on a
 fresh table and reconciled, then the foes' logged intents are counted against the file's
@@ -24,9 +29,12 @@ waits for Seth's go on that estimate.
 
 from __future__ import annotations
 
+import json
 import random
 import re
 import sys
+import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from unittest.mock import patch
@@ -44,6 +52,7 @@ from backend.core.database import neo4j_session
 from backend.model import fake
 from backend.model.fake import Reply
 from backend.scripts._common import script_parser
+from backend.system import dice, thirteenth_age
 from backend.system.dice import roll
 
 SCENE = Path(__file__).resolve().parents[2] / "evals" / "solo-13th-age.yaml"
@@ -88,6 +97,24 @@ class TacticsReport:
 
 def load(path: Path = SCENE) -> dict:
     return yaml.safe_load(Path(path).read_text())
+
+
+class Scripted:
+    """Stands in for `random` in a turn that lists its `dice`: each die rolled takes the next
+    value, so a scene picks its natural rolls. A value that doesn't fit its die is refused."""
+
+    def __init__(self, values: list[int]):
+        self.values = list(values)
+        self.problems: list[str] = []
+
+    def randint(self, low: int, high: int) -> int:
+        if not self.values:
+            self.problems.append(f"a d{high} was rolled after the scripted dice ran out")
+            return high
+        value = int(self.values.pop(0))
+        if not low <= value <= high:
+            self.problems.append(f"scripted die {value} doesn't fit a d{high}")
+        return value
 
 
 # --- placeholders ---------------------------------------------------------------------
@@ -254,7 +281,16 @@ class _Scene:
         reply = _resolve(step["reply"], totals, {**after, **later})
         fake.script(Reply(str(reply), calls=tuple(
             (c["tool"], _resolve(c["args"], totals, after, ids=ids)) for c in calls)))
-        got = self.post("turn", {"session": session, "message": step["say"]})
+        scripted = Scripted(step["dice"]) if step.get("dice") else None
+        if scripted is None:
+            got = self.post("turn", {"session": session, "message": step["say"]})
+        else:
+            with patch.object(dice, "random", scripted):
+                got = self.post("turn", {"session": session, "message": step["say"]})
+            for problem in scripted.problems:
+                self.fail(n, problem)
+            if scripted.values:
+                self.fail(n, f"{len(scripted.values)} scripted die(s) were never rolled")
         if got.status_code != 200:
             self.fail(n, f"the turn answered {got.status_code}: {got.text[:200]}")
             return
@@ -308,12 +344,19 @@ def _same(got: dict | None, want: dict | None) -> bool:
     return got is not None and want is not None and all(got.get(k) == v for k, v in want.items())
 
 
-def play(spec: dict) -> Report:
-    """Play the scene and reconcile it. `spec` is the YAML as loaded; a test may add turns."""
+def play(spec: dict, plant: Callable[[str], None] | None = None) -> Report:
+    """Play the scene and reconcile it. `spec` is the YAML as loaded; a test may add turns.
+    A scene's `bestiary` is the stat blocks `add_foe` finds. `plant`, for tests, is called
+    with the session id once the turns are played, to write bad log entries before the
+    reconcile."""
     _refuse_the_development_database()
     pc = _set_up(spec)
+    bestiary = tempfile.TemporaryDirectory()
     try:
-        with patch.object(settings, "model_auth", "fake"), \
+        cache = Path(bestiary.name) / "monsters.json"
+        cache.write_text(json.dumps({"monsters": spec.get("bestiary") or []}))
+        with patch.object(thirteenth_age, "BESTIARY", cache), \
+                patch.object(settings, "model_auth", "fake"), \
                 patch.object(auth, "readers", lambda: {"x": "owner"}), \
                 patch.object(auth, "identify", lambda token: TOKENS.get(token, "")):
             fake.reset()
@@ -330,6 +373,8 @@ def play(spec: dict) -> Report:
             scene.report.session = session
             for n, step in enumerate(spec["turns"], start=1):
                 scene.turn(n, step, session)
+            if plant is not None:
+                plant(session)
             with neo4j_session() as db:
                 scene.report.mismatches = db.execute_read(
                     lambda tx: solo_reconcile.reconcile(tx, session_id=session))
@@ -340,6 +385,7 @@ def play(spec: dict) -> Report:
             fake.reset()
         return scene.report
     finally:
+        bestiary.cleanup()
         _tear_down()
 
 
