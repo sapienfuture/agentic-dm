@@ -144,6 +144,12 @@ jobs:
         env:
           PYTHONPATH: tools/ci
           COVERAGE_FILE: coverage-shard-${{ matrix.group }}.dat
+      - name: This shard's test timings, in the log (the `test-durations` artifact has them all)
+        if: always()
+        run: >-
+          python3 -c "import json; r = json.load(open('shard-report-${{ matrix.group }}.json'));
+          d = json.load(open('durations-${{ matrix.group }}.json'));
+          print(*(f'{d[t]:.3f} {t}' for t in r['ran'] if t in d), sep=chr(10))"
       - name: The twelve invariants
         # These are the things that must be true of the graph itself. They pass
         # trivially on an empty database, which is the point: if a test leaves
