@@ -13,8 +13,8 @@ Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 impo
 | Need | What it means | Owner area | Guard test |
 |---|---|---|---|
 | N1 rules lookup | Quote an exact rule from Seth's own books; canon reads books only, a campaign's material is laid over it from campaign (`campaign/overlay.py`) | canon (srd, passage, lookup) | `evals/canon-questions.yaml` (adventure retrieval; a rulings eval is milestone 1) |
-| N2 solo DM | Play a solo game with Claude as DM: the GM's play tools (`sheet_tool`: logged `roll`, `change_sheet`, `escalation`) and `solo_gm`, which rebuilds the GM from the saved log; routes in `api/routes/solo.py` | agents, api | `tests/test_agents/test_sheet_tool.py`, `tests/test_api/test_solo_routes.py` |
-| N3 campaign memory | Sessions, characters and each character's sheet change log, the solo play log (`solo_log`: turns, rolls, battles; `solo_changes`: sheet changes, accept, reject, undo), what was told | campaign | `tests/test_campaign` |
+| N2 solo DM | Play a solo game with Claude as DM: the GM's play tools (`sheet_tool`: logged `roll`, `change_sheet`, `escalation`) and `solo_gm`, which rebuilds the GM from the saved log; routes in `api/routes/solo.py` | agents, api | `tests/test_agents/test_sheet_tool.py`, `tests/test_api/test_solo_routes.py`, `tests/test_campaign/test_solo_scene.py` (the scripted scene, `evals/solo-13th-age.yaml`) |
+| N3 campaign memory | Sessions, characters and each character's sheet change log, the solo play log (`solo_log`: turns, rolls, battles; `solo_changes`: sheet changes, accept, reject, undo; `solo_reconcile`: the GM's words against the roll log and the sheet), what was told | campaign | `tests/test_campaign` |
 | N4 book to canon | Turn a book into searchable canon | canon | `tests/test_canon` |
 | N5 who sees what | Who may see or change what (DM, player, owner) | access | `tests/test_player`, `tests/test_api/test_campaign_ownership.py` (partial) |
 | N6 play screen | Chat, sheet, dice, map | web, through api | web vitest, `web/scripts/design-map.test.mjs` |
