@@ -8,6 +8,10 @@ from fastapi.testclient import TestClient
 
 from backend.api.routes import lab
 from backend.canon.retrieval import PATH_GRAPH, Anchor, Passage, Retrieval
+from backend.core.config import settings
+from backend.core.database import neo4j_session
+from backend.core.pricing import Usage
+from backend.model import fake
 
 
 def a_retrieval() -> Retrieval:
@@ -76,15 +80,11 @@ def client(monkeypatch):
     monkeypatch.setattr("backend.api.routes.lab.CampaignRetriever", fake_retriever)
 
     completions = FakeCompletions("an answer")
-    real_init = lab.DMAgent.__init__
-
-    def patched(self, *a, **kw):
-        # The model comes in at the network edge, so building needs no key.
-        kw.setdefault("client", SimpleNamespace(chat=SimpleNamespace(completions=completions)))
-        real_init(self, *a, **kw)
-
-    monkeypatch.setattr(lab.DMAgent, "__init__", patched)
-    # Helper jobs (generate, expand) ask the front door; here it answers with the same fake.
+    # The DM asks the front door, which the suite points at the stand-in Claude.
+    fake.answer_by_default(
+        fake.Reply("an answer", usage=Usage(input_tokens=1000, output_tokens=100))
+    )
+    # Helper jobs (generate, expand) ask through the chat shim; here a recorded fake.
     monkeypatch.setattr(
         lab, "chat_client",
         lambda: SimpleNamespace(chat=SimpleNamespace(completions=completions)),
@@ -94,7 +94,12 @@ def client(monkeypatch):
 
     test_client = TestClient(app)
     test_client.completions = completions
-    return test_client
+    yield test_client
+    # The chat route saves the lab session's memory to the real test graph. Left
+    # behind under a campaign no test created, it breaks the invariant that every
+    # node's campaign exists -- seen once the suite ran in shards.
+    with neo4j_session() as session:
+        session.run("MATCH (m:SessionMemory {id: 'lab'}) DETACH DELETE m").consume()
 
 
 class TestConfig:
@@ -108,11 +113,16 @@ class TestConfig:
 
         assert client.get("/api/lab/config").json()["default_model"] == settings.model_dm
 
-    def test_a_claude_model_name_still_reaches_the_dm_on_its_own_provider(self, client):
-        from backend.core.config import settings
-
+    def test_the_claude_model_name_the_web_sends_back_reaches_the_dm(self, client):
         client.post("/api/lab/chat", json={"message": "hi", "model": settings.model_dm})
-        assert client.completions.calls[-1]["model"] == settings.openai_model
+        assert fake.requests[-1].model == settings.model_dm
+
+    def test_an_old_non_claude_name_from_the_page_falls_back_to_the_dm_model(self, client):
+        body = client.post(
+            "/api/lab/chat", json={"message": "hi", "model": "gpt-4o-mini"}
+        ).json()
+        assert fake.requests[-1].model == settings.model_dm
+        assert body["model"] == settings.model_dm
 
     def test_it_offers_the_generation_kinds(self, client):
         assert set(client.get("/api/lab/config").json()["kinds"]) == {
@@ -127,26 +137,23 @@ class TestConfig:
 class TestChat:
     def test_an_answer_comes_back_with_its_cost_and_its_retrieval(self, client):
         body = client.post(
-            "/api/lab/chat", json={"message": "Who drinks here?", "model": "gpt-4o-mini"}
+            "/api/lab/chat", json={"message": "Who drinks here?", "model": settings.model_dm}
         ).json()
         assert body["message"] == "an answer"
         assert body["usage"] == {"input": 1000, "output": 100, "total": 1100}
-        assert body["cost"]["model"] == "gpt-4o-mini"
+        assert body["cost"]["model"] == settings.model_dm
         assert body["retrieval"]["path"] == "graph"
 
     def test_the_chosen_model_is_the_one_called(self, client):
-        client.post("/api/lab/chat", json={"message": "hi", "model": "gpt-4o"})
-        assert client.completions.calls[-1]["model"] == "gpt-4o"
+        client.post("/api/lab/chat", json={"message": "hi", "model": settings.model_helper})
+        assert fake.requests[-1].model == settings.model_helper
 
     def test_withholding_proposed_edges_keeps_them_out_of_the_prompt(self, client):
         client.post(
             "/api/lab/chat",
             json={"message": "hi", "depth": {"include_proposed": False}},
         )
-        sent = "\n".join(
-            m["content"] for m in client.completions.calls[-1]["messages"]
-            if m["role"] == "system"
-        )
+        sent = fake.requests[-1].system
         assert "Arik -SEEKS-> Ireena" not in sent
 
     def test_but_the_report_still_says_they_existed(self, client):
@@ -301,6 +308,21 @@ class TestDraftCardsReachTheReader:
         monkeypatch.setattr(lab.DMAgent, "process_message", fake)
         body = client.post("/api/lab/chat", json={"message": "make a scene"}).json()
         assert body["generations"] == [card]
+
+    def test_the_route_carries_check_failures_and_rolls(self, client, monkeypatch):
+        """A failed citation or roll check is shown, never left in a server log."""
+        finding = {"check": "roll", "detail": "writes '1d20 = 4', which no roll call made"}
+        rolled = {"type": "dice", "result": {"expression": "1d20", "total": 4}}
+
+        async def fake(self, *a, **kw):
+            from backend.agents.dm_agent import DMResponse
+
+            return DMResponse(message="m", checks=[finding], tool_results=[rolled])
+
+        monkeypatch.setattr(lab.DMAgent, "process_message", fake)
+        body = client.post("/api/lab/chat", json={"message": "attack"}).json()
+        assert body["checks"] == [finding]
+        assert body["tool_results"] == [rolled]
 
     def test_it_is_present_and_empty_on_an_ordinary_turn(self):
         """Absent and empty are different answers; the field is always sent."""

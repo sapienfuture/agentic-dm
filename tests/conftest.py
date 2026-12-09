@@ -200,7 +200,19 @@ def _deselect_speech_local(config, items):
         items[:] = [item for item in items if item not in gone]
 
 
-def pytest_collection_modifyitems(config, items):
+def _has_no_corpus(item, canon_loaded: bool) -> bool:
+    """A `private_books` test loads the owner's PDFs itself, so it needs them, not canon."""
+    if item.get_closest_marker("private_books"):
+        from pathlib import Path
+
+        from backend.system.thirteenth_age import RULE_DOCUMENTS
+
+        books = Path("data/books/13th-age-2e")
+        return not all((books / d.filename).exists() for d in RULE_DOCUMENTS.values())
+    return not canon_loaded
+
+
+def _collection_checks(config, items):
     """Skip the corpus tests when there is no corpus to read.
 
     THEY WERE PASSING BY ACCIDENT. The suite ran against the development
@@ -229,14 +241,20 @@ def pytest_collection_modifyitems(config, items):
             ).single()["n"]
     except Exception:
         loaded = 0
-    if loaded:
-        return
     skip = pytest.mark.skip(
-        reason=f"no canon in {settings.neo4j_uri}; these read an ingested book"
+        reason=f"no canon in {settings.neo4j_uri}, or the private PDFs are not in "
+        "data/books/; these read an ingested book"
     )
     for item in items:
-        if item.get_closest_marker("corpus"):
+        if item.get_closest_marker("corpus") and _has_no_corpus(item, bool(loaded)):
             item.add_marker(skip)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_collection_modifyitems(config, items):
+    """Run the checks first, so the CI shard report snapshots the collection after them."""
+    _collection_checks(config, items)
+    return (yield)
 
 
 @pytest.fixture
@@ -256,4 +274,4 @@ def graph():
         session.run(
             "MATCH (n:Entity) WHERE n.id STARTS WITH $p DETACH DELETE n",
             {"p": TEST_ID_PREFIX},
-        )
+        ).consume()

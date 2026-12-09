@@ -62,14 +62,14 @@ const contrast = (a: number[], b: number[]) => {
 const SOURCES = ['book', 'yours', 'table', 'invented'] as const
 
 /** Every surface a source or a word can land on. `overlay` is the strict case
- *  on paper: the body wash brightens toward white, the worst case for dark text. */
+ *  on the dark ground: it is the lightest step, so light text has least room. */
 const SURFACES = ['ground', 'surface', 'overlay'] as const
 
 /** The separation floor. Below about 20 a pair starts reading as one colour. */
 const SEPARATION = 25
 
-/** The contrast floor: WCAG AA, the trade of the light theme (paper hues bottom
- *  out near 5.4). Lowering it is not a fix; if a token fails, move the token. */
+/** The contrast floor: WCAG AA. Lowering it is not a fix; if a token fails,
+ *  move the token. */
 const TEXT_FLOOR = 4.5
 
 describe('the four source hues', () => {
@@ -107,7 +107,8 @@ describe('the four source hues', () => {
   })
 
   it('the ground ladder still climbs', () => {
-    // Elevation is lightness, running upward into white; steps must stay distinct.
+    // Elevation is lightness, climbing upward out of the dark green ground;
+    // steps must stay distinct.
     const steps = SURFACES.map((s) => luminance(token(s)))
     for (let i = 1; i < steps.length; i++) {
       expect(steps[i], `${SURFACES[i]} is not lighter than ${SURFACES[i - 1]}`).toBeGreaterThan(
@@ -116,8 +117,19 @@ describe('the four source hues', () => {
     }
   })
 
-  it('the theme is light, and says so', () => {
-    // A guard: every floor above assumes dark text on a pale ground.
-    expect(luminance(token('ground'))).toBeGreaterThan(luminance(token('ink')))
+  it('the theme is dark, and says so', () => {
+    // A guard: every floor above assumes parchment text on a dark green ground.
+    expect(luminance(token('ground'))).toBeLessThan(luminance(token('ink')))
+  })
+
+  it('gold chrome is seen on every surface and its fill carries ground-colored words', () => {
+    // The focus ring and selected tab must show; the primary button's label is
+    // set in the ground color on the gold fill.
+    for (const surface of SURFACES) {
+      const c = contrast(token('chrome'), token(surface))
+      expect(c, `chrome on ${surface} is ${c.toFixed(2)}`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+    }
+    const label = contrast(token('ground'), token('chrome'))
+    expect(label, `ground on chrome is ${label.toFixed(2)}`).toBeGreaterThanOrEqual(TEXT_FLOOR)
   })
 })

@@ -5,8 +5,11 @@ from pathlib import Path
 import guard_common as gc
 import vulture
 
-#: Functions a framework calls by decoration: FastAPI routes and pytest fixtures.
-IGNORE_DECORATORS = ["@router.*", "@app.*", "@pytest.fixture*", "@pytest_asyncio.fixture*"]
+#: Functions a framework calls by decoration: FastAPI routes, pytest fixtures, and pytest
+#: hooks marked `@pytest.hookimpl` (pytest calls every hook by name).
+IGNORE_DECORATORS = [
+    "@router.*", "@app.*", "@pytest.fixture*", "@pytest_asyncio.fixture*", "@pytest.hookimpl*",
+]
 
 #: Module-level names pytest reads.
 IGNORE_NAMES = ["pytestmark"]

@@ -1,6 +1,5 @@
 [
   "backend/agents/dm_agent.py::DMAgent._run_requested_generations",
-  "backend/agents/dm_agent.py::DMAgent._run_tool",
   "backend/campaign/homebrew.py::derive_edges",
   "backend/campaign/homebrew.py::expand",
   "backend/campaign/homebrew.py::rescan",

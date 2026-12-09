@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 #: `anchorable_forms` decides per entity. Book only: a caller's names come as `ExtraNames`.
 ALL_ALIASES = """
 MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity)
-WHERE e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book)
+WHERE e.plane = $plane AND ($books IS NULL OR any(p IN $books WHERE e.id STARTS WITH p))
 RETURN DISTINCT a.name AS name, e.id AS entity_id
 """
 
@@ -44,11 +44,16 @@ def book_prefix(book: str | None) -> str | None:
     return None if book is None else f"{book}:"
 
 
+def book_slugs(book: str | Sequence[str]) -> tuple[str, ...]:
+    """The books a retriever reads: one slug, or several that form one rule system."""
+    return (book,) if isinstance(book, str) else tuple(book)
+
+
 #: Which entities a surface form names. Several is legitimate; the ambiguity travels.
 BY_ALIAS = """
 MATCH (a:Alias)-[:ALIAS_OF]->(e:Entity)
 WHERE a.normalized = $normalized
-  AND e.plane = $plane AND ($book IS NULL OR e.id STARTS WITH $book)
+  AND e.plane = $plane AND ($books IS NULL OR any(p IN $books WHERE e.id STARTS WITH p))
 RETURN DISTINCT e.id AS id, e.name AS name, labels(e) AS labels, e.status AS node_status
 ORDER BY e.id
 """
@@ -58,7 +63,8 @@ ORDER BY e.id
 #: fact about the book, a score a guess about the question.
 SEARCH_SECTIONS = """
 CALL db.index.fulltext.queryNodes('section_text', $query) YIELD node AS s, score
-MATCH (:Book {slug:$book_slug})-[:HAS_CHAPTER]->(c:Chapter {plane:$plane})-[:HAS_SECTION]->(s)
+MATCH (b:Book)-[:HAS_CHAPTER]->(c:Chapter {plane:$plane})-[:HAS_SECTION]->(s)
+WHERE b.slug IN $book_slugs
 RETURN s.id AS section_id, s.heading AS section, s.index AS section_index,
        s.text AS text, c.slug AS chapter, c.index AS chapter_index, score
 ORDER BY score DESC
@@ -69,14 +75,18 @@ LIMIT $limit
 #: index spans every embedded book and the book filter applies after the search.
 SEARCH_SECTIONS_BY_MEANING = """
 CALL db.index.vector.queryNodes('section_embedding', $fetch, $vector) YIELD node AS s, score
-MATCH (:Book {slug:$book_slug})-[:HAS_CHAPTER]->(c:Chapter {plane:$plane})-[:HAS_SECTION]->(s)
+MATCH (b:Book)-[:HAS_CHAPTER]->(c:Chapter {plane:$plane})-[:HAS_SECTION]->(s)
+WHERE b.slug IN $book_slugs
 RETURN s.id AS section_id, s.heading AS section, s.index AS section_index,
        s.text AS text, c.slug AS chapter, c.index AS chapter_index, score
 ORDER BY score DESC
 LIMIT $limit
 """
 
-BOOK_EMBEDDED = "MATCH (b:Book {slug:$book_slug}) RETURN b.embedded = true AS embedded"
+BOOK_EMBEDDED = (
+    "MATCH (b:Book) WHERE b.slug IN $book_slugs "
+    "RETURN collect(coalesce(b.embedded, false)) AS flags"
+)
 
 VECTOR_FETCH = 200
 
@@ -428,18 +438,20 @@ class CanonRetriever:
         self,
         limit: int = DEFAULT_LIMIT,
         passage_width: str = WIDTH_SECTION,
-        book: str = "cos",
+        book: str | Sequence[str] = "cos",
         embeddings: bool | None = None,
         embedder: Embedder | None = None,
     ) -> None:
-        """`book` is the ONE book this retriever reads.
+        """`book` is the ONE book this retriever reads (or the several books of one rule
+        system, searched as one: 13th Age's two).
 
         Book scoping: a session reads one book, nothing blends them, and a question another
         book would answer gets nothing rather than something from the wrong world.
         """
         self.limit = limit
         self.passage_width = passage_width
-        self.book = book
+        self.books = book_slugs(book)
+        self.book = book if isinstance(book, str) else "+".join(self.books)
         #: `None` follows the settings switch; a bool overrides it (the eval scores both).
         self.embeddings = embeddings
         self._embedder = embedder
@@ -500,10 +512,11 @@ class CanonRetriever:
             try:
                 with self._session() as session:
                     row = session.run(
-                        "MATCH (b:Book {slug:$slug}) RETURN b.display_name AS title",
-                        {"slug": self.book},
+                        "MATCH (b:Book) WHERE b.slug IN $slugs "
+                        "RETURN collect(b.display_name) AS title",
+                        {"slugs": list(self.books)},
                     ).single()
-                self._title = (dict(row)["title"] if row else "") or self.book
+                self._title = (" & ".join(dict(row)["title"]) if row else "") or self.book
             except Exception:  # noqa: BLE001 - a title is not worth failing a question for
                 self._title = self.book
         return self._title
@@ -758,8 +771,8 @@ class CanonRetriever:
         on = settings.embeddings_enabled if self.embeddings is None else self.embeddings
         if not on:
             return []
-        flag = self._rows(session, BOOK_EMBEDDED)
-        if not (flag and flag[0]["embedded"]):
+        flags = self._rows(session, BOOK_EMBEDDED)
+        if not (flags and flags[0]["flags"] and all(flags[0]["flags"])):
             return []
         try:
             vector = (self._embedder or get_embedder()).embed_query(question)
@@ -957,15 +970,15 @@ class CanonRetriever:
     def _session(self):
         from backend.core.database import neo4j_session
 
-        return neo4j_session()
+        return neo4j_session(quiet=True)
 
     def _rows(self, session, query: str, params: dict | None = None) -> list[dict]:
         # `book` beside `plane`: which slice of the graph this reader may see.
         # Injected once, so no query can forget it.
         merged = {
             "plane": CANON_PLANE,
-            "book": book_prefix(self.book),
-            "book_slug": self.book,
+            "books": [book_prefix(b) for b in self.books],
+            "book_slugs": list(self.books),
             **(params or {}),
         }
         return [dict(record) for record in session.run(query, merged)]

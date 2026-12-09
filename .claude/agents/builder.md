@@ -17,11 +17,12 @@ You build exactly one approved piece for agentic-dm. Read `AGENTS.md` first and 
 - Retrieval, rules or DM-agent changes: run `rules-eval-check` and paste the before and after into the PR.
 - Before pushing, run targeted checks, not the whole suite (Seth, 2026-12-08): your red-then-green test, the test folders for the areas you touched, `uv run ruff check`, and the fast guards (`uv run pytest -q tests/test_guards -m "not ci_only"`); for web changes, from `web/`: `npx next typegen && npx tsc --noEmit`, `npx eslint src --max-warnings 0`, and vitest on the touched files. In a fresh clone run `uv sync --all-extras --dev` and `npm ci` (in `web/`) first.
 - CI is the gate: it runs the full suite against a real Neo4j on every PR. Push, mark ready, and hand back only when CI is green on your head sha. A red CI run is yours to fix.
+- Landing is the merge desk's (`dm-land`): once green and ready, the owning thread hands the PR to the desk and stops watching. Don't merge main in or re-run CI after another PR lands or main is fixed; only on a conflict or when the desk asks.
 - Rules, DM-agent, `backend/player/`, access or protected-action changes: run the `skeptic` agent via `doubt-driven-development` and put the verdict in the PR.
 - Commit as you go; push once the piece is ready, to your own `claude/*` branch. Open the PR as a **draft**, starting with the project's PR attribution lines. Never merge, auto-merge, add labels, force-push or push to `main`.
 - Paid runs over a whole book or corpus, deploys, access changes, and deleting campaign or canon data are not yours. List each under "Waiting on a go" and stop.
 - If CI fails in setup (install, network, runner, Neo4j service), don't re-run or push; check main, and if main failed the same way, tell the coordinator once and stop.
-- Stacked builds: when the brief names a green, unmerged parent PR, branch from the parent; when the parent merges, merge main in. Never rebase or force-push a pushed branch.
+- Stacked builds: when the brief names a green, unmerged parent PR, branch from the parent; when the parent lands, point the PR's base at main and hand it to the desk as it is. Never rebase or force-push a pushed branch.
 - Time box: when tuning or an experiment stalls short of its target, stop and hand back the honest score with options.
 - Default to one PR for the piece, not one per area.
 

@@ -16,7 +16,7 @@ from backend.api.auth import (
     OPEN_PATHS,
     MisconfiguredTokens,
 )
-from backend.api.routes import access, homebrew, lab, table
+from backend.api.routes import access, homebrew, lab, solo, table
 from backend.core.config import settings
 
 
@@ -138,6 +138,7 @@ app.add_middleware(
 app.include_router(lab.router, prefix="/api/lab", tags=["Agent Lab"])
 app.include_router(homebrew.router, prefix="/api/homebrew", tags=["Homebrew"])
 app.include_router(table.router, prefix="/api/table", tags=["Table"])
+app.include_router(solo.router, prefix="/api/solo", tags=["Solo"])
 # No prefix: these answer callers with no credential yet (see `access.py`).
 app.include_router(access.router)
 

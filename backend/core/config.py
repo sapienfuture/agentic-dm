@@ -37,10 +37,8 @@ class Settings(BaseSettings):
     model_dm: str = "claude-sonnet-5-5"
     model_helper: str = "claude-haiku-5-5"
 
-    # OpenAI: portraits, page vision, and the DM agent until it moves to Claude.
+    # OpenAI: portraits and page vision only; every text call is Claude's.
     openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
-    #: The portrait model; separate from `openai_model` (different price and failure).
     openai_image_model: str = "gpt-image-1"
     openai_embedding_model: str = "text-embedding-3-small"
     openai_vision_model: str = "gpt-4o"
@@ -49,6 +47,8 @@ class Settings(BaseSettings):
     local_embedding_model: str = "BAAI/bge-small-en-v1.5"  # MIT, 384 dims, ~70 MB, CPU
     local_embedding_dimensions: int = 384
     local_embedding_cache_dir: Path = data_dir / "models"
+    #: Section vectors kept between runs (CachedEmbedder); CI sets it. Unset: none.
+    embedding_vector_cache_dir: Path | None = None
     #: Off means names and word search only, exactly as before embeddings.
     embeddings_enabled: bool = True
 

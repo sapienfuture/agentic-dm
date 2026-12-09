@@ -61,24 +61,26 @@ def _clean(session) -> None:
     session.run(
         "MATCH (n:Entity) WHERE n.id STARTS WITH $prefix DETACH DELETE n",
         {"prefix": TEST_ID_PREFIX},
-    )
+    ).consume()
     for prefix in KEYED_ID_PREFIXES:
         session.run(
             "MATCH (n:Entity) WHERE n.id STARTS WITH $prefix DETACH DELETE n",
             {"prefix": prefix},
-        )
+        ).consume()
     session.run("MATCH (m:Mention) WHERE m.chapter_slug IN $slugs DETACH DELETE m",
-                {"slugs": SLUGS})
+                {"slugs": SLUGS}).consume()
     session.run("MATCH (s:Section) WHERE s.chapter_slug IN $slugs DETACH DELETE s",
-                {"slugs": SLUGS})
-    session.run("MATCH (c:Chapter) WHERE c.slug IN $slugs DETACH DELETE c", {"slugs": SLUGS})
-    session.run("MATCH (b:Book {slug:$slug}) DETACH DELETE b", {"slug": TEST_BOOK})
+                {"slugs": SLUGS}).consume()
+    session.run(
+        "MATCH (c:Chapter) WHERE c.slug IN $slugs DETACH DELETE c", {"slugs": SLUGS}
+    ).consume()
+    session.run("MATCH (b:Book {slug:$slug}) DETACH DELETE b", {"slug": TEST_BOOK}).consume()
     # An `:Alias` node is GLOBAL -- it is keyed on the surface form and nothing
     # else -- so it cannot be cleaned by an id prefix or a chapter. Orphans are
     # the honest scope: the entities above have just been DETACH DELETEd, so
     # every alias that named one now names nothing, and an alias naming nothing
     # is garbage whoever created it.
-    session.run("MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a")
+    session.run("MATCH (a:Alias) WHERE NOT (a)-[:ALIAS_OF]->() DETACH DELETE a").consume()
 
 
 SLUGS = [CHAPTER_A, CHAPTER_B]
@@ -489,7 +491,7 @@ class TestReplace:
                 "b": f"{TEST_ID_PREFIX}campaign-b",
                 "slug": CHAPTER_A,
             },
-        )
+        ).consume()
 
         write(graph, CHAPTER_A, [node("Crypt")], [], replace=True)
 
@@ -531,7 +533,7 @@ class TestReplace:
                 "pc_id": f"{TEST_ID_PREFIX}campaign-church",
                 "name": "the table's own church",
             },
-        )
+        ).consume()
 
         with pytest.raises(CampaignDataAttached):
             write(graph, CHAPTER_A, [node("Crypt")], [], replace=True)
@@ -1568,7 +1570,7 @@ class TestAliases:
         graph.run(
             "CREATE (e:Entity {id:$id, name:$name, plane:$plane})",
             {"id": stray, "name": named("Stray"), "plane": CANON_PLANE},
-        )
+        ).consume()
         write(graph, CHAPTER_A, [node("Church")], [])
         assert self._resolve(graph, named("Stray")) == {stray}
 
@@ -1585,7 +1587,7 @@ class TestAliases:
         graph.run(
             "CREATE (e:Entity {id:$id, name:$name, plane:$plane})",
             {"id": stray, "name": awkward, "plane": CANON_PLANE},
-        )
+        ).consume()
         write(graph, CHAPTER_A, [node("Church")], [])
         stored = graph.run(
             "MATCH (a:Alias {name:$name}) RETURN a.normalized AS n", {"name": awkward}
@@ -1780,7 +1782,7 @@ class TestAliases:
         graph.run(
             "CREATE (a:Alias {name:$name, normalized:$n})",
             {"name": bystander, "n": bystander.lower()},
-        )
+        ).consume()
         try:
             write(graph, CHAPTER_A, [node("Church")], [])
             write(graph, CHAPTER_A, [node("Crypt")], [], replace=True)
@@ -1789,7 +1791,7 @@ class TestAliases:
             ).single()["c"]
             assert survived == 1
         finally:
-            graph.run("MATCH (a:Alias {name:$name}) DETACH DELETE a", {"name": bystander})
+            graph.run("MATCH (a:Alias {name:$name}) DETACH DELETE a", {"name": bystander}).consume()
 
     def test_a_replaced_node_leaves_no_alias_behind_it(self, graph):
         """`DELETE n` is deliberately not `DETACH DELETE`, so a surviving
@@ -1834,7 +1836,7 @@ class TestAliases:
         write(graph, CHAPTER_A, [church], [])
         graph.run(
             "MATCH (a:Alias)-[r:ALIAS_OF]->(:Entity {id:$id}) DELETE r", {"id": church.id}
-        )
+        ).consume()
         still_named = graph.run(
             "MATCH (n:Entity {id:$id}) RETURN n.name AS name", {"id": church.id}
         ).single()["name"]
@@ -1892,6 +1894,6 @@ class TestAliases:
                 "name": named("Nameless"),
                 "plane": CANON_PLANE,
             },
-        )
+        ).consume()
         with pytest.raises(ValueError, match="carry no :Alias"):
             graph.execute_write(known_entities)

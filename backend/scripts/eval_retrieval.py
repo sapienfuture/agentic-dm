@@ -4,6 +4,7 @@
     uv run python -m backend.scripts.eval_retrieval --limit 3 --verbose
     uv run python -m backend.scripts.eval_retrieval --save evals/baselines/x.json
     uv run python -m backend.scripts.eval_retrieval --compare before.json after.json
+    uv run python -m backend.scripts.eval_retrieval --system 13th-age-2e
 
 Free and deterministic (no model runs), so `--compare` lists the questions
 that changed rather than an interval. Gold is section ids. `no-anchor` (needs
@@ -14,6 +15,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
+import time
 from pathlib import Path
 
 import yaml
@@ -46,7 +49,8 @@ def hit_path(result: Retrieval, gold: list[str]) -> str:
 def score(question: dict, result: Retrieval) -> dict:
     gold = list(question.get("sections") or [])
     retrieved = result.section_ids
-    hit = any(section_id in gold for section_id in retrieved)
+    # No gold means the books cannot answer it: right only when nothing comes back.
+    hit = any(section_id in gold for section_id in retrieved) if gold else not retrieved
     if gold:
         first_hit = bool(retrieved) and retrieved[0] in gold
         top3 = any(section_id in gold for section_id in retrieved[:3])
@@ -96,6 +100,12 @@ def summarize(rows: list[dict]) -> dict:
         "top3": sum(1 for r in rows if r.get("top3")) / total if total else 0.0,
         "no_anchor": [r["id"] for r in rows if not r["anchored"]],
         "anchored_but_missed": [r["id"] for r in rows if r["anchored"] and not r["hit"]],
+        # Wall time per lookup. The median is the typical wait, the slowest the worst.
+        "median_seconds": (
+            statistics.median(r["seconds"] for r in rows if "seconds" in r)
+            if any("seconds" in r for r in rows) else 0.0
+        ),
+        "slowest_seconds": max((r["seconds"] for r in rows if "seconds" in r), default=0.0),
         # How the question anchored, not which path answered.
         "by_path": {
             path: {
@@ -175,6 +185,8 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
     out.append(f"  MRR                  {summary['mrr']:.2f}")
     out.append(f"  first hit            {summary['first_hit']:.0%}")
     out.append(f"  top 3                {summary['top3']:.0%}")
+    out.append(f"  lookup median        {summary['median_seconds']:.3f}s")
+    out.append(f"  lookup slowest       {summary['slowest_seconds']:.3f}s")
     out.append("")
     out.append(f"  no anchor            {summary['no_anchor'] or '-'}")
     out.append(f"  anchored but missed  {summary['anchored_but_missed'] or '-'}")
@@ -196,6 +208,20 @@ def render(rows: list[dict], summary: dict, *, verbose: bool) -> str:
     return "\n".join(out)
 
 
+def system_books(key: str) -> tuple[str, ...]:
+    """The books of one game system, searched together as that system's rules."""
+    from backend.system import get_system
+
+    return tuple(doc.prefix for doc in get_system(key).RULE_DOCUMENTS.values())
+
+
+def system_questions(key: str) -> Path:
+    """Where a system keeps its eval, by its own module (the 5e default has none)."""
+    from backend.system import get_system
+
+    return getattr(get_system(key), "EVAL_QUESTIONS", DEFAULT_QUESTIONS)
+
+
 def book_of(question: dict) -> str:
     """Which book holds this question's answer, read off its gold section id prefix."""
     sections = question["sections"]
@@ -206,9 +232,13 @@ def book_of(question: dict) -> str:
     return str(first).split(":", 1)[0]
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--questions", type=Path, default=DEFAULT_QUESTIONS)
+    parser.add_argument("--questions", type=Path, default=None,
+                        help="default: the system's own set, else the adventure set")
+    parser.add_argument(
+        "--system", help="score every book of this game system as one rulebook, "
+                         "e.g. 13th-age-2e; the answer may be in any of them")
     parser.add_argument(
         "--limit", type=int, default=DEFAULT_LIMIT,
         help="passages per question; defaults to what the retriever ships with",
@@ -237,16 +267,48 @@ def main() -> int:
              "below this saved baseline (the CI gate)",
     )
     parser.add_argument(
+        "--max-median", type=float, metavar="SECONDS",
+        help="exit 1 if the median lookup took longer than this",
+    )
+    parser.add_argument(
+        "--max-slowest", type=float, metavar="SECONDS",
+        help="exit 1 if any single lookup took longer than this",
+    )
+    parser.add_argument(
         "--compare", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
         help="report what moved between two saved runs. Spends nothing and "
              "reads no graph.",
     )
-    args = parser.parse_args()
+    return parser
+
+
+def _print_by_book(rows: list[dict], questions: list[dict], books: list[str]) -> None:
+    """Per-book figures too: a mixed headline is comparable to neither book."""
+    if len(books) <= 1:
+        return
+    print()
+    print("  by book")
+    for book in books:
+        subset = [r for r, q in zip(rows, questions) if book_of(q) == book]
+        found = summarize(subset)
+        print(
+            f"    {book:8} {len(subset):3} questions   "
+            f"recall {found['recall_overall']:.0%} all, "
+            f"{found['recall_anchored']:.0%} anchored   "
+            f"anchored {found['anchored']}/{len(subset)}   "
+            f"MRR {found['mrr']:.2f}"
+        )
+
+
+def main() -> int:
+    args = _parser().parse_args()
 
     if args.compare:
         return _compare(*args.compare)
 
-    questions = yaml.safe_load(args.questions.read_text())["questions"]
+    questions_path = args.questions or (
+        system_questions(args.system) if args.system else DEFAULT_QUESTIONS)
+    questions = yaml.safe_load(questions_path.read_text())["questions"]
     if args.book:
         questions = [q for q in questions if book_of(q) == args.book]
         if not questions:
@@ -262,45 +324,59 @@ def main() -> int:
             return 1
         print(f"every gold id exists ({len(questions)} questions)")
 
-    rows = _run(questions, args.limit, args.embeddings)
+    rows = _run(questions, args.limit, args.embeddings,
+                system=system_books(args.system) if args.system else None)
     books = sorted({book_of(q) for q in questions})
     print(f"canon retrieval @ limit={args.limit}, {len(questions)} questions")
     print()
     print(render(rows, summarize(rows), verbose=args.verbose))
 
-    # Per-book figures too: a mixed headline is comparable to neither book.
-    if len(books) > 1:
-        print()
-        print("  by book")
-        for book in books:
-            subset = [r for r, q in zip(rows, questions) if book_of(q) == book]
-            found = summarize(subset)
-            print(
-                f"    {book:8} {len(subset):3} questions   "
-                f"recall {found['recall_overall']:.0%} all, "
-                f"{found['recall_anchored']:.0%} anchored   "
-                f"anchored {found['anchored']}/{len(subset)}   "
-                f"MRR {found['mrr']:.2f}"
-            )
+    _print_by_book(rows, questions, books)
     if args.save:
         _save(args.save, args.label, args.limit, questions, rows, books)
         print(f"\n  saved to {args.save}")
+    status = check_speed(rows, median_max=args.max_median, slowest_max=args.max_slowest)
     if args.check:
-        return check_baseline(args.check, rows)
-    return 0
+        status = check_baseline(args.check, rows) or status
+    return status
 
 
-def _run(questions: list[dict], limit: int, embeddings: str | None) -> list[dict]:
-    """One retriever per book, chosen by the question's gold id, not a flag."""
+def _run(questions: list[dict], limit: int, embeddings: str | None,
+         system: tuple[str, ...] | None = None) -> list[dict]:
+    """One retriever per book, chosen by the question's gold id, not a flag.
+
+    With `system`, every question goes to ONE retriever over all of that system's books.
+    """
     switch = None if embeddings is None else embeddings == "on"
     retrievers: dict[str, CanonRetriever] = {}
     rows = []
     for question in questions:
-        book = book_of(question)
+        book = "+".join(system) if system else book_of(question)
         if book not in retrievers:
-            retrievers[book] = CanonRetriever(limit=limit, book=book, embeddings=switch)
-        rows.append(score(question, retrievers[book].retrieve(question["question"])))
+            retrievers[book] = CanonRetriever(
+                limit=limit, book=system or book, embeddings=switch)
+            # Untimed: the model load and first query plans are paid once at startup.
+            retrievers[book].retrieve(question["question"])
+        started = time.perf_counter()
+        result = retrievers[book].retrieve(question["question"])
+        seconds = time.perf_counter() - started
+        rows.append({**score(question, result), "seconds": seconds})
     return rows
+
+
+def check_speed(rows: list[dict], *, median_max: float | None, slowest_max: float | None) -> int:
+    """The speed budget: 1 if the median or any single lookup took longer than allowed."""
+    median = statistics.median(r["seconds"] for r in rows) if rows else 0.0
+    failed = False
+    if median_max is not None and median > median_max:
+        print(f"  SLOW median lookup {median:.3f}s > {median_max}s")
+        failed = True
+    if slowest_max is not None:
+        for row in rows:
+            if row["seconds"] > slowest_max:
+                print(f"  SLOW {row['id']} took {row['seconds']:.3f}s > {slowest_max}s")
+                failed = True
+    return 1 if failed else 0
 
 
 def _missing_gold(questions: list[dict]) -> list[tuple[str, str]]:
@@ -370,6 +446,8 @@ def _save(path: Path, label: str, limit: int, questions, rows, books) -> None:
         "mrr": found["mrr"],
         "first_hit": found["first_hit"],
         "top3": found["top3"],
+        "median_seconds": found["median_seconds"],
+        "slowest_seconds": found["slowest_seconds"],
         "first_hit_by_question": {q["id"]: bool(r.get("first_hit"))
                                   for q, r in zip(questions, rows)},
         "by_book": {

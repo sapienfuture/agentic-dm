@@ -188,7 +188,8 @@ ARTIFACT_LABEL = "Artifact"
 #: Apparatus, not claims, so no `plane` (which says who asserts a thing: book or DM).
 #: Named so plane-scoped reads exclude them knowingly.
 APPARATUS_LABELS = frozenset(
-    {"SessionMemory", "Player", "Session", "Asset", "Map", "Sitting", "Vitals"}
+    {"SessionMemory", "Player", "Session", "Asset", "Map", "Sitting", "Vitals", "SheetChange",
+     "SoloSession", "SoloEvent"}
 )
 
 #: Every label a campaign mints, so every label `delete_campaign` must sweep.
@@ -201,6 +202,9 @@ CAMPAIGN_OWNED_LABELS: tuple[str, ...] = (
     "Map",
     "Sitting",
     "Vitals",
+    "SheetChange",
+    "SoloSession",
+    "SoloEvent",
 )
 
 #: Set False when no section names an entity (it has no mention); absent otherwise.
@@ -384,6 +388,9 @@ GRAPH_SCHEMA = {
         # Same idiom: the constraint is what makes an invite code single-use under races.
         "CREATE CONSTRAINT invite_claim_code IF NOT EXISTS "
         "FOR (c:InviteClaim) REQUIRE c.code IS UNIQUE",
+        "CREATE CONSTRAINT solo_session_id IF NOT EXISTS "
+        "FOR (s:SoloSession) REQUIRE s.id IS UNIQUE",
+        "CREATE CONSTRAINT solo_event_id IF NOT EXISTS FOR (e:SoloEvent) REQUIRE e.id IS UNIQUE",
     ],
     "indexes": [
         "CREATE INDEX entity_name IF NOT EXISTS FOR (e:Entity) ON (e.name)",

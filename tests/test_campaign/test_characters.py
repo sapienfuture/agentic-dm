@@ -21,7 +21,7 @@ MINTED_ENTITY_IDS = [
 def table():
     with neo4j_session() as s:
         s.run("MERGE (c:Campaign {slug:$slug}) SET c.name = 'PC Shape Test'",
-              {"slug": SLUG})
+              {"slug": SLUG}).consume()
         s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="kira",
                                               role=roles.PLAYER))
         s.execute_write(lambda tx: roles.seat(tx, slug=SLUG, reader="brannock",
@@ -32,10 +32,13 @@ def table():
             "MATCH (c:Campaign {slug:$slug}) "
             "OPTIONAL MATCH (p:Player {campaign:$slug}) "
             "OPTIONAL MATCH (v:Vitals {campaign:$slug}) "
+            "OPTIONAL MATCH (log:SheetChange {campaign:$slug}) "
             "OPTIONAL MATCH (orphan:Entity) WHERE orphan.id IN $ids "
-            "DETACH DELETE c, p, v, orphan",
+            # A test may mint one the list does not name (the capped-name test).
+            "OPTIONAL MATCH (minted:Entity {campaign:$slug}) "
+            "DETACH DELETE c, p, v, log, orphan, minted",
             {"slug": SLUG, "ids": MINTED_ENTITY_IDS},
-        )
+        ).consume()
 
 
 def _mint(s, name="Vex of the Coast", player="kira", hp_max=27):
@@ -81,7 +84,7 @@ def test_is_pc_and_pc_holds_accept_a_real_minted_pc(table):
         assert s.execute_write(lambda tx: inventory.of_this_table(
             tx, slug=SLUG, holder=made["id"]))
         s.run("MERGE (:Entity:ITEM {id:'pc-shape-dagger', plane:'canon', "
-              "name:'dagger'})")
+              "name:'dagger'})").consume()
         s.execute_write(lambda tx: inventory.give(
             tx, slug=SLUG, item="pc-shape-dagger", holder=made["id"]))
         assert s.execute_write(lambda tx: inventory.pc_holds(

@@ -1,7 +1,6 @@
 [
   "backend/agents/dm_agent.py",
   "backend/agents/generator.py",
-  "backend/agents/tools.py",
   "backend/api/routes/homebrew.py",
   "backend/api/routes/table.py",
   "backend/campaign/homebrew.py",

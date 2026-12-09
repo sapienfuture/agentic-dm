@@ -7,6 +7,8 @@ write lands. A fixture whose last statement before `yield` or `return` is a bare
 `x.run(...)` therefore makes a test fail now and then (PR 28's CI). Ending that
 write with `.consume()`, or writing with `execute_write`, commits it first.
 
+A second check covers the same race in test bodies and helpers (`unread_writes`).
+
 Package-free: reads test files with `ast`, imports nothing from backend.
 """
 
@@ -87,12 +89,70 @@ def scan(paths: Iterable[Path], root: Path = ROOT) -> list[str]:
     )
 
 
+def _is_bare_cypher_run(stmt: ast.stmt) -> bool:
+    """A bare `x.run(query, ...)` statement that looks like Cypher, not `asyncio.run(main())`.
+
+    Not Cypher: `asyncio.run`, `subprocess.run`, and any `run` with no argument or whose
+    first argument is a call, list or tuple.
+    """
+    if not (isinstance(stmt, ast.Expr) and _is_bare_run(stmt)):
+        return False
+    call = stmt.value
+    assert isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+    owner = call.func.value
+    if isinstance(owner, ast.Name) and owner.id in {"asyncio", "subprocess"}:
+        return False
+    return bool(call.args) and not isinstance(call.args[0], ast.Call | ast.List | ast.Tuple)
+
+
+def unread_writes(source: str) -> list[int]:
+    """Line numbers of bare Cypher `run(...)` statements, anywhere in the file.
+
+    Wider than the fixture check: which session a later call reads through can't be seen
+    from the source, so every unread result must end in `.consume()` (or be read).
+    """
+    return sorted(
+        node.lineno
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.stmt) and _is_bare_cypher_run(node)
+    )
+
+
+def _unread_keys(source: str) -> set[str]:
+    found: set[str] = set()
+
+    def visit(node: ast.AST, scope: tuple[str, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = scope
+            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                inner = (*scope, child.name)
+            if isinstance(child, ast.stmt) and _is_bare_cypher_run(child):
+                found.add(".".join(scope) or "<module>")
+            visit(child, inner)
+
+    visit(ast.parse(source), ())
+    return found
+
+
+def scan_unread(paths: Iterable[Path], root: Path = ROOT) -> list[str]:
+    """`file::function` for every function holding an unread write, sorted; no line numbers."""
+    return sorted(
+        f"{path.relative_to(root).as_posix()}::{name}"
+        for path in paths
+        for name in _unread_keys(path.read_text())
+    )
+
+
 def suite_files(root: Path = ROOT) -> list[Path]:
     return sorted((root / "tests").rglob("*.py"))
 
 
 if __name__ == "__main__":
-    offenders = scan(suite_files())
+    files = suite_files()
+    offenders = scan(files)
+    unread = scan_unread(files)
     for key in offenders:
         print(f"{key}: ends its setup with an unsaved write; add .consume()")
-    sys.exit(1 if offenders else 0)
+    for key in unread:
+        print(f"{key}: runs a Cypher statement and never reads it; add .consume()")
+    sys.exit(1 if offenders or unread else 0)

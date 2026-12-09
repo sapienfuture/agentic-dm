@@ -29,6 +29,7 @@ export function Shell({
     | 'prep'
     | 'library'
     | 'play'
+    | 'solo'
     | 'party'
     | 'settings'
     | 'log'
@@ -53,9 +54,11 @@ export function Shell({
     tableAPI
       .whoami(campaign)
       // An unidentified reader runs the table (no `ACCESS_TOKENS` = one person
-      // at their own machine), as the backend rules. A failed call closes doors.
+      // at their own machine), as the backend rules. A failed call closes every
+      // door: neither chair's rooms, since showing the player's would tell the
+      // DM their chair had changed when only the backend is away.
       .then((who) => setRole(who.identified ? who.role || 'player' : 'dm'))
-      .catch(() => setRole('player'))
+      .catch(() => setRole('unknown'))
   }, [campaign, locked])
 
   const runs = role === 'dm'
@@ -78,12 +81,12 @@ export function Shell({
 
         {campaign && role !== null && (
           <>
-            <span className="mr-3 shrink-0 truncate text-meta text-ink-faint">{campaign}</span>
+            <span className="mr-3 shrink-0 truncate font-display text-ui font-semibold text-ink-dim">{campaign}</span>
             {/* The tabs scroll, the page does not: neither tab list fits a phone,
                 and wrapping or shorter labels both cost more than a swipe.
                 `min-w-0` lets the nav shrink; `overflow-x-auto` keeps it local. */}
             <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-              {runs ? (
+              {role === 'unknown' ? null : runs ? (
                 <>
                   <Tab href={`/c/${campaign}`} on={section === 'prep'}>
                     Prep
@@ -99,6 +102,9 @@ export function Shell({
                   </Tab>
                   <Tab href={`/c/${campaign}/play`} on={section === 'play'}>
                     Play
+                  </Tab>
+                  <Tab href={`/c/${campaign}/solo`} on={section === 'solo'}>
+                    Solo
                   </Tab>
                   <Tab href={`/c/${campaign}/told`} on={section === 'told'}>
                     Told

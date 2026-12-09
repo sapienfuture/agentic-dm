@@ -1,7 +1,7 @@
 This is agentic-dm: a FastAPI + Neo4j backend (`backend/`) and a Next.js app (`web/`) that runs a D&D game from Seth's own books. Each rule names what enforces it: [CI] = .github/workflows/ci.yml; [stop] = the Stop hook; [hook] = .claude/hooks/protected-actions.py or .claude/settings.json; [test] = a named test; [rule] = unchecked, follow it. The roadmap is docs/plans/roadmap.md.
 
 ## Trust the code, not the README
-README.md and PLAN.md lag the code. Before relying on a feature, find it in the code. [rule]
+README.md and PLAN.md lag the code. Before relying on a feature, find it in code. [rule]
 
 ## Commands
 Backend: `uv sync --all-extras --dev` · `docker compose up -d neo4j-test` · `uv run python -m backend.scripts.apply_schema` · `uv run pytest -q` · `uv run python -m backend.scripts.check_invariants` · `uv run ruff check`.
@@ -31,13 +31,13 @@ An explicit instruction covers only what it names. If Seth is away, finish what 
 - Secrets: never read .env. If a live key turns up, stop and tell Seth. [hook]
 - Paid runs: any model run over a whole book or corpus (ingest_canon, extract_canon, a paid eval) runs its estimate first (`--estimate` on ingest_canon; scripts without one get one before their first paid run) and waits for Seth's go on cost. [hook, planned]
 - Git: never push to main, force-push, rewrite main's history, or change branch protection. [hook]
-- Merging: only on Seth's word for that PR at its current head, with CI green. Never auto-merge; never add labels. [hook]
+- Merging: the desk only (dm-land), on Seth's tap at that commit, trial CI green, pinned. Never auto-merge or label. [hook]
 - Deploys: no Railway or other cloud deploy, and no change to sign-in or access code paths shipping, without Seth's go. [rule]
 - Data: never delete campaign or canon data in the development Neo4j without Seth's go. [rule]
 - Dependencies: package changes go through a PR. `mcp` stays below 2.0 until its migration is planned. [rule]
 
 ## How work flows
-Planning: /deeper-prompt, /dm-office-hours, /dm-interview-me. Building: /work-issue with test-driven-development. Review: doubt-driven-development (the skeptic agent) for rules quoting, the DM agent, player visibility (backend/player/), access, and protected actions. Proof: rules-eval-check. Opus plans and takes judgment-heavy builds; Sonnet builds the rest. Plans need a `## Design map`; docs/design-map.md owns area links. [rule; links: tests/test_design]
+Planning: /dm-deeper-prompt, /dm-office-hours, /dm-interview-me. Building: /work-issue with test-driven-development. Review: doubt-driven-development (the skeptic agent) for rules quoting, the DM agent, player visibility (backend/player/), access, and protected actions. Proof: rules-eval-check. Screens: dm-design-review. Opus plans and takes judgment-heavy builds; Sonnet the rest. Plans need a `## Design map`; docs/design-map.md owns area links. [rule; links: tests/test_design]
 
 ## Talking to Seth
 Plain English, no code, lead with the result. Every question is a decision card with your pick. Start each reply with the skill in use or "No skill". [rule]

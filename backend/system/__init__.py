@@ -1,16 +1,22 @@
 """Game systems. A campaign names one by key; everything specific to a system lives in
 its own module here, so no other package hard-codes a rule set.
 
-Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS` and `edition_label(edition)`. They are
-loaded by name on first use, so this package never imports the modules that import it.
+Each module offers `KEY`, `NAME`, `RULE_DOCUMENTS`, `DM_PROMPT`, `edition_label(edition)`,
+its character sheet as `SHEET_FIELDS` and `CONDITIONS`, and its play rules as
+`ESCALATION` and `needs_ok(field, before, after)`. They are loaded by name on
+first use, so this package never imports the modules that import it.
 """
 
 from __future__ import annotations
 
 import importlib
+import random
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Protocol, cast, runtime_checkable
+from enum import StrEnum
+from typing import Any, Protocol, cast, runtime_checkable
 
+from backend.canon.outline import OutlineSpec
 from backend.canon.srd import DocSpec
 
 #: The key a campaign has when it names none.
@@ -34,12 +40,55 @@ class RuleDocument:
     licence: str
     attribution: str
     #: How to read the PDF. None until a reader for it exists.
-    spec: DocSpec | None
+    spec: DocSpec | OutlineSpec | None
     filename: str
     #: Where to download it, and the checksum it must have; None where not pinned
     #: (a private file the owner supplies under data/).
     url: str | None = None
     sha256: str | None = None
+    #: False for a private book: its owner searches it, players never read it.
+    public: bool = True
+
+
+class FieldKind(StrEnum):
+    WHOLE = "whole"
+    TEXT = "text"
+    #: A list of short words, kept in order and deduped ignoring case.
+    WORDS = "words"
+    CHOICE = "choice"
+    #: A list of records, each with the field's `subfields`; stored as a JSON string.
+    RECORDS = "records"
+
+
+@dataclass(frozen=True)
+class SheetField:
+    """One thing a character sheet holds. `backend.system.sheet` checks values against it."""
+
+    name: str
+    label: str
+    kind: FieldKind
+    group: str
+    default: object = None
+    min: int | None = None
+    max: int | None = None
+    #: Text and words: the longest one. Records: the most there may be.
+    max_len: int | None = None
+    #: Whether the GM may change it during play (HP, yes; One Unique Thing, no).
+    in_play: bool = False
+    choices: tuple[str, ...] = ()
+    subfields: tuple[SheetField, ...] = ()
+    #: Said instead of the generic message when a number is out of range.
+    refusal: str = ""
+    #: A word list's suggestions: "conditions" offers the system's `CONDITIONS`.
+    vocabulary: str = ""
+
+
+@dataclass(frozen=True)
+class Escalation:
+    """A battle die: its value in round one, its rise a round, its cap."""
+    start: int
+    step: int
+    cap: int
 
 
 @runtime_checkable
@@ -47,8 +96,37 @@ class GameSystem(Protocol):
     KEY: str
     NAME: str
     RULE_DOCUMENTS: dict[str, RuleDocument]
+    SHEET_FIELDS: tuple[SheetField, ...]
+    CONDITIONS: tuple[str, ...]
+    DM_PROMPT: str
+    ESCALATION: Escalation | None
 
     def edition_label(self, edition: str) -> str: ...
+
+    def needs_ok(self, field: str, before: object, after: object) -> str:
+        """Why a GM change waits for the player's OK (a death), or ""."""
+
+
+@runtime_checkable
+class FoeSystem(GameSystem, Protocol):
+    """A system that resolves foe attacks from plain stat-block data, so callers never
+    import its monster types."""
+
+    def resolve_foe_attack(
+        self,
+        foe: Mapping[str, Any],
+        attack: str,
+        target_defense: int,
+        *,
+        rng: random.Random | None = None,
+    ) -> Any: ...
+
+
+@runtime_checkable
+class SampleSystem(GameSystem, Protocol):
+    """A system that ships an invented, filled sheet for seeded screens and flow walks."""
+
+    SAMPLE_SHEET: Mapping[str, object]
 
 
 def system_keys() -> tuple[str, ...]:
@@ -60,3 +138,10 @@ def get_system(key: str) -> GameSystem:
         known = ", ".join(sorted(system_keys()))
         raise ValueError(f"unknown game system {key!r}; known systems: {known}")
     return cast(GameSystem, importlib.import_module(_MODULES[key]))
+
+
+def get_foe_system(key: str) -> FoeSystem:
+    system = get_system(key)
+    if not isinstance(system, FoeSystem):
+        raise ValueError(f"game system {key!r} has no foe rules yet")
+    return system

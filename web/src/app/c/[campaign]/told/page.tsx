@@ -52,7 +52,7 @@ export default function ToldPage() {
   return (
     <Shell campaign={campaign} section="told">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <h1 className="text-title font-medium text-ink">What your table knows</h1>
+        <h1 className="screen-title text-ink">What your table knows</h1>
         <p className="mt-1 text-ui text-ink-dim">
           Everything else is hidden from them until you say otherwise.
         </p>
