@@ -34,7 +34,7 @@ Goal: Seth's merge taps land safely, in order, with one CI run per batch instead
 6. **Proof after landing.** The desk compares main's tree with the trial's tree. Equal means main holds exactly what was tested. Not equal: stop, report, wait for main's own check. Main's check is no longer cancelled by the next merge.
 7. **Red batch.** Nothing lands. Each PR gets its own trial on main, all at once. A PR red alone goes back to its thread. If every PR is green alone but the batch was red, only the first in tap order lands; the rest join the next batch on the new main. Nothing lands in a combination that wasn't tested.
 8. **Red main.** Nothing lands except the fix. The desk tells the thread that owns the breaking PR.
-9. **Stacked PRs.** A child is held until its parent lands; then its thread merges main in (never a rebase), and the new head needs a new tap.
+9. **Stacked PRs.** A child is held until its parent lands; then its thread points the PR's base at main and it joins the next trial as it is. No merge of main, no rebase; the commit doesn't change, so the tap still holds (Seth, 2026-12-09: when main is fixed or a merge lands, nobody merges main in or reruns CI on waiting PRs).
 10. **Cleanup.** After a batch lands or is abandoned, the desk deletes the `desk/trial-*` branches it made for it, and no other branch.
 
 ## dm-land and dm-orchestrate
