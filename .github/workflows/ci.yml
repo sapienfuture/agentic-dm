@@ -14,13 +14,18 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # desk/** holds the merge desk's trial branches (tools/merge_desk.py): one
+    # run checks a whole batch of tapped PRs merged together before any lands.
+    branches: [main, 'desk/**']
   pull_request:
 
 concurrency:
-  # A second push supersedes the first: the only run that matters is the tip.
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # On a PR branch a second push supersedes the first: the only run that
+  # matters is the tip. On main every commit keeps its own run to the end
+  # (grouped by sha, never cancelled): the desk reads main's newest finished
+  # run before landing, and a cancelled run proves nothing.
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   web:
@@ -51,9 +56,43 @@ jobs:
       - name: Guard tests (Knip dead code, eslint size ratchet)
         run: node --test scripts/*.test.mjs
 
-  backend:
-    name: backend — 2,800 tests against a real graph
+  changes:
+    # Which pull requests may skip the backend suite and the rules eval: only one whose
+    # every changed file is under web/ (tools/ci/changed_scope.py, tested in
+    # tests/test_guards/test_changed_scope.py). Pushes -- main and the merge desk's
+    # desk/** trial branches -- never skip, and anything unreadable runs everything.
+    # The workflow trigger itself is never path-filtered: the desk reads this run.
+    name: changes — may this pull request skip the backend?
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      skip_backend: ${{ steps.scope.outputs.skip_backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request checks out its merge commit: HEAD^1 is the base branch, so
+          # the diff is exactly what merging would change.
+          fetch-depth: 2
+      - id: scope
+        run: python3 tools/ci/changed_scope.py --event "$EVENT" --base "$BASE" --head HEAD
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+
+  backend-shard:
+    # The backend suite in four parallel shards, each with its own throwaway Neo4j.
+    # pytest-split balances them by the committed timings in .test_durations
+    # (refresh: `uv run pytest --store-durations`). The `backend` job below combines
+    # them: coverage, the changed-lines gate, and proof every test ran exactly once.
+    name: backend shard ${{ matrix.group }}/4
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.skip_backend != 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
     services:
       neo4j:
         image: neo4j:5-community
@@ -70,22 +109,18 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 20
+    env:
+      NEO4J_URI: bolt://localhost:7688
     steps:
       - uses: actions/checkout@v4
-        with:
-          # diff-cover compares with the base branch.
-          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
       - run: uv sync --all-extras --dev
-      - run: uv run ruff check
       - name: Apply the graph's constraints
         # A fresh instance has none, and several tests exist to prove a
         # collision is refused rather than silently doubling a node.
         run: uv run python -m backend.scripts.apply_schema
-        env:
-          NEO4J_URI: bolt://localhost:7688
       - name: Cache the local embedding model (free, public, never committed)
         uses: actions/cache@v4
         with:
@@ -96,27 +131,118 @@ jobs:
         run: |
           uv run python -m backend.scripts.fetch_srd
           uv run python -m backend.scripts.load_srd --doc srd52
-      - run: uv run pytest -q --cov=backend --cov-report=xml
+      - name: Restore the SRD section vectors (the rules eval saves them)
+        # The srd52 tests load the SRD with embeddings; without the cache each shard
+        # that holds one spends over three minutes embedding it.
+        uses: actions/cache/restore@v4
+        with:
+          path: data/embedding-cache
+          key: srd-vectors-bge-small-en-v1.5-none
+          restore-keys: srd-vectors-bge-small-en-v1.5-
+      - name: This shard's share of the suite
+        # Reads the committed timings from a copy and writes this run's timings back
+        # into it; the `backend` job merges the four into a `test-durations` artifact.
+        run: |
+          cp .test_durations durations-${{ matrix.group }}.json
+          uv run pytest -q -p shard_report \
+            --splits 4 --group ${{ matrix.group }} --splitting-algorithm least_duration \
+            --durations-path durations-${{ matrix.group }}.json --store-durations \
+            --shard-report shard-report-${{ matrix.group }}.json \
+            --cov=backend --cov-report=
         env:
-          NEO4J_URI: bolt://localhost:7688
-      - name: Coverage on changed lines
-        # 80% of the lines this pull request adds or changes must run in the
-        # suite. Measured on the diff only; the whole-repo number is not a target.
-        if: github.event_name == 'pull_request'
-        run: uv run diff-cover coverage.xml --compare-branch=origin/${{ github.base_ref }} --fail-under=80
+          PYTHONPATH: tools/ci
+          COVERAGE_FILE: coverage-shard-${{ matrix.group }}.dat
+          EMBEDDING_VECTOR_CACHE_DIR: data/embedding-cache
+      - name: This shard's test timings, in the log (the `test-durations` artifact has them all)
+        if: always()
+        run: >-
+          python3 -c "import json; r = json.load(open('shard-report-${{ matrix.group }}.json'));
+          d = json.load(open('durations-${{ matrix.group }}.json'));
+          print(*(f'{d[t]:.3f} {t}' for t in r['ran'] if t in d), sep=chr(10))"
       - name: The twelve invariants
         # These are the things that must be true of the graph itself. They pass
         # trivially on an empty database, which is the point: if a test leaves
         # debris behind, this is what says so.
         run: uv run python -m backend.scripts.check_invariants
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-shard-${{ matrix.group }}
+          path: |
+            coverage-shard-${{ matrix.group }}.dat
+            shard-report-${{ matrix.group }}.json
+            durations-${{ matrix.group }}.json
+          retention-days: 3
+
+  backend:
+    # The one backend check: green only when every shard passed and every collected
+    # test ran exactly once. A web-only pull request passes it as skipped.
+    name: backend
+    needs: [changes, backend-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      SKIPPED: ${{ needs.changes.result == 'success' && needs.changes.outputs.skip_backend == 'true' }}
+    steps:
+      - name: Skipped for a web-only pull request
+        if: env.SKIPPED == 'true'
+        run: 'echo "skipped: web-only"'
+      - name: Every shard passed
+        if: env.SKIPPED != 'true'
+        run: |
+          echo "shards: $RESULT"
+          test "$RESULT" = success || { echo "a backend shard failed or was cancelled"; exit 1; }
         env:
-          NEO4J_URI: bolt://localhost:7688
+          RESULT: ${{ needs.backend-shard.result }}
+      - uses: actions/checkout@v4
+        if: env.SKIPPED != 'true'
+        with:
+          # diff-cover compares with the base branch.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        if: env.SKIPPED != 'true'
+        with:
+          enable-cache: true
+      - if: env.SKIPPED != 'true'
+        run: uv sync --all-extras --dev
+      - if: env.SKIPPED != 'true'
+        run: uv run ruff check
+      - uses: actions/download-artifact@v4
+        if: env.SKIPPED != 'true'
+        with:
+          pattern: backend-shard-*
+          merge-multiple: true
+      - name: Every collected test ran exactly once across the shards
+        if: env.SKIPPED != 'true'
+        run: uv run python tools/ci/shard_report.py check --groups 4 shard-report-*.json
+      - name: Combine the shards' coverage
+        if: env.SKIPPED != 'true'
+        run: |
+          uv run coverage combine coverage-shard-*.dat
+          uv run coverage xml -o coverage.xml
+          uv run coverage report --format=total
+      - name: Coverage on changed lines
+        # 80% of the lines this pull request adds or changes must run in the
+        # suite. Measured on the diff only; the whole-repo number is not a target.
+        if: env.SKIPPED != 'true' && github.event_name == 'pull_request'
+        run: uv run diff-cover coverage.xml --compare-branch=origin/${{ github.base_ref }} --fail-under=80
+      - name: This run's test timings, to refresh .test_durations when shards drift apart
+        if: env.SKIPPED != 'true'
+        run: uv run python tools/ci/shard_report.py merge-durations --out test-durations.json shard-report-*.json
+      - uses: actions/upload-artifact@v4
+        if: env.SKIPPED != 'true'
+        with:
+          name: test-durations
+          path: test-durations.json
+          retention-days: 14
 
   rules-eval:
     # Scores the rules lookup on the SRD 5.2.1 questions in evals/rules-questions.yaml.
     # The PDF is downloaded here (checksum-pinned) and never committed. A drop from
     # the saved baseline in evals/baselines/ fails the job.
     name: rules eval — first hit against the saved baseline
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.skip_backend != 'true' }}
     runs-on: ubuntu-latest
     services:
       neo4j:
@@ -146,7 +272,32 @@ jobs:
           path: data/models
           key: embedding-model-bge-small-en-v1.5
       - run: uv run python -m backend.scripts.fetch_srd
-      - run: uv run python -m backend.scripts.load_srd --doc srd52 --apply
+      - name: Write the SRD sections (no embeddings yet)
+        run: uv run python -m backend.scripts.load_srd --doc srd52 --apply
+        env:
+          EMBEDDINGS_ENABLED: 'false'
+      - name: Restore the SRD section vectors (keyed per section by model and text)
+        # backend/canon/embeddings.py CachedEmbedder: a changed section or model misses
+        # and is embedded afresh, so a stale cache costs time, never a wrong vector.
+        id: vectors
+        uses: actions/cache/restore@v4
+        with:
+          path: data/embedding-cache
+          key: srd-vectors-bge-small-en-v1.5-none
+          restore-keys: srd-vectors-bge-small-en-v1.5-
+      - name: Embed the SRD sections
+        id: embed
+        run: |
+          uv run python -m backend.scripts.embed_sections --book srd52
+          echo "hash=$(cat data/embedding-cache/*.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        env:
+          EMBEDDING_VECTOR_CACHE_DIR: data/embedding-cache
+      - name: Save the vectors when any were new
+        if: steps.vectors.outputs.cache-matched-key != format('srd-vectors-bge-small-en-v1.5-{0}', steps.embed.outputs.hash)
+        uses: actions/cache/save@v4
+        with:
+          path: data/embedding-cache
+          key: srd-vectors-bge-small-en-v1.5-${{ steps.embed.outputs.hash }}
       - name: Every gold id names a real section
         run: uv run python -m backend.scripts.eval_retrieval --questions evals/rules-questions.yaml --check-gold
       - name: Score names and words only, and fail on any drop from the baseline
@@ -219,6 +370,55 @@ jobs:
           uv run python tools/guards/check_pr_scope.py
           origin/${{ github.base_ref }} ${{ github.event.pull_request.head.sha }}
           --event-path "$GITHUB_EVENT_PATH"
+
+  mutation:
+    # Proves the guards in tools/mutation/guards.yaml are tested: each one is
+    # changed in a scratch copy and its tests must fail. Runs only the targets
+    # whose source or tests this pull request changes (all of them when the
+    # checker or its list changes), so any other PR skips it in seconds: the
+    # test Neo4j is started by a step, not as a service, for that reason.
+    name: mutation — guards fail their tests when removed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      NEO4J_URI: bolt://localhost:7688
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Which guarded files changed
+        id: scope
+        run: |
+          targets=$(uv run --no-project --with pyyaml python tools/mutation/mutation_check.py \
+            --list tools/mutation/guards.yaml --changed-since origin/${{ github.base_ref }} --dry-run)
+          echo "$targets"
+          if [ -n "$targets" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "No guarded file changed; nothing to check."; fi
+      - name: Start the test Neo4j
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          docker run -d --name neo4j-test -p 7688:7687 -p 7474:7474 -e NEO4J_AUTH=neo4j/testpassword \
+            -e 'NEO4J_PLUGINS=["apoc"]' neo4j:5-community
+      - if: steps.scope.outputs.run == 'true'
+        run: uv sync --all-extras --dev
+      - name: Wait for Neo4j, then apply the graph's constraints
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:7474 > /dev/null && break
+            sleep 3
+          done
+          curl -sf http://localhost:7474 > /dev/null || { docker logs neo4j-test | tail -40; exit 1; }
+          uv run python -m backend.scripts.apply_schema
+      - name: Remove each guard and run its tests
+        if: steps.scope.outputs.run == 'true'
+        run: >-
+          uv run python tools/mutation/mutation_check.py
+          --list tools/mutation/guards.yaml --changed-since origin/${{ github.base_ref }}
 
   security:
     # gitleaks over the whole history (--redact: a secret is never printed) and

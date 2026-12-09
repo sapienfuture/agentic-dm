@@ -300,7 +300,7 @@ function Notes({ notes, onSave }: { notes: string; onSave: (text: string) => voi
 function RunsTheTable({ campaign }: { campaign: string }) {
   return (
     <div className="max-w-sm">
-      <h1 className="text-title font-medium text-ink">You run this table</h1>
+      <h1 className="screen-title text-ink">You run this table</h1>
       <p className="mt-1 text-ui text-ink-dim">
         This room holds a player&apos;s own character. Yours would need a seat
         at this table, and running it does not seat you at it -- mark hit
@@ -322,7 +322,7 @@ function Mint({ campaign, onMade }: { campaign: string; onMade: () => void }) {
   const [failed, setFailed] = useState('')
   return (
     <div className="max-w-sm">
-      <h1 className="text-title font-medium text-ink">Your character</h1>
+      <h1 className="screen-title text-ink">Your character</h1>
       <p className="mt-1 text-ui text-ink-dim">
         Nobody yet. The sheet stays on D&amp;D Beyond — this room keeps what
         changes at the table.

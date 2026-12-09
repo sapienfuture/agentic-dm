@@ -15,7 +15,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from backend.canon.embeddings import Embedder, get_embedder, section_embedding_text
+from backend.canon.embeddings import (
+    CachedEmbedder,
+    Embedder,
+    get_embedder,
+    section_embedding_text,
+)
+from backend.core.config import settings
 from backend.core.database import neo4j_session
 
 PENDING = """
@@ -36,8 +42,19 @@ BATCH = 32
 
 
 def embed_book(book: str, embedder: Embedder | None = None) -> int:
-    """Embed the book's sections that have no vector yet; returns how many."""
-    embedder = embedder or get_embedder()
+    """Embed the book's sections that have no vector yet; returns how many.
+
+    With `embedding_vector_cache_dir` set, the configured model's vectors come from and
+    go to that cache first. A caller's own embedder is never cached: the cache is keyed
+    by the configured model's id.
+    """
+    cache = None
+    if embedder is None:
+        embedder = get_embedder()
+        if settings.embedding_vector_cache_dir:
+            cache = CachedEmbedder(embedder, settings.embedding_vector_cache_dir,
+                                   settings.local_embedding_model)
+            embedder = cache
     with neo4j_session() as session:
         pending = session.run(PENDING, {"book": book}).data()
         for start in range(0, len(pending), BATCH):
@@ -48,6 +65,9 @@ def embed_book(book: str, embedder: Embedder | None = None) -> int:
             rows = [{"id": row["id"], "vector": vector} for row, vector in zip(chunk, vectors)]
             session.run(STORE, {"rows": rows}).consume()
         session.run(MARK, {"book": book}).consume()
+    if cache is not None:
+        cache.save()
+        print(f"vector cache: {cache.hits} reused, {cache.misses} embedded")
     return len(pending)
 
 
