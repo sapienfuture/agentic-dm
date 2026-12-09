@@ -21,6 +21,7 @@ Seeded from main cd1c8ce, 2026-12-08: 121 backend files, 2 two-way pairs, 5 impo
 | N7 typed transcript | Read a typed transcript | transcript | `tests/test_transcript` |
 | N8 game system | Game-system rules in one place; a campaign names its system: 13th Age 2e and D&D 5e, each with its sheet fields and conditions | system (registry `get_system`; `dnd5e`, `thirteenth_age`: rule documents, editions, sheet fields, conditions, play rules (`ESCALATION`, `needs_ok`); `sheet`: checks and stores sheet values; `dice`: the one roller, used by the GM and the tray alike; `thirteenth_age_bestiary_*`: reads the GM's Guide bestiary and merges hand-typed monsters) | `tests/test_system` |
 | Model calls | One place the AI model is called | model (`backend/model/`, the only code that imports `anthropic`, `claude_agent_sdk` or `openai`) | `tests/test_design/test_model_front_door.py`, `tests/test_model` |
+| N9 live speech | Hear the table: speech to text on this computer, with speaker labels; the engine is chosen in settings, local first | speech (`backend/speech/`, the only code that imports `whisperlivekit`, `mlx_whisper`, `faster_whisper` or `deepgram`) | `tests/test_speech`, `tests/test_design/test_speech_front_door.py` |
 | Frozen | Lab, homebrew generation, player app, maps, portraits, accounts, Discord | where they are | kept, not extended |
 
 ## Areas
@@ -36,6 +37,7 @@ model: backend/model/*
 campaign: backend/campaign/*
 canon: backend/canon/*
 transcript: backend/transcript/*
+speech: backend/speech/*
 system: backend/system/*
 core: backend/core/* backend/graph/*
 shared: *
@@ -50,6 +52,7 @@ agents -> campaign, canon, core, model, system
 campaign -> access, canon, core, system
 canon -> core, model
 model -> core
+speech -> core
 access -> campaign, canon, core
 system -> canon
 ```

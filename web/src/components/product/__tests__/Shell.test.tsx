@@ -4,18 +4,23 @@
  * tested, and the DM's nav in full and in order, hrefs included.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Whoami } from '@/lib/api'
 
 let seat: Whoami = { identified: true, role: 'player', reader: 'kira' }
+//: When set, the role lookup fails as it does with the backend down.
+let unreachable = false
 
 vi.mock('@/lib/api', () => ({
   auth: { load: () => {}, onRefused: () => {} },
   // `ask` is never reached here; mocked so a future submitting test fails on
   // its assertion, not on an undefined function.
   tableAPI: {
-    whoami: async () => seat,
+    whoami: async () => {
+      if (unreachable) throw new Error('Failed to fetch')
+      return seat
+    },
     ask: async () => ({ passages: [], anchors: [], why: '' }),
   },
 }))
@@ -63,6 +68,26 @@ describe('the player nav', () => {
     expect(nav?.className).toContain('min-w-0')
     for (const room of ['Tonight', 'Character', 'Party', 'Cast', 'Journal', 'Maps']) {
       expect(nav?.contains(screen.getByText(room))).toBe(true)
+    }
+  })
+})
+
+describe('when the role cannot be looked up', () => {
+  beforeEach(() => {
+    unreachable = true
+  })
+  afterEach(() => {
+    unreachable = false
+  })
+
+  // Seen in the first design review: with the backend down, the DM's Solo
+  // screen showed the player's six rooms, as if the chair had changed.
+  it("shows neither chair's rooms, and still names the campaign", async () => {
+    render(<Shell campaign="p13-home" section="solo"><div /></Shell>)
+    await waitFor(() => expect(screen.getByText('p13-home')).toBeTruthy())
+    for (const room of ['Tonight', 'Character', 'Cast', 'Journal', 'Maps',
+      'Prep', 'Library', 'Play', 'Solo', 'Told', 'Setup', 'Lab']) {
+      expect(screen.queryByText(room), room).toBeNull()
     }
   })
 })

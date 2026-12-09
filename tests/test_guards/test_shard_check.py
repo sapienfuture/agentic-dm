@@ -141,3 +141,20 @@ def test_merged_durations_take_each_test_from_the_shard_that_ran_it(shards, tmp_
     ])
     assert code == 0
     assert json.loads(out.read_text()) == {"t.py::a": 5.0, "t.py::b": 7.0, "t.py::c": 7.0}
+
+
+def test_a_deselected_speech_test_is_not_counted_as_collected(shards, tmp_path):
+    """`speech_local` is deselected in every shard; the report must not call it collected."""
+    out = tmp_path / "shard-1.json"
+    env = {k: v for k, v in os.environ.items() if k != "RUN_SPEECH_LOCAL"}
+    env["PYTHONPATH"] = str(SCRIPT.parent)
+    subprocess.run(
+        [
+            sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--collect-only",
+            "-p", "shard_report", "--shard-report", str(out), "tests/test_speech",
+        ],
+        cwd=ROOT, env=env, capture_output=True, text=True, check=True,
+    )
+    report = json.loads(out.read_text())
+    assert report["collected"], "the speech tests should still be collected"
+    assert not [t for t in report["collected"] if "silent_clip" in t]

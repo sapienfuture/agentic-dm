@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     # Deepgram
     deepgram_api_key: str = ""
 
+    # Speech: `local` needs the `speech` extra; `fake` is for tests and CI.
+    speech_engine: Literal["local", "fake"] = "fake"
+    speech_local_model: str = "base"
+    speech_keep_audio: bool = False
+
     # API
     api_host: str = "0.0.0.0"
     api_port: int = 8001
