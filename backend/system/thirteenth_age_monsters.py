@@ -293,34 +293,78 @@ def limit(limited_use: str | None) -> tuple[int, str] | None:
     return (int(m.group(1)), m.group(2).lower()) if m else None
 
 
-def new_foe(block: Monster, *, count: int = 1, nastier: bool = False) -> dict[str, Any]:
-    """A foe's battle state as it joins: its hit points, or a mob's shared pool."""
+def new_foe(block: Monster, *, count: int = 1, extras: bool = False) -> dict[str, Any]:
+    """A foe's battle state as it joins: its hit points, or a mook mob's shared pool (a
+    `group`); `extras` turns its nastier specials on. Keys are plain words for callers."""
     if isinstance(count, bool) or not isinstance(count, int) or count < 1:
         raise ValueError("a mob's count is a whole number, 1 or more")
     if count > 1 and not block.mook:
         raise ValueError(f"{block.name} is not a mook, so it can't share a pool: add others "
                          "one by one")
     return {"hp": block.hp * count, "max_hp": block.hp * count, "each": block.hp,
-            "count": count, "fallen": 0, "mob": block.mook, "nastier": bool(nastier),
-            "staggered": False, "down": False}
+            "count": count, "fallen": 0, "group": block.mook, "extras": bool(extras),
+            "bloodied": False, "down": False}
 
 
 def hurt(state: Mapping[str, Any], amount: int) -> dict[str, Any]:
     """The state after `amount` damage. A mob's damage spills from one mook to the next, so
     the mooks left are its pool over one mook's hit points, rounded up (GM's Guide,
-    monsters). A single foe is staggered at half its hit points or less."""
+    monsters). A single foe is staggered (`bloodied`) at half its hit points or less."""
     if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
         raise ValueError("damage is a whole number, 0 or more")
     hp = max(0, int(state["hp"]) - amount)
-    count = -(-hp // int(state["each"])) if state.get("mob") else (1 if hp > 0 else 0)
+    count = -(-hp // int(state["each"])) if state.get("group") else (1 if hp > 0 else 0)
     return {**state, "hp": hp, "count": count, "fallen": int(state["count"]) - count,
-            "staggered": not state.get("mob") and 0 < hp and 2 * hp <= int(state["max_hp"]),
+            "bloodied": not state.get("group") and 0 < hp and 2 * hp <= int(state["max_hp"]),
             "down": hp == 0}
 
 
+_TERM = re.compile(r"([+-]?)\s*(?:(\d+)d(\d+)|(\d+))")
+
+
+def _bounds(expression: str | None) -> tuple[int, int]:
+    """The least and most a damage expression ("2d6+3") can roll; (0, 0) for none."""
+    low = high = 0
+    for sign, count, sides, flat in _TERM.findall((expression or "").replace(" ", "")):
+        lo, hi = ((int(count), int(count) * int(sides)) if count else (int(flat), int(flat)))
+        if sign == "-":
+            lo, hi = -hi, -lo
+        low, high = low + lo, high + hi
+    return low, high
+
+
+def _audit_effects(trigger: Trigger, logged: list[Mapping[str, Any]], where: str) -> list[str]:
+    """A fired trigger's logged effects against the stat block's: what each is, its damage
+    within its dice, and an immediate save's outcome from its own roll."""
+    if len(logged) != len(trigger.effects):
+        return [f"{where} logs {len(logged)} effects; the stat block gives {len(trigger.effects)}"]
+    problems = []
+    for want, got in zip(trigger.effects, logged, strict=True):
+        save = SAVE_TARGETS[want.save] if want.save else None
+        same = (got.get("kind") == want.kind and got.get("save_target") == save
+                and (want.kind != "condition" or got.get("condition") == want.condition)
+                and (want.kind != "ongoing" or got.get("amount") == want.amount))
+        if not same:
+            problems.append(f"{where} logs an effect the stat block doesn't give: {dict(got)}")
+            continue
+        if want.kind == "damage":
+            low, high = _bounds(want.dice)
+            if not low <= int(got.get("damage") or 0) <= high:
+                problems.append(f"{where} deals {got.get('damage')}, outside {want.dice}")
+        if want.immediate:
+            rolled = got.get("immediate_roll")
+            if rolled is None or bool(got.get("resisted")) != (
+                    int(rolled) >= SAVE_TARGETS[want.immediate]):
+                problems.append(f"{where}'s immediate save doesn't follow its roll ({rolled})")
+        elif got.get("resisted"):
+            problems.append(f"{where} is resisted with no immediate save to make")
+    return problems
+
+
 def audit(block: Monster, record: Mapping[str, Any]) -> list[str]:
-    """What a logged attack says that its own roll doesn't back: the total, the hit, damage on
-    a natural 1, and each trigger fired or left out."""
+    """What a logged attack says that its own roll doesn't back: the total, the hit, the crit,
+    the damage (within its dice, doubled on a crit, none on a natural 1), and each trigger
+    fired or left out, with the effects the stat block gives it."""
     attack = block.attack(str(record["attack"]))
     natural, total = int(record["natural"]), int(record["total"])
     problems = []
@@ -330,14 +374,24 @@ def audit(block: Monster, record: Mapping[str, Any]) -> list[str]:
     if bool(record["hit"]) != hit:
         problems.append(f"says {'hit' if record['hit'] else 'miss'}, but {total} against "
                         f"{record['target_defense']} is a {'hit' if hit else 'miss'}")
-    if natural == 1 and int(record.get("damage") or 0):
-        problems.append("deals damage on a natural 1")
-    earned = [t.kind for t in attack.triggers if t.fires(natural, hit)]
-    logged = [str(f["kind"]) for f in record.get("fired") or ()]
-    for kind in logged:
-        if kind not in earned:
-            problems.append(f"fires {kind}, which natural {natural} didn't earn")
-        else:
-            earned.remove(kind)
-    problems += [f"leaves out {kind}, which natural {natural} earned" for kind in earned]
+    critical = natural == 20 and hit
+    if bool(record.get("critical")) != critical:
+        problems.append(f"says {'a' if record.get('critical') else 'no'} crit on natural "
+                        f"{natural}")
+    damage = int(record.get("damage") or 0)
+    dice = attack.hit_damage if hit else attack.miss_damage
+    low, high = (0, 0) if natural == 1 else _bounds(dice)
+    times = 2 if critical else 1
+    if not low * times <= damage <= high * times:
+        problems.append(f"deals {damage} damage; natural {natural} allows {low * times} to "
+                        f"{high * times}")
+    earned = [t for t in attack.triggers if t.fires(natural, hit)]
+    for fired in record.get("fired") or ():
+        match = next((t for t in earned if t.kind == fired["kind"]), None)
+        if match is None:
+            problems.append(f"fires {fired['kind']}, which natural {natural} didn't earn")
+            continue
+        earned.remove(match)
+        problems += _audit_effects(match, list(fired.get("effects") or ()), fired["kind"])
+    problems += [f"leaves out {t.kind}, which natural {natural} earned" for t in earned]
     return problems

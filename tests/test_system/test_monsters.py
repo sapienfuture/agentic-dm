@@ -350,10 +350,10 @@ class TestFoeState:
     def test_a_foe_starts_at_its_hit_points(self):
         state = thirteenth_age.new_foe(GRABBER.to_dict())
         assert (state["hp"], state["max_hp"], state["count"]) == (40, 40, 1)
-        assert state["nastier"] is False
+        assert state["extras"] is False
 
     def test_nastier_specials_are_off_unless_asked(self):
-        assert thirteenth_age.new_foe(GRABBER.to_dict(), nastier=True)["nastier"] is True
+        assert thirteenth_age.new_foe(GRABBER.to_dict(), extras=True)["extras"] is True
 
     def test_a_mob_shares_one_pool(self):
         state = thirteenth_age.new_foe(SCRAPPER.to_dict(), count=5)
@@ -375,12 +375,12 @@ class TestFoeState:
     def test_a_single_foe_is_staggered_at_half_and_down_at_zero(self):
         state = thirteenth_age.new_foe(GRABBER.to_dict())
         half = thirteenth_age.hurt_foe(state, 20)
-        assert half["staggered"] and not half["down"]
+        assert half["bloodied"] and not half["down"]
         assert thirteenth_age.hurt_foe(half, 25)["down"]
 
     def test_a_mob_is_never_staggered(self):
         state = thirteenth_age.new_foe(SCRAPPER.to_dict(), count=5)
-        assert not thirteenth_age.hurt_foe(state, 30)["staggered"]
+        assert not thirteenth_age.hurt_foe(state, 30)["bloodied"]
 
 
 class TestLimitedUses:
@@ -417,3 +417,16 @@ class TestAudit:
         record = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(1)).to_record()
         record["damage"] = 2
         assert thirteenth_age.audit_foe_attack(GRABBER.to_dict(), record)
+
+
+class TestAuditOfEffects:
+    def test_an_immediate_save_whose_outcome_does_not_follow_its_roll_is_named(self):
+        record = resolve_attack(GRABBER, SPORE, 12, rng=Scripted(15, 10)).to_record()
+        record["fired"][0]["effects"][0]["resisted"] = True
+        assert any("immediate" in p for p in thirteenth_age.audit_foe_attack(
+            GRABBER.to_dict(), record))
+
+    def test_a_crit_may_deal_double_damage(self):
+        record = resolve_attack(GRABBER, GRAB, 15, rng=Scripted(20, 6, 6)).to_record()
+        assert record["damage"] == 24
+        assert thirteenth_age.audit_foe_attack(GRABBER.to_dict(), record) == []

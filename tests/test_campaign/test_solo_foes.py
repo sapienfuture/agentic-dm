@@ -10,7 +10,15 @@ import random
 
 import pytest
 
-from backend.campaign import battle, characters, foes, roles, solo_log, solo_reconcile
+from backend.campaign import (
+    battle,
+    characters,
+    foes,
+    roles,
+    solo_changes,
+    solo_log,
+    solo_reconcile,
+)
 from backend.core.database import neo4j_session
 
 SLUG = "test-solo-foes"
@@ -158,9 +166,9 @@ def test_a_mob_is_one_combatant_with_one_pool(session):
 def test_nastier_specials_are_off_by_default(session):
     _start(session)
     _add(session)
-    _add(session, who="Big brute", nastier=True)
-    assert _roster(session)["Test Bog Brute"]["state"]["nastier"] is False
-    assert _roster(session)["Big brute"]["state"]["nastier"] is True
+    _add(session, who="Big brute", extras=True)
+    assert _roster(session)["Test Bog Brute"]["state"]["extras"] is False
+    assert _roster(session)["Big brute"]["state"]["extras"] is True
 
 
 @pytest.mark.neo4j
@@ -351,6 +359,15 @@ def _plant(session, kind, data):
     return _w(solo_log.append, session_id=session["id"], kind=kind, data=data)
 
 
+def _plant_attack(session, data):
+    """A foe attack written straight to the log, with the sheet change it plans, so only
+    what the test changed is wrong."""
+    event = _plant(session, "foe_attack", data)
+    _w(solo_changes.change, session_id=session["id"], changes=data["changes"],
+       reason="planted", source=event["id"])
+    return event
+
+
 @pytest.mark.neo4j
 def test_a_battle_the_gm_tells_truly_is_clean(session):
     _start(session)
@@ -373,8 +390,7 @@ def test_a_trigger_the_roll_did_not_earn_is_reported(session):
     planted = {k: v for k, v in out["event"].items() if k not in ("id", "seq", "at", "kind")}
     planted["fired"] = [*planted["fired"], {"kind": "natural_at_least", "rider": "It roars.",
                                             "effects": []}]
-    planted["changes"] = []  # so only the trigger is wrong
-    bad = _plant(session, "foe_attack", planted)
+    bad = _plant_attack(session, planted)
     found = _check(session)
     assert [(m.seq, m.kind) for m in found] == [(bad["seq"], "foe")]
     assert "natural 11" in found[0].detail
@@ -411,7 +427,7 @@ def test_mob_damage_that_did_not_spill_is_reported(session):
     bad = _plant(session, "foe", {
         "action": "hurt", "who": "Scrapper gang", "amount": 15, "roll": roll["id"],
         "state": {"hp": 13, "max_hp": 28, "each": 7, "count": 3, "fallen": 1,
-                  "nastier": False, "staggered": False, "down": False}})
+                  "group": True, "extras": False, "bloodied": False, "down": False}})
     found = _check(session)
     assert [(m.seq, m.kind) for m in found] == [(bad["seq"], "foe")]
     assert "spill" in found[0].detail
@@ -434,8 +450,7 @@ def test_a_limited_power_used_twice_is_reported(session):
     _add(session)
     out = _attack(session, 5, foe="Test Bog Brute", attack="Spit", target="Alyssa")
     planted = {k: v for k, v in out["event"].items() if k not in ("id", "seq", "at", "kind")}
-    planted["changes"] = []  # so only the second use is wrong
-    bad = _plant(session, "foe_attack", planted)
+    bad = _plant_attack(session, planted)
     found = _check(session)
     assert [(m.seq, m.kind) for m in found] == [(bad["seq"], "foe")]
     assert "1/battle" in found[0].detail
@@ -462,3 +477,103 @@ def test_a_board_combatant_with_no_stat_block_is_not_held_to_foe_attacks(session
     t = _turn(session)
     _say(t, "The Reed lurker lunges and bites your arm.")
     assert _check(session) == []
+
+
+# --- skeptic review: ways round the rules, each closed ---------------------------------------
+
+@pytest.mark.neo4j
+def test_a_foe_cannot_come_back_under_its_own_name_to_reset_its_uses(session):
+    _start(session)
+    _add(session)
+    _attack(session, 5, foe="Test Bog Brute", attack="Spit", target="Alyssa")
+    _w(battle.place, session_id=session["id"], args={"action": "remove",
+                                                     "who": "Test Bog Brute"})
+    with pytest.raises(ValueError, match="already been in this battle"):
+        _add(session, who="Test Bog Brute")
+
+
+@pytest.mark.neo4j
+def test_a_planted_re_add_is_reported(session):
+    _start(session)
+    first = _add(session)
+    data = {k: v for k, v in first.items() if k not in ("id", "seq", "at", "kind", "board")}
+    bad = _plant(session, "foe", data)
+    found = _check(session)
+    assert [(m.seq, m.kind) for m in found] == [(bad["seq"], "foe")]
+    assert "added again" in found[0].detail
+
+
+@pytest.mark.neo4j
+def test_damage_is_the_rolls_total_and_each_roll_hurts_once(session):
+    _start(session)
+    _add(session)
+    rolled = _roll(session, 6)
+    with pytest.raises(ValueError, match="deals 6"):
+        _w(foes.hurt, session_id=session["id"],
+           args={"foe": "Test Bog Brute", "amount": 99, "roll": rolled["id"]})
+    out = _w(foes.hurt, session_id=session["id"],
+             args={"foe": "Test Bog Brute", "roll": rolled["id"], "scale": "double"})
+    assert out["amount"] == 12 and out["state"]["hp"] == 28
+    with pytest.raises(ValueError, match="already hurt"):
+        _w(foes.hurt, session_id=session["id"],
+           args={"foe": "Test Bog Brute", "roll": rolled["id"]})
+
+
+@pytest.mark.neo4j
+def test_planted_damage_its_roll_did_not_deal_is_reported(session):
+    _start(session)
+    _add(session)
+    rolled = _roll(session, 6)
+    bad = _plant(session, "foe", {
+        "action": "hurt", "who": "Test Bog Brute", "amount": 30, "roll": rolled["id"],
+        "scale": "", "state": {"hp": 10, "max_hp": 40, "each": 40, "count": 1, "fallen": 0,
+                               "group": False, "extras": False, "bloodied": True,
+                               "down": False}})
+    again = _plant(session, "foe", {
+        "action": "hurt", "who": "Test Bog Brute", "amount": 6, "roll": rolled["id"],
+        "scale": "", "state": {"hp": 4, "max_hp": 40, "each": 40, "count": 1, "fallen": 0,
+                               "group": False, "extras": False, "bloodied": True,
+                               "down": False}})
+    found = _check(session)
+    assert [(m.seq, m.kind) for m in found] == [(bad["seq"], "foe"), (again["seq"], "foe")]
+    assert "not what roll" in found[0].detail and "second time" in found[1].detail
+
+
+def _real_attack(session, *dice, attack="Maul"):
+    _start(session)
+    _add(session)
+    out = _attack(session, *dice, foe="Test Bog Brute", attack=attack, target="Alyssa")
+    return {k: v for k, v in out["event"].items() if k not in ("id", "seq", "at", "kind")}
+
+
+@pytest.mark.neo4j
+@pytest.mark.parametrize(("plant", "words"), [
+    (lambda d: {**d, "critical": True}, "crit"),
+    (lambda d: {**d, "damage": 99, "changes": [{"field": "hp_current", "delta": -99}]},
+     "allows"),
+    (lambda d: {**d, "changes": [{"field": "hp_current", "delta": -2}]}, "takes 2"),
+    (lambda d: {**d, "changes": [*d["changes"][:1],
+                                 {"field": "conditions", "add": ["stuck", "stunned"]}]},
+     "stunned"),
+    (lambda d: {**d, "fired": [{**d["fired"][0], "effects": [
+        {**d["fired"][0]["effects"][0], "condition": "stunned"}]}, *d["fired"][1:]]},
+     "doesn't give"),
+    (lambda d: {**d, "target_defense": 12, "total": 23}, "AC is 19"),
+])
+def test_a_planted_attack_the_roll_does_not_back_is_reported(session, plant, words):
+    planted = plant(_real_attack(session, 16, 3, 4))
+    bad = _plant_attack(session, planted)
+    found = [m for m in _check(session) if m.seq == bad["seq"]]
+    assert found and all(m.kind == "foe" for m in found)
+    assert any(words in m.detail for m in found), [m.detail for m in found]
+
+
+@pytest.mark.neo4j
+def test_a_sheet_change_that_does_not_match_its_attack_is_reported(session):
+    planted = _real_attack(session, 16, 3, 4)
+    event = _plant(session, "foe_attack", planted)
+    _w(solo_changes.change, session_id=session["id"],
+       changes=[{"field": "hp_current", "delta": -1}], reason="planted", source=event["id"])
+    found = _check(session)
+    assert [(m.seq, m.kind) for m in found] == [(event["seq"], "foe")]
+    assert "sheet change" in found[0].detail

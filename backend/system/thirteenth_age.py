@@ -302,9 +302,9 @@ def foe_attack_changes(sheet: Mapping[str, Any], result: AttackResult) -> list[d
     return out
 
 
-def new_foe(block: Mapping[str, Any], *, count: int = 1, nastier: bool = False) -> dict[str, Any]:
+def new_foe(block: Mapping[str, Any], *, count: int = 1, extras: bool = False) -> dict[str, Any]:
     """A foe's battle state as it joins (a mook mob shares one pool)."""
-    return monsters.new_foe(_block(block), count=count, nastier=nastier)
+    return monsters.new_foe(_block(block), count=count, extras=extras)
 
 
 def hurt_foe(state: Mapping[str, Any], amount: int) -> dict[str, Any]:
@@ -322,9 +322,35 @@ def foe_role(block: Mapping[str, Any]) -> str:
     return "mook" if block.get("mook") else str(block.get("role") or "")
 
 
-def audit_foe_attack(block: Mapping[str, Any], record: Mapping[str, Any]) -> list[str]:
-    """What a logged foe attack claims that its own natural roll doesn't back."""
-    return monsters.audit(_block(block), record)
+def audit_foe_attack(block: Mapping[str, Any], record: Mapping[str, Any],
+                     sheet: Mapping[str, Any] | None = None) -> list[str]:
+    """What a logged foe attack claims that its own roll doesn't back, and, where the record
+    carries its planned sheet `changes`, whether they take exactly the damage and conditions
+    that landed. With the hero's `sheet`, the defense it rolled against, too."""
+    problems = monsters.audit(_block(block), record)
+    if sheet is not None and "defense" in record:
+        want = hero_defense(sheet, str(record["defense"]))
+        if int(record["target_defense"]) != want:
+            problems.append(f"rolls against {record['target_defense']}; the hero's "
+                            f"{record['defense']} is {want}")
+    if "changes" not in record:
+        return problems
+    landed = [e for f in record.get("fired") or () for e in f.get("effects") or ()
+              if not e.get("resisted")]
+    damage = int(record.get("damage") or 0) + sum(int(e.get("damage") or 0) for e in landed
+                                                  if e.get("kind") == "damage")
+    changes = list(record["changes"] or ())
+    taken = -sum(int(c.get("delta") or 0) for c in changes if c["field"] in ("temp", "hp_current"))
+    if taken != damage:
+        problems.append(f"takes {taken} HP off the sheet; the attack dealt {damage}")
+    allowed = {str(e["condition"]).lower() for e in landed if e.get("kind") == "condition"}
+    allowed |= {_ongoing_word(monsters.EffectResult(**e)).lower() for e in landed
+                if e.get("kind") == "ongoing"}
+    for change in changes:
+        for word in change.get("add") or ():
+            if str(word).lower() not in allowed:
+                problems.append(f"adds {word!r} to the sheet, which no landed effect gives")
+    return problems
 
 
 def describe_foe(name: str, block: Mapping[str, Any], state: Mapping[str, Any],
@@ -332,11 +358,11 @@ def describe_foe(name: str, block: Mapping[str, Any], state: Mapping[str, Any],
     """A foe for the GM's briefing: its hit points (or a mob's pool), defenses, each attack
     with its limit and uses, and its specials (nastier ones only when turned on)."""
     foe = _block(block)
-    if state.get("mob"):
+    if state.get("group"):
         hp = (f"{state['count']} mooks left, {state['hp']}/{state['max_hp']} HP in the pool "
               f"({state['each']} each)")
     else:
-        hp = f"{state['hp']}/{state['max_hp']} HP" + (", staggered" if state.get("staggered")
+        hp = f"{state['hp']}/{state['max_hp']} HP" + (", staggered" if state.get("bloodied")
                                                       else "")
     if state.get("down"):
         hp += ", down"
@@ -352,7 +378,7 @@ def describe_foe(name: str, block: Mapping[str, Any], state: Mapping[str, Any],
                 f", used {used.get(a.name, 0)}" if counted else " (you honour this)"))
         lines.append(f"  attack {a.name}: " + "; ".join(bits))
     lines += [f"  special: {s}" for s in foe.specials]
-    if state.get("nastier"):
+    if state.get("extras"):
         lines += [f"  nastier special: {s}" for s in foe.nastier_specials]
     return lines
 

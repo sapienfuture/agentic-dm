@@ -17,7 +17,8 @@ what the reply says and reports what the record doesn't back:
   back; a counted limited-use power used past its limit; a foe attack whose sheet changes
   no `sheet_change` names; damage to a foe that doesn't leave the state the rules give (a
   mob's damage that didn't spill); a foe attack the reply narrates with no `foe_attack`
-  logged that turn; a mob's fallen or remaining count the log never held that turn.
+  logged that turn (a sentence that names the foe; a future or hedged one, or one that says
+  only "it", is not read); a mob's fallen or remaining count the log never held that turn.
 
 It also counts foe tactics (`foe_moves`, `score_tactics`): each foe's logged intents, read
 from the log and scored against a bar, never judged.
@@ -33,7 +34,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from backend.campaign import battle, characters, foes, solo_log
+from backend.campaign import battle, characters, solo_log
+from backend.campaign.foe_reconcile import foe_log_claims, foe_rolls, foe_turns, foe_words
 from backend.system import (
     FieldKind,
     FoeSystem,
@@ -100,7 +102,7 @@ def _turns(events: list[dict], start: dict) -> list[_Turn]:
         elif event["kind"] == "roll" and turns:
             turns[-1].rolls.append(event)
         elif event["kind"] == "foe_attack" and turns:
-            turns[-1].rolls += _foe_rolls(event)
+            turns[-1].rolls += foe_rolls(event)
         if turns:
             turns[-1].state = dict(state)
     return turns
@@ -121,28 +123,6 @@ def replay(tx, *, session_id: str) -> dict:
 
 
 # --- rolls ------------------------------------------------------------------------
-
-def _foe_rolls(event: dict) -> list[dict]:
-    """A foe attack's dice, as rolls the reply may quote: the d20, damage, immediate saves."""
-    natural, total = int(event["natural"]), int(event["total"])
-    bonus = total - natural
-    out = [{"expression": f"1d20{bonus:+d}" if bonus else "1d20", "total": total,
-            "dice": [{"value": natural, "kept": True}]}]
-    if event.get("damage_dice") and event.get("damage"):
-        damage = int(event["damage"])
-        out.append({"expression": str(event["damage_dice"]), "total": damage, "dice": []})
-        if event.get("critical"):
-            out.append({"expression": str(event["damage_dice"]), "total": damage // 2,
-                        "dice": []})
-    for fired in event.get("fired") or ():
-        for effect in fired.get("effects") or ():
-            if effect.get("immediate_roll") is not None:
-                value = int(effect["immediate_roll"])
-                out.append({"expression": "1d20", "total": value,
-                            "dice": [{"value": value, "kept": True}]})
-            if effect.get("damage"):
-                out.append({"expression": "", "total": int(effect["damage"]), "dice": []})
-    return out
 
 
 _DICE_RESULT = re.compile(
@@ -399,154 +379,6 @@ def _position_log_claims(events: list[dict], words: Positioning) -> list[Mismatc
     return out
 
 
-# --- foes ---------------------------------------------------------------------------------
-
-def _foe_log_claims(events: list[dict], system: FoeSystem) -> list[Mismatch]:
-    """Each foe event against the rules: attacks against their own roll, limits and sheet
-    changes; damage against the state the system gives."""
-    sources = {e.get("source") for e in events if e["kind"] == "sheet_change"
-               and not e.get("change")}
-    rolls = {e["id"] for e in events if e["kind"] == "roll"}
-    out: list[Mismatch] = []
-
-    def bad(event: dict, detail: str) -> None:
-        out.append(Mismatch(event["seq"], FOE, detail))
-
-    for event, roster in foes.replay(events):
-        if event["kind"] == "foe_attack":
-            foe = (roster or {}).get(event["foe"])
-            if foe is None:
-                bad(event, f"an attack by {event['foe']}, who isn't in the battle")
-                continue
-            what = f"{event['foe']}'s {event['attack']}"
-            for problem in system.audit_foe_attack(foe["block"], event):
-                bad(event, f"{what} {problem}")
-            counted = system.foe_limit(event.get("limited_use"))
-            if counted is not None:
-                uses, per = counted
-                spent = foe["used" if per == "battle" else "used_this_round"]
-                if spent.get(event["attack"], 0) >= uses:
-                    bad(event, f"{what} is used again past its limit "
-                               f"({event['limited_use']}) this {per}")
-            if event.get("changes") and event["id"] not in sources:
-                bad(event, f"{what} changes the sheet, but no sheet change names it")
-        elif event["kind"] == "foe" and event["action"] == foes.HURT:
-            foe = (roster or {}).get(event["who"])
-            if foe is None:
-                bad(event, f"damage to {event['who']}, who isn't in the battle")
-                continue
-            if event.get("roll") not in rolls:
-                bad(event, f"damage to {event['who']} names roll {event.get('roll')!r}, "
-                           "which the log doesn't hold")
-            want = system.hurt_foe(foe["state"], int(event["amount"]))
-            got = event["state"]
-            keys = ("hp", "count", "fallen", "down", "staggered")
-            if any(got.get(k) != want[k] for k in keys):
-                bad(event, f"{event['amount']} damage to {event['who']} didn't spill as the "
-                           f"rules say: it leaves {want['hp']} HP and {want['count']} standing, "
-                           f"not {got.get('hp')} HP and {got.get('count')}")
-    return out
-
-
-@dataclass
-class _Foes:
-    """What the foes did and held during one turn."""
-
-    names: set[str]
-    attackers: set[str]
-    #: A mob's name -> every count of it standing this turn, and each count that fell.
-    standing: dict[str, set[int]]
-    fell: dict[str, list[int]]
-
-
-def _foe_turns(events: list[dict]) -> dict[int, _Foes]:
-    """Turn seq -> what the foes with stat blocks did and held that turn. A combatant on the
-    board with no stat block has no attacks to log, so narrating its attack isn't checked."""
-    out: dict[int, _Foes] = {}
-    current: _Foes | None = None
-
-    def hold(roster: dict[str, dict] | None) -> None:
-        if current is None or not roster:
-            return
-        current.names.update(roster)
-        for name, foe in roster.items():
-            if foe["state"].get("mob"):
-                current.standing.setdefault(name, set()).add(int(foe["state"]["count"]))
-
-    for event, roster in foes.replay(events):
-        hold(roster)
-        if event["kind"] == "turn":
-            current = out[event["seq"]] = _Foes(set(), set(), {}, {})
-            hold(roster)
-        elif current is None:
-            continue
-        elif event["kind"] == "foe_attack":
-            current.attackers.add(event["foe"])
-        elif event["kind"] == "foe":
-            current.names.add(event["who"])
-            if event["state"].get("mob"):
-                current.standing.setdefault(event["who"], set()).add(int(event["state"]["count"]))
-                if event["action"] == foes.HURT:
-                    current.fell.setdefault(event["who"], []).append(
-                        int(event["state"]["fallen"]))
-    return out
-
-
-_ATTACKS = re.compile(r"\b(?:hits?|strikes?|attacks?|swings?|slash(?:es)?|bites?|claws?|"
-                      r"lunges?|miss(?:es)?|smash(?:es)?|stabs?|shoots?|lashes|rakes?|"
-                      r"gores?|slams?|spits?|breathes?)\b", re.IGNORECASE)
-_FUTURE = re.compile(r"\b(?:will|going to|about to|next (?:turn|round)|readies|prepares|"
-                     r"gets ready)\b", re.IGNORECASE)
-
-
-def _unlogged_attack_claims(reply: str, held: _Foes) -> list[str]:
-    names = sorted(held.names, key=len, reverse=True)
-    if not names:
-        return []
-    named = re.compile(r"\b(" + "|".join(map(re.escape, names)) + r")\b", re.IGNORECASE)
-    canon = {n.lower(): n for n in names}
-    out: list[str] = []
-    for sentence in re.split(r"(?<=[.!\n])\s+", reply):
-        if _HEDGE.search(sentence) or _NEGATED.search(sentence) or _FUTURE.search(sentence):
-            continue
-        for m in named.finditer(sentence):
-            who = canon[m.group(1).lower()]
-            clause = _CLAUSE.split(sentence[m.end():])[0]
-            if _ATTACKS.search(clause) and who not in held.attackers and who not in out:
-                out.append(who)
-    return [f"narrates an attack by {who}, but no foe attack by {who} is logged this turn"
-            for who in out]
-
-
-_COUNT_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
-                "eight": 8, "nine": 9, "ten": 10, "a": 1, "an": 1}
-_FELL = r"(?:falls?|fell|drops?|dropped|dies|died|go(?:es)? down|went down|collapses?)"
-_STAND = r"(?:remain(?:s|ing)?|left|still stand(?:s|ing)?|are still up)"
-
-
-def _mob_claims(reply: str, held: _Foes) -> list[str]:
-    count = r"(\d+|" + "|".join(_COUNT_WORDS) + r")"
-    out = []
-    for name in held.standing:
-        noun = re.escape(name) + r"(?:e?s)?"
-        for verb, kind in ((_FELL, "fell"), (_STAND, "standing")):
-            pattern = re.compile(rf"\b{count}\s+(?:more\s+)?(?:of\s+(?:the\s+)?)?{noun}"
-                                 rf"(?:\s+(?:is|are))?\s+{verb}\b", re.IGNORECASE)
-            for m in pattern.finditer(reply):
-                said = m.group(1).lower()
-                n = int(said) if said.isdigit() else _COUNT_WORDS[said]
-                if kind == "fell":
-                    falls = held.fell.get(name, [])
-                    if n not in falls and n != sum(falls):
-                        seen = ", ".join(map(str, falls)) or "none"
-                        out.append(f"says {n} of {name} fell; the log has {seen} this turn")
-                elif n not in held.standing[name]:
-                    seen = ", ".join(map(str, sorted(held.standing[name])))
-                    out.append(f"says {n} of {name} are standing; the log held {seen} "
-                               "this turn")
-    return out
-
-
 # --- foe tactics --------------------------------------------------------------------------
 
 def foe_moves(events: list[dict], hero: str) -> list[dict]:
@@ -629,7 +461,7 @@ def reconcile(tx, *, session_id: str) -> list[Mismatch]:
     words_ = system.POSITIONING if isinstance(system, PositionSystem) else None
     boards = _boards(events, found["name"]) if words_ else {}
     fighting = system if isinstance(system, FoeSystem) else None
-    foe_turns = _foe_turns(events) if fighting else {}
+    fought_by_turn = foe_turns(events) if fighting else {}
     out: list[Mismatch] = []
     for turn in _turns(events, _start(sheet, events)):
         reply = turn.event.get("reply") or ""
@@ -642,9 +474,7 @@ def reconcile(tx, *, session_id: str) -> list[Mismatch]:
             claims.append((POSITION, _range_claims(reply, held, words_)
                            + _disengage_claims(reply, held, words_)))
         if fighting is not None:
-            fought = foe_turns[turn.event["seq"]]
-            claims.append((FOE, _unlogged_attack_claims(reply, fought)
-                           + _mob_claims(reply, fought)))
+            claims.append((FOE, foe_words(reply, fought_by_turn[turn.event["seq"]])))
         out += [Mismatch(turn.event["seq"], kind, d) for kind, found_ in claims for d in found_]
     for event in events:
         if _landed(event):
@@ -652,7 +482,8 @@ def reconcile(tx, *, session_id: str) -> list[Mismatch]:
     if words_ is not None:
         out += _position_log_claims(events, words_)
     if fighting is not None:
-        out += _foe_log_claims(events, fighting)
+        out += [Mismatch(seq, FOE, detail)
+                for seq, detail in foe_log_claims(events, fighting, sheet)]
     return sorted(out, key=lambda m: m.seq)
 
 

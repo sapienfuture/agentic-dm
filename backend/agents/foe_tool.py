@@ -13,7 +13,9 @@ import json
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from backend.agents.roll_tool import ROLLED
 from backend.campaign import foes
+from backend.campaign.foe_reconcile import foe_rolls
 from backend.core.database import neo4j_session
 from backend.model.text import Tool
 from backend.system import FoeSystem, PositionSystem
@@ -42,7 +44,7 @@ def _add_foe(play, system: FoeSystem) -> Tool:
         try:
             block = system.find_foe(str(args.pop("monster", "") or ""))
             event = _write(foes.add, session_id=play.session, block=block, args=args)
-        except (ValueError, LookupError, TypeError) as bad:
+        except (ValueError, LookupError) as bad:
             return _refusal(bad)
         return json.dumps(_shown(event))
 
@@ -53,8 +55,8 @@ def _add_foe(play, system: FoeSystem) -> Tool:
             "copied in with its hit points, and it joins the board as a combatant (so don't "
             "also `position` `add` it). `monster` is the bestiary name; `who` names this one "
             "(default the monster's name, numbered if taken). A group of weak foes that share "
-            "one pool of hit points is one entry with `count`. `nastier: true` turns on the "
-            "stat block's optional extra-nasty powers; leave it off unless you mean it."
+            "one pool of hit points is one entry with `count`. `extras: true` turns on the "
+            "stat block's optional extra powers; leave it off unless you mean it."
         ),
         schema={
             "type": "object",
@@ -65,7 +67,7 @@ def _add_foe(play, system: FoeSystem) -> Tool:
                 "role": {"type": "string", **({"enum": list(system.ROLES)}
                                               if isinstance(system, PositionSystem) else {})},
                 "count": {"type": "integer", "minimum": 1},
-                "nastier": {"type": "boolean"},
+                "extras": {"type": "boolean"},
                 "flees": {"type": "boolean"},
             },
             "required": ["monster", "range"],
@@ -79,10 +81,13 @@ def _foe_attack(play, system: FoeSystem) -> Tool:
         try:
             out = _write(foes.attack, session_id=play.session, args=dict(arguments),
                          rng=play.rng)
-        except (ValueError, LookupError, TypeError) as bad:
+        except (ValueError, LookupError) as bad:
             return _refusal(bad)
         change = out["sheet_change"]
         shown = _shown(out["event"])
+        shown[ROLLED] = [{"expression": r["expression"], "total": r["total"],
+                          "kept": [d["value"] for d in r["dice"]]}
+                         for r in foe_rolls(out["event"])]
         if change is None:
             shown["sheet_change"] = None
         elif change["status"] == "proposed":
@@ -121,15 +126,16 @@ def _hurt_foe(play, system: FoeSystem) -> Tool:
     def handler(arguments: dict) -> str:
         try:
             event = _write(foes.hurt, session_id=play.session, args=dict(arguments))
-        except (ValueError, LookupError, TypeError) as bad:
+        except (ValueError, LookupError) as bad:
             return _refusal(bad)
         return json.dumps(_shown(event))
 
     return Tool(
         name="hurt_foe",
         description=(
-            "Take damage off a foe: `amount` is the damage, and `roll` the id of the logged "
-            "damage roll behind it. A group's damage spills from one member to the next. "
+            "Take damage off a foe: `roll` is the id of the logged damage roll, and its "
+            "total is the damage (`scale` double for a crit, half for half damage). Roll "
+            "damage for each foe. A group's damage spills from one member to the next. "
             "The board marks a foe hurt badly enough and removes one that is down; the "
             "result says how many of a group fell. Never just say a foe lost hit points."
         ),
@@ -137,11 +143,13 @@ def _hurt_foe(play, system: FoeSystem) -> Tool:
             "type": "object",
             "properties": {
                 "foe": {"type": "string"},
-                "amount": {"type": "integer", "minimum": 0},
                 "roll": {"type": "string", "description": "The damage roll's id."},
+                "scale": {"type": "string", "enum": ["double", "half"]},
+                "amount": {"type": "integer", "minimum": 0,
+                           "description": "Optional: the damage you expect, as a check."},
                 "why": {"type": "string"},
             },
-            "required": ["foe", "amount", "roll"],
+            "required": ["foe", "roll"],
         },
         handler=handler,
     )

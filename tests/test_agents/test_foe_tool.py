@@ -183,10 +183,24 @@ async def test_the_gm_is_told_each_foe_its_hit_points_and_attacks(sessions):
     age = sessions["age"]
     await _turn(age, "A brute!", START, ADD,
                 ("add_foe", {"monster": "Test Fen Brute", "who": "Big brute",
-                             "range": "far away", "nastier": True}))
+                             "range": "far away", "extras": True}))
     await _turn(age, "And?")
     system = fake.requests[-1].system
     assert "Test Fen Brute: 40/40 HP" in system
     assert "Maul" in system and "Thick hide." in system
     assert "Fen stench." in system  # only Big brute has the nastier specials on
     assert system.count("Fen stench.") == 1
+
+
+@pytest.mark.neo4j
+@pytest.mark.asyncio
+async def test_a_reply_quoting_the_foes_own_dice_passes_the_roll_check(sessions, monkeypatch):
+    age = sessions["age"]
+    seen: list = [(16, 3, 4)]
+    monkeypatch.setattr(solo_gm, "tools_for", _spy(seen))
+    out = await _turn(age, "A brute!", START, ADD,
+                      ("foe_attack", {"foe": "Test Fen Brute", "attack": "Maul",
+                                      "target": "Alyssa"}),
+                      reply="The brute rolls a natural 16 [1d20+7 = 23] and hits for "
+                            "[2d6 = 7].")
+    assert [c for c in out["checks"] if c["check"] == "roll"] == []
