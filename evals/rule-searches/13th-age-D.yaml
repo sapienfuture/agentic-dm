@@ -1,0 +1,145 @@
+set: 13th-age
+label: D
+model: claude-sonnet-5-5
+auth: subscription
+wording: new
+wording_hash: fb97c13b0d2e
+searches:
+  t01:
+  - The escalation die adds a bonus to attacks each round.
+  - escalation die
+  t02:
+  - A hero disengages from an engaged enemy to avoid opportunity attacks.
+  - disengage check
+  - opportunity attack
+  t03:
+  - What provokes an opportunity attack?
+  - disengage from an engaged enemy
+  t04:
+  - How does a character rally during a battle?
+  - Rally
+  - rally more than once per battle
+  t05:
+  - The party can flee from a battle by accepting a campaign loss.
+  - fleeing
+  - running away
+  t06:
+  - A natural 20 on an attack roll is a critical hit.
+  - critical hit damage
+  t07:
+  - When you spend a recovery, how many hit points do you regain?
+  - recoveries recovery dice
+  t08:
+  - What happens when a hero drops to 0 hit points or below?
+  - death saves
+  - unconscious and dying
+  t09:
+  - A hero dies after failing how many death saves?
+  - death saves
+  - dying and death
+  t10:
+  - Characters heal using recoveries and regain powers with rests between battles.
+  - quick rest
+  - full heal-up
+  t11:
+  - The party gets a full heal-up after how many battles?
+  - full heal-up
+  - arc
+  t12:
+  - Is there an attack bonus for flanking an enemy?
+  - flanking
+  - engaged allies attack bonus
+  t13:
+  - The dazed condition imposes a penalty on attacks.
+  - dazed
+  t14:
+  - How are a new character's ability scores generated at character creation?
+  - ability scores point buy standard array
+  t15:
+  - How do you make a skill check using backgrounds?
+  - skill check difficulty class
+  - backgrounds
+  t16:
+  - How many background points does each character get at creation?
+  - Can you add more than one background to a skill check?
+  t17:
+  - Each hero has One Unique Thing that sets them apart.
+  - One Unique Thing
+  t18:
+  - How do you roll icon dice at the start of an arc?
+  - icon relationship rolls
+  - icon connections rolled each arc results 5s and 6s
+  t19:
+  - A character can gain an incremental advance before reaching the next level.
+  - incremental advance
+  t20:
+  - How long does the barbarian's rage last?
+  - Barbarian Rage
+  t21:
+  - The rogue's Sneak Attack deals extra damage when what condition is met?
+  - Sneak Attack
+  t22:
+  - The fighter's Momentum class feature is gained and lost how?
+  - Momentum
+  t23:
+  - How many times per battle can a cleric cast heal?
+  - Heal cleric class feature quick action
+  t24:
+  - The magic missile spell hits automatically without an attack roll.
+  - Magic Missile wizard spell
+  t25:
+  - A sorcerer can gather power to cast a double-strength spell.
+  - Gather Power
+  t26:
+  - A wizard spell's effect varies with the escalation die's value.
+  - Mana storm
+  t27:
+  - Do lower level spells increase in power as the caster levels up?
+  - spell levels and casting at higher level
+  t28:
+  - What bonuses do humans get to initiative in combat?
+  - Human kin power Quick to Fight
+  - Initiative check
+  t29:
+  - The dwarf racial power That's Your Best Shot lets you do what?
+  - That's Your Best Shot
+  t30:
+  - How many monsters make a fair battle for the heroes' level?
+  - building battles
+  - encounter building table monster equivalents
+  t31:
+  - How does surprise work when monsters ambush the heroes?
+  - ambush
+  - surprise round
+  t32:
+  - What is the DC for a hard skill check by environment tier?
+  - 'DCs by environment: adventurer, champion, epic'
+  t33:
+  - A troll's regeneration stops when it takes certain damage.
+  - troll regeneration
+  t34:
+  - What are the owlbear's attacks and triggered abilities?
+  - owlbear
+  t35:
+  - How does a hero attune to and use a magic item?
+  - magic item attunement
+  - magic weapons quirks and chakra
+  t36:
+  - Fear imposes an attack penalty and prevents using the escalation die.
+  - fear
+  - fear aura monster hit point threshold
+  t37:
+  - What are the stat block and attacks of a beholder?
+  - beholder
+  - eye tyrant
+  t38:
+  - What does the eldritch blast spell or feature do?
+  - warlock eldritch blast
+  t39:
+  - What are the rules for mounted combat?
+  - riding a mount
+  - fighting while mounted on a horse
+  t40:
+  - How does the druid's wild shape power work?
+  - shifter talent beast form
+  - wild healing / beast aspect

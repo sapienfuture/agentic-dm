@@ -1,0 +1,66 @@
+set: practice
+label: D
+model: claude-sonnet-5-5
+auth: subscription
+wording: new
+wording_hash: c3f6fac34f8e
+searches:
+  p01:
+  - A creature takes bludgeoning damage for every 10 feet it falls.
+  - Falling hazard
+  p02:
+  - How long can a creature hold its breath before suffocating?
+  - Suffocation
+  - Drowning and holding breath
+  p03:
+  - A creature needs food and suffers effects from going without it.
+  - Malnutrition hazard
+  - Starvation and exhaustion
+  p04:
+  - A creature with vulnerability to a damage type takes double damage.
+  - damage vulnerability
+  p05:
+  - You can make an opportunity attack when a creature leaves your reach.
+  - Opportunity Attacks
+  - Disengage action
+  p06:
+  - Do temporary hit points stack with healing?
+  - Temporary Hit Points
+  p07:
+  - Difficult terrain costs extra movement when you move through it.
+  - Difficult Terrain
+  p08:
+  - A heavily obscured area blocks vision and imposes the Blinded condition.
+  - Fog Cloud
+  - Heavily Obscured
+  p09:
+  - A Short Rest lets a character spend Hit Point Dice to heal.
+  - Short Rest
+  - Hit Point Dice
+  p10:
+  - How much damage does an Unarmed Strike deal?
+  - Unarmed Strike
+  p11:
+  - How far can a creature leap with a running Long Jump?
+  - Long Jump
+  - Jumping
+  p12:
+  - What does the Restrained condition do to a creature?
+  - net weapon restrains a creature and how to escape
+  p13:
+  - What does the Booming Blade cantrip do?
+  - Booming Blade
+  p14:
+  - What does the Silvery Barbs spell do?
+  - Silvery Barbs
+  p15:
+  - What damage does the Toll the Dead cantrip deal?
+  - Toll the Dead
+  p16:
+  - What does the Gloom Stalker's Dread Ambusher feature grant?
+  - Dread Ambusher
+  - Gloom Stalker ranger subclass
+  p17:
+  - What are the Blood Hunter class features?
+  - Blood Hunter
+  - Crimson Rite
