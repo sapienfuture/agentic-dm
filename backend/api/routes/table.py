@@ -33,7 +33,7 @@ from backend.campaign import (
 )
 from backend.core.config import settings
 from backend.core.database import neo4j_session, read_only_session
-from backend.system import get_system, sheet
+from backend.system import get_system, sheet, system_keys
 
 #: GET routes use `read_only_session`, which exposes only `run`, so no write is
 #: reachable from them.
@@ -205,7 +205,8 @@ class TableRequest(BaseModel):
 def list_books() -> dict:
     """Every book the graph holds, for the picker."""
     with read_only_session() as session:
-        return {"books": setup.books(session)}
+        return {"books": setup.books(session),
+                "systems": [{"key": key, "name": get_system(key).NAME} for key in system_keys()]}
 
 
 @router.get("/settings")

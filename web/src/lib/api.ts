@@ -837,7 +837,10 @@ export interface BookRow {
   chapters: number
 }
 
+export type SystemOption = { key: string; name: string }
+
 export interface Settings {
+  system?: string
   slug: string
   name: string
   /** DM payload only. */
@@ -917,7 +920,7 @@ export const tableAPI = {
     })
   },
 
-  books(): Promise<{ books: BookRow[] }> {
+  books(): Promise<{ books: BookRow[]; systems: SystemOption[] }> {
     return getJSON('/table/books')
   },
 
@@ -926,8 +929,8 @@ export const tableAPI = {
   },
 
   /** Make a table. The reader who makes it owns it. */
-  createTable(campaign: string, name: string, book = '') {
-    return postTo<Settings>('/table/create', { campaign, name, book })
+  createTable(campaign: string, name: string, book = '', system = '') {
+    return postTo<Settings>('/table/create', { campaign, name, book, system })
   },
 
   saveSettings(body: {
