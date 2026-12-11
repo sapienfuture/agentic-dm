@@ -1,0 +1,95 @@
+set: srd
+label: A
+model: claude-sonnet-5-5
+auth: subscription
+wording: legacy
+wording_hash: 7cd41df86bc0
+searches:
+  r01:
+  - Fireball spell area of effect and saving throw
+  r02:
+  - Cure Wounds spell healing amount and range/touch requirement
+  r03:
+  - Magic Missile spell darts number and whether they automatically hit
+  r04:
+  - Counterspell spell description and casting time
+  r05:
+  - Misty Step spell range and teleport distance
+  r06:
+  - Hold Person spell effect on a humanoid that fails its saving throw
+  r07:
+  - Fire Bolt cantrip damage and scaling with character level
+  r08:
+  - Eldritch Blast cantrip
+  r09:
+  - 'Revivify spell: how long can a creature be dead before it can'
+  r10:
+  - 'Detect Magic spell: what it senses and range'
+  r11:
+  - Blinded condition effect on attack rolls
+  r12:
+  - Grappled condition effects
+  r13:
+  - Prone condition and standing up from prone
+  r14:
+  - Paralyzed condition
+  r15:
+  - Frightened condition
+  r16:
+  - Exhaustion condition and what happens at level 6
+  r17:
+  - How do you maintain Concentration on a spell? Con saves when taking
+  r18:
+  - How much does cover add to armor class (half cover, three-quarters cover,
+  r19:
+  - Critical Hit and how its damage is worked out
+  r20:
+  - Dash action
+  r21:
+  - Disengage action
+  r22:
+  - Dodge action
+  r23:
+  - How does the Help action work?
+  r24:
+  - Hide action requirements and how it works
+  r25:
+  - How does the Ready action work?
+  r26:
+  - Bag of Holding capacity and what it can carry
+  r27:
+  - Potion of Healing how much does it restore
+  r28:
+  - Cloak of Protection magic item
+  r29:
+  - Ring of Protection magic item bonus
+  r30:
+  - Wand of Magic Missile charges
+  r31:
+  - Can I attack twice in one turn? Extra Attack and Attack action
+  r32:
+  - 'What happens when you start your turn at 0 hit points: death'
+  r33:
+  - 'Surprise: what happens to initiative when creatures are ambushed and surprised'
+  r34:
+  - How long is a long rest and what do you regain from
+  r35:
+  - What happens if a character runs out of water in the desert
+  r36:
+  - Knocking a creature out instead of killing it with a melee attack
+  r37:
+  - 'How to stop a dying creature from making death saving throws: stabilizing,'
+  r38:
+  - 'Bloodied condition: what does it mean when a monster is at half'
+  r39:
+  - 'Resistance to damage type: how much damage do you take'
+  r40:
+  - carrying capacity, encumbrance, and weight before being slowed
+  r41:
+  - 'Influence action: Persuasion check to talk to a hostile creature, attitude hostile,'
+  r42:
+  - Do you need to attune to a magic item before using it?
+  r43:
+  - Absorb Elements spell
+  r44:
+  - 'Artificer infusions: Replicate Magic Items, Infuse Item, how infusions work'

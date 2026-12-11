@@ -1,0 +1,134 @@
+set: srd
+label: C
+model: claude-sonnet-5-5
+auth: subscription
+wording: new
+wording_hash: 4a98306ee1bc
+searches:
+  r01:
+  - Fireball
+  r02:
+  - Cure Wounds
+  r03:
+  - Magic Missile
+  r04:
+  - Counterspell
+  r05:
+  - Misty Step
+  r06:
+  - Hold Person
+  r07:
+  - Fire Bolt
+  r08:
+  - Eldritch Blast
+  r09:
+  - Revivify
+  r10:
+  - Detect Magic
+  r11:
+  - Blinded condition
+  r12:
+  - Grappled condition
+  - Grappling
+  r13:
+  - Prone condition
+  - Standing up from Prone
+  - Crawling movement
+  r14:
+  - Paralyzed condition
+  r15:
+  - Frightened condition
+  r16:
+  - Exhaustion
+  - Exhaustion level six death
+  r17:
+  - Concentration
+  - Concentration saving throw broken
+  - Concentration ends
+  r18:
+  - Cover
+  - Half Cover
+  - Three-Quarters Cover
+  r19:
+  - Critical Hit
+  - Critical Hit damage dice doubled
+  r20:
+  - Dash action
+  r21:
+  - Disengage action
+  r22:
+  - Dodge action
+  r23:
+  - Help action
+  - Influence Ready Search Study actions
+  r24:
+  - Hide action
+  - Unseen Attackers and Targets
+  - Invisible condition
+  r25:
+  - Ready action
+  - Reaction
+  - Readied spell concentration
+  r26:
+  - Bag of Holding
+  r27:
+  - Potion of Healing
+  - Healing potion hit points restored
+  r28:
+  - Cloak of Protection
+  r29:
+  - Ring of Protection
+  r30:
+  - Wand of Magic Missile
+  - Wand of Magic Missile charges
+  r31:
+  - Extra Attack
+  - Attack action
+  - Two-Weapon Fighting Light property
+  r32:
+  - Death Saving Throws
+  - Dropping to 0 Hit Points
+  - Unconscious condition
+  r33:
+  - Surprise
+  - Initiative
+  - Determining Surprise
+  r34:
+  - Long Rest
+  - Short Rest
+  r35:
+  - Dehydration
+  - Food and Water
+  - Exhaustion
+  r36:
+  - Knocking a Creature Out
+  - Unconscious condition
+  - Dropping to 0 Hit Points
+  r37:
+  - Stabilizing a Creature
+  - Death Saving Throws
+  - Dying and death saves Stable
+  r38:
+  - Bloodied condition
+  - Hit Points half maximum
+  - Dropping to 0 Hit Points monsters
+  r39:
+  - Resistance damage
+  - Damage Resistance and Vulnerability
+  r40:
+  - Carrying Capacity
+  - Encumbered
+  - Lifting and Carrying
+  r41:
+  - Influence action
+  - Persuasion
+  - Attitude hostile friendly indifferent
+  r42:
+  - Attunement
+  - Magic Items attunement requirement
+  r43:
+  - Absorb Elements
+  r44:
+  - Artificer Infuse Item
+  - Replicate Magic Item infusions
+  - Artificer infusions known

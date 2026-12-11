@@ -1,0 +1,41 @@
+set: practice
+label: A
+model: claude-sonnet-5-5
+auth: subscription
+wording: legacy
+wording_hash: 7cd41df86bc0
+searches:
+  p01:
+  - Falling damage from a height
+  p02:
+  - How long can a character hold their breath underwater? Suffocation and breath
+  p03:
+  - Starvation and going without food for several days
+  p04:
+  - 'Vulnerability to fire damage: double damage'
+  p05:
+  - Opportunity attacks when a creature moves away from an enemy
+  p06:
+  - 'Temporary hit points and healing: do temporary hit points add to normal'
+  p07:
+  - Does thick mud slow movement? Difficult terrain
+  p08:
+  - Can you see inside a thick fog bank? Heavily obscured area, fog,
+  p09:
+  - 'Short rest: duration and regaining hit points with Hit Point Dice'
+  p10:
+  - Unarmed Strike damage
+  p11:
+  - Long jump distance with a running start across a chasm
+  p12:
+  - 'Net: restrained condition when a creature is caught in a net'
+  p13:
+  - Booming Blade cantrip
+  p14:
+  - Silvery Barbs spell
+  p15:
+  - Toll the Dead spell damage
+  p16:
+  - Gloom Stalker Dread Ambusher feature
+  p17:
+  - Blood Hunter class features
