@@ -137,3 +137,15 @@ class TestMain:
         fake.answer_by_default(fake.Reply("", calls=(("lookup_rule", {"searches": [" "]}),)))
         with pytest.raises(rec.NoLookup, match="no search"):
             record(QUESTIONS[:1])
+
+
+class TestRecordedFiles:
+    """CI scores the A files: they must come from the prompt and tool play uses now."""
+
+    @pytest.mark.parametrize("name,system", [
+        ("srd-A", "dnd5e"), ("practice-A", "dnd5e"), ("13th-age-A", "13th-age-2e")])
+    def test_the_shipped_pass_was_recorded_under_todays_wording(self, name, system):
+        from pathlib import Path
+
+        saved = yaml.safe_load(Path(f"evals/rule-searches/{name}.yaml").read_text())
+        assert saved["wording_hash"] == rec.wording_hash(system)

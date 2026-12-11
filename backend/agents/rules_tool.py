@@ -30,6 +30,9 @@ PER_BOOK = 3
 #: Most searches one lookup runs; the DM writes them, each a few words long.
 MAX_SEARCHES = 3
 
+#: Words kept of each search.
+MAX_WORDS = 12
+
 NOT_FOUND = (
     "No passage in this campaign's rule books covers that. Tell the player that rule "
     "isn't in your books and let them make the ruling. Do not state a rule from memory."
@@ -48,13 +51,17 @@ class RuleBook(Protocol):
 
 
 def clean_searches(arguments: dict) -> list[str]:
-    """The searches a call asked for: `searches`, else the old `question`; blanks dropped."""
+    """The searches a call asked for: `searches`, else `question`; at most 3, 12 words each.
+
+    A list or one string is read; anything else is ignored and `question` is used.
+    Play, the recorder and the eval all read searches through this one function.
+    """
     asked = arguments.get("searches")
-    if asked is None:
-        asked = [arguments.get("question")]
-    elif isinstance(asked, str):
+    if isinstance(asked, str):
         asked = [asked]
-    found = [str(a).strip() for a in asked if a and str(a).strip()]
+    if not isinstance(asked, list) or not asked:
+        asked = [arguments.get("question")]
+    found = [" ".join(str(a).split()[:MAX_WORDS]) for a in asked if a and str(a).strip()]
     return found[:MAX_SEARCHES]
 
 
@@ -79,6 +86,8 @@ def searched(
     retriever: RuleBook, searches: Sequence[str], *, limit: int | None = None
 ) -> Retrieval:
     """Every search through one retriever, merged as `merge_ranked` merges them."""
+    if not searches:
+        raise ValueError("searched() needs at least one search")
     results = [retriever.retrieve(s) for s in searches]
     anchors = tuple(dict.fromkeys(a for r in results for a in r.anchors))
     return replace(

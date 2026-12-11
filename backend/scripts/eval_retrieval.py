@@ -380,31 +380,16 @@ def main() -> int:
 
 def load_searches(path: Path) -> dict[str, list[str]]:
     """The recorded searches of a pass: question id to the DM's searches."""
-    return yaml.safe_load(path.read_text())["searches"]
+    from backend.agents.rules_tool import clean_searches
+
+    raw = yaml.safe_load(path.read_text())["searches"]
+    return {qid: clean_searches({"searches": value}) for qid, value in raw.items()}
 
 
 def require_searches(questions: list[dict], recorded: dict[str, list[str]]) -> None:
     missing = [q["id"] for q in questions if not recorded.get(q["id"])]
     if missing:
         raise SystemExit(f"no recorded searches for: {', '.join(missing)}")
-
-
-def run_searches(questions: list[dict], recorded: dict[str, list[str]], retriever,
-                 *, limit: int) -> list[dict]:
-    """Score each question on the searches the DM wrote, merged as the tool merges them.
-
-    The time is every search of the question together: the real lookup wait.
-    """
-    from backend.agents.rules_tool import searched
-
-    require_searches(questions, recorded)
-    rows = []
-    for question in questions:
-        started = time.perf_counter()
-        result = searched(retriever, recorded[question["id"]], limit=limit)
-        seconds = time.perf_counter() - started
-        rows.append({**score(question, result), "seconds": seconds})
-    return rows
 
 
 def _run(questions: list[dict], limit: int, embeddings: str | None,

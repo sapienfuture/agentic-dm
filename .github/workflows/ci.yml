@@ -356,6 +356,8 @@ jobs:
             rules-eval-blended.txt
             rules-practice-run.json
             rules-practice.txt
+            rules-dm-path-srd.txt
+            rules-dm-path-practice.txt
 
   guards:
     # The shrink-only baselines (vulture, complexity, size, comment share, the

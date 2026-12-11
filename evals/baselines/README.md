@@ -191,3 +191,8 @@ sentence plus up to two more). First hit, over answerable questions, blended ret
 Extra searches never beat one good search on 13th Age and made lookups slower (median 0.35s
 for A, 0.90s for B, 0.65s for D; the local budget is 0.45s). The 13th Age DM-path scores are
 not in CI (the books are private) and are in the PR body.
+
+How to read the DM-path figures: each search goes through one retriever (the book holding the
+gold section), not through every book of the system as play does, so cross-book interleaving is
+not exercised. With several searches the path, terms and miss reason in the saved rows come from
+the first search only. Shipped A files have one search per question, so neither applies to them.

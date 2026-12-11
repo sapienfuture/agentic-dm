@@ -7,7 +7,7 @@
 For each question it asks the DM model once, with the real DM system prompt and
 the real `lookup_rule` tool definition, to make its first lookup call. The call is
 only recorded: no lookup runs, and the model never sees gold ids or book text.
-The file keeps question ids and the model's searches (each cut to 12 words), so it
+The file keeps question ids and the model's searches (at most 3, each cut to 12 words), so it
 can be committed. `eval_retrieval --searches FILE` scores it, free and deterministic.
 
 A paid pass: run `--estimate` first. It runs on the signed-in Claude plan
@@ -43,7 +43,6 @@ SETS = {
     "practice": (Path("evals/rules-practice.yaml"), "dnd5e"),
     "13th-age": (Path("evals/rules-questions-13th-age.yaml"), "13th-age-2e"),
 }
-MAX_WORDS = 12
 #: A guess for the estimate: a lookup call is short.
 OUTPUT_TOKENS_PER_CALL = 80
 CONCURRENCY = 4
@@ -64,10 +63,6 @@ def wording_hash(system: str) -> str:
     tool = tool_for(system)
     blob = json.dumps([prompt_for(system), tool.description, tool.schema], sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:12]
-
-
-def _cut(search: str) -> str:
-    return " ".join(str(search).split()[:MAX_WORDS])
 
 
 async def _one(question: dict, system: str) -> list[str]:
@@ -91,7 +86,7 @@ async def _one(question: dict, system: str) -> list[str]:
     searches = rules_tool.clean_searches(calls[0])
     if not searches:
         raise NoLookup(f"{question['id']}: its lookup_rule call had no search")
-    return [_cut(s) for s in searches]
+    return searches
 
 
 async def record(questions: list[dict], *, system: str) -> dict[str, list[str]]:
@@ -129,7 +124,7 @@ def require_plan_auth(*, allow_api: bool) -> None:
 def estimate_cost(questions: list[dict], *, system: str, passes: int = 1) -> dict:
     tool = tool_for(system)
     fixed = len(prompt_for(system)) + len(tool.description) + len(json.dumps(tool.schema))
-    per_call = (fixed + 0) // 4
+    per_call = fixed // 4
     input_tokens = passes * sum(per_call + len(q["question"]) // 4 for q in questions)
     calls = passes * len(questions)
     usage = Usage(input_tokens=input_tokens, output_tokens=calls * OUTPUT_TOKENS_PER_CALL)

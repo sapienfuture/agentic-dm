@@ -5,6 +5,8 @@ import asyncio
 import json
 import random
 
+import pytest
+
 from backend.agents import roll_tool, rules_tool
 from backend.canon.retrieval import PATH_TEXT, Passage, Retrieval
 from backend.model.text import call_handler
@@ -204,6 +206,26 @@ class TestLookupRule:
         tool = rules_tool.lookup_rule("dnd5e", retriever_for=books)
         out = json.loads(asyncio.run(call_handler(tool, {"searches": "fall damage"})))
         assert [p["section_id"] for p in out["passages"]] == ["srd52:f"]
+
+    def test_searches_that_are_not_a_list_fall_back_to_the_question(self):
+        books = ByQuery({"fall damage": ["srd52:f"]})
+        tool = rules_tool.lookup_rule("dnd5e", retriever_for=books)
+        for bad in (3, {"a": "b"}, []):
+            out = json.loads(asyncio.run(call_handler(
+                tool, {"searches": bad, "question": "fall damage"})))
+            assert [p["section_id"] for p in out["passages"]] == ["srd52:f"]
+        out = json.loads(asyncio.run(call_handler(tool, {"searches": 3})))
+        assert "error" in out
+
+    def test_each_search_is_cut_to_twelve_words(self):
+        books = ByQuery({})
+        long = " ".join(f"w{i}" for i in range(20))
+        search(rules_tool.lookup_rule("dnd5e", retriever_for=books), long)
+        assert {q for _, q in books.asked} == {" ".join(f"w{i}" for i in range(12))}
+
+    def test_searched_needs_a_search(self):
+        with pytest.raises(ValueError):
+            rules_tool.searched(Books({})("srd52"), [])
 
     def test_a_lookup_with_no_search_is_an_error(self):
         out = search(rules_tool.lookup_rule("dnd5e", retriever_for=Books({})), " ")
