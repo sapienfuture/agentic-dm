@@ -979,7 +979,7 @@ def _may_mint(http: Request, campaign: str, seat_for: str) -> str:
     if seat_for and seat_for != reader:
         dm_only(http, campaign,
                why="only the DM may make a character for another seat")
-    elif not reader:
+    elif not reader and auth.gated():
         raise HTTPException(
             status_code=401,
             detail="a character needs a seat, and this deployment has not "
@@ -1015,12 +1015,18 @@ def create_character(http: Request, request: CharacterRequest) -> dict:
     """
     reader = _may_mint(http, request.campaign, request.player)
     seat_for = request.player or reader
+
+    def mint(tx):
+        if not seat_for:
+            roles.seat_local_player(tx, slug=request.campaign)
+        return characters.create(
+            tx, slug=request.campaign, player=seat_for,
+            name=request.name.strip(), hp_max=request.hp_max,
+            by=reader, at=now_iso())
+
     try:
         with neo4j_session() as session:
-            return session.execute_write(lambda tx: characters.create(
-                tx, slug=request.campaign, player=seat_for,
-                name=request.name.strip(), hp_max=request.hp_max,
-                by=reader, at=now_iso()))
+            return session.execute_write(mint)
     except ValueError as bad:
         raise HTTPException(status_code=400, detail=str(bad)) from bad
 
@@ -1112,7 +1118,7 @@ def _may_write_vitals(http: Request, campaign: str, pc: str) -> str:
         as_dm = player.audience(
             session, slug=campaign, reader=reader) == player.DM
         owner = characters.player_of(session, slug=campaign, pc=pc)
-    if not owner:
+    if owner is None:
         raise HTTPException(
             status_code=404, detail=f"no character {pc!r} at this table")
     if not as_dm and reader != owner:

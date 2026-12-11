@@ -236,7 +236,7 @@ def one(tx, *, slug: str, pc: str) -> dict | None:
     return _decoded(get_system(system_of(tx, slug=slug)), row) if row else None
 
 
-def player_of(tx, *, slug: str, pc: str) -> str:
+def player_of(tx, *, slug: str, pc: str) -> str | None:
     """Whose seat this character hangs under -- the write-authority anchor."""
     row = tx.run(PLAYER_OF, {"slug": slug, "pc": pc}).single()
-    return str(row["player"]) if row else ""
+    return str(row["player"]) if row else None

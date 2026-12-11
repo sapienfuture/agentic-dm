@@ -38,6 +38,12 @@ DETACH DELETE p RETURN count(p) AS n
 """
 
 
+def seat_local_player(tx, *, slug: str) -> None:
+    # It owns characters but is not a removable invitation in Setup.
+    tx.run("MATCH (:Campaign {slug:$slug}) "
+           "MERGE (:Player {reader:'', campaign:$slug})", {"slug": slug}).consume()
+
+
 def seat(tx, *, slug: str, reader: str, role: str) -> str:
     """Give this reader a chair at this table.
 

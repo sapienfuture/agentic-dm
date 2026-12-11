@@ -13,6 +13,18 @@
 # and every target when the checker or this list changes.
 
 targets:
+  - name: local character creation
+    source: backend/api/routes/table.py
+    tests:
+      - tests/test_api/test_characters.py
+    guards:
+      - name: anonymous character creation requires an open deployment
+        find: "elif not reader and auth.gated():"
+        replace: "elif False:"
+      - name: an unnamed local owner is distinct from a missing character
+        find: "if owner is None:"
+        replace: "if not owner:"
+
   # Player visibility: what a player may see, and what a model may be seeded with.
   - name: player view (reader)
     source: backend/player/reader.py
