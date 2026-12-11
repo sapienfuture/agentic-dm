@@ -412,6 +412,13 @@ class TestScheduling:
 class TestSetup:
     NEW = f"{PREFIX}-fresh"
 
+    def test_table_picker_lists_the_registered_systems(self, table):
+        from backend.system import get_system, system_keys
+
+        options = client.get("/api/table/books").json()["systems"]
+        assert {o["key"]: o["name"] for o in options} == {
+            key: get_system(key).NAME for key in system_keys()}
+
     def test_a_table_can_be_made_from_the_product(self, table):
         """`store.create` had one caller and it was a script."""
         made = client.post("/api/table/create", json={

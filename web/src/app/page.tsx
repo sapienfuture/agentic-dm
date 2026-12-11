@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { Door } from '@/components/Door'
 import { Shell } from '@/components/product/Shell'
-import { auth, describeFailure, labAPI, tableAPI, type BookRow, type CampaignInfo } from '@/lib/api'
+import { auth, describeFailure, labAPI, tableAPI, type SystemOption, type BookRow, type CampaignInfo } from '@/lib/api'
 
 /**
  * The way in: pick a table. The campaign is the container, and it lives in the
@@ -18,9 +18,11 @@ export default function Home() {
   const [locked, setLocked] = useState<boolean | null>(null)
   const [campaigns, setCampaigns] = useState<CampaignInfo[]>([])
   const [reachable, setReachable] = useState(true)
+  const [systems, setSystems] = useState<SystemOption[]>([])
   const [books, setBooks] = useState<BookRow[]>([])
   const [making, setMaking] = useState(false)
   const [name, setName] = useState('')
+  const [system, setSystem] = useState('')
   const [book, setBook] = useState('')
   const [failed, setFailed] = useState('')
 
@@ -30,14 +32,20 @@ export default function Home() {
     labAPI
       .campaigns()
       .then((found) => {
+        setFailed('')
         setCampaigns(found.campaigns)
+        tableAPI.books().then((r) => {
+          setBooks(r.books)
+          setSystems(r.systems)
+        }).catch(() => setFailed('Could not load game systems. Reload to try again.'))
         setReachable(true)
         setLocked(false)
       })
       .catch((error) => {
         // A 401 raises the Door via `auth.onRefused`; anything else is
         // unreachable and must never read as "you have no tables".
-        if (!String(error).includes('401')) setReachable(false)
+        if (String(error).includes('401')) return
+        setReachable(false)
         setLocked(false)
       })
   }, [])
@@ -46,7 +54,6 @@ export default function Home() {
     auth.onRefused(() => setLocked(true))
     auth.load()
     open()
-    tableAPI.books().then((r) => setBooks(r.books)).catch(() => undefined)
   }, [open])
 
   // A slug is derived, not asked for: it keys every node and can never change.
@@ -56,10 +63,10 @@ export default function Home() {
     .replace(/^-+|-+$/g, '')
 
   const make = () => {
-    if (!slug) return
+    if (!slug || !system) return
     setFailed('')
     tableAPI
-      .createTable(slug, name.trim(), book)
+      .createTable(slug, name.trim(), book, system)
       .then((made) => router.push(`/c/${made.slug}`))
       .catch((error) => setFailed(describeFailure(error)))
   }
@@ -117,6 +124,17 @@ export default function Home() {
                 placeholder="what do you call it?"
                 className="rounded-md bg-overlay px-2 py-1 text-ui text-ink focus:border-line"
               />
+              <label className="flex flex-col gap-1 text-ui text-ink-dim">
+                Game system
+                <select
+                  value={system}
+                  onChange={(e) => setSystem(e.target.value)}
+                  className="rounded-md bg-overlay px-2 py-1 text-ui text-ink"
+                >
+                  <option value="" disabled>Choose a system</option>
+                  {systems.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+                </select>
+              </label>
               <select
                 value={book}
                 onChange={(e) => setBook(e.target.value)}
@@ -132,7 +150,7 @@ export default function Home() {
               <div className="flex items-baseline gap-3">
                 <button
                   onClick={make}
-                  disabled={!slug}
+                  disabled={!slug || !system}
                   className="rounded-md bg-chrome px-3 py-1 text-meta text-ground transition-colors hover:bg-ink disabled:opacity-30"
                 >
                   make it

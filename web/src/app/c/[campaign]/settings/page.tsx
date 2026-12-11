@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 
 import { Shell } from '@/components/product/Shell'
-import { describeFailure, tableAPI, type BookRow, type Seat, type Settings } from '@/lib/api'
+import { describeFailure, tableAPI, type SystemOption, type BookRow, type Seat, type Settings } from '@/lib/api'
 import { CHROME } from '@/lib/palette'
 
 /**
@@ -19,6 +19,7 @@ export default function SettingsPage() {
   const campaign = decodeURIComponent(params.campaign)
 
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [systems, setSystems] = useState<SystemOption[]>([])
   const [books, setBooks] = useState<BookRow[]>([])
   const [seats, setSeats] = useState<Seat[]>([])
   const [name, setName] = useState('')
@@ -40,7 +41,10 @@ export default function SettingsPage() {
     // Shares `failed` with the settings load, so "Only you." can't outlive an
     // outage (see its `!failed` guard).
     tableAPI.seats(campaign).then((r) => setSeats(r.seats)).catch((error) => setFailed(describeFailure(error)))
-    tableAPI.books().then((r) => setBooks(r.books)).catch(() => undefined)
+    tableAPI.books().then((r) => {
+      setBooks(r.books)
+      setSystems(r.systems ?? [])
+    }).catch(() => undefined)
   }, [campaign])
 
   useEffect(load, [load])
@@ -63,6 +67,11 @@ export default function SettingsPage() {
       <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-12">
         <section>
           <h1 className="screen-title text-ink">This table</h1>
+          {settings?.system && (
+            <p className="mt-2 text-ui text-ink-dim">
+              Game system · {systems.find((s) => s.key === settings.system)?.name ?? settings.system}
+            </p>
+          )}
           <div className="mt-4 flex gap-2">
             <input
               value={name}
