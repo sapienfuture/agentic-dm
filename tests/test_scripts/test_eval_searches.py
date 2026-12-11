@@ -21,8 +21,8 @@ ANSWERS: dict[str, list[str]] = {}
 class Fake:
     """Stands in for CanonRetriever: answers by the search text."""
 
-    def __init__(self, **_):
-        pass
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
 
     def retrieve(self, question, **_):
         return Retrieval(question=question, path=PATH_TEXT,
