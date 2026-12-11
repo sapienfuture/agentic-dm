@@ -123,7 +123,8 @@ def event(tx, *, session_id: str, event_id: str) -> dict | None:
 
 
 def finish_turn(tx, *, event_id: str, reply: str, checks: list, at: str,
-                quotes: list | None = None, rulings: list | None = None) -> dict:
+                quotes: list | None = None, rulings: list | None = None,
+                local_command: bool = False) -> dict:
     """Fill a turn's reply in place: the turn keeps its seq ahead of its rolls.
 
     `quotes` are the ones the checks verified (`checks.verified_quotes`), each with
@@ -136,6 +137,8 @@ def finish_turn(tx, *, event_id: str, reply: str, checks: list, at: str,
         raise LookupError(f"no turn {event_id!r}")
     data = {**json.loads(row["e"]["data"]), "reply": reply, "checks": checks,
             "quotes": quotes or [], "rulings": rulings or [], "replied_at": at}
+    if local_command:
+        data["local_command"] = True
     tx.run(SET_DATA, {"id": event_id, "data": json.dumps(data, sort_keys=True)}).consume()
     return {**_event(row["e"]), **data}
 

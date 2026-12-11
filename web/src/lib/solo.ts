@@ -161,6 +161,8 @@ const decide = (path: string) => async (campaign: string, session: string, id: s
   (await postTo<{ event: SheetChangeEvent }>(path, { campaign, session, change: id })).event
 
 export const soloAPI = {
+  log: (campaign: string, session: string) =>
+    getJSON<SoloState>(`/solo/log?${new URLSearchParams({ campaign, session })}`),
   start: (campaign: string, pc: string) =>
     postTo<SoloState>('/solo/session', { campaign, pc }),
   turn: (campaign: string, session: string, message: string) =>

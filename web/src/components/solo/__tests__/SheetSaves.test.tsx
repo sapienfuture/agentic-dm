@@ -49,7 +49,10 @@ vi.mock('@/lib/speech', async (orig) => ({
 vi.mock('@/lib/solo', async (orig) => ({
   ...(await orig<typeof import('@/lib/solo')>()),
   systemOf: async () => SYSTEM,
-  soloAPI: { start: async () => ({ session: { id: 's1' }, events: [], battle: null }) },
+  soloAPI: {
+    turn: async () => { throw new Error('Turn failed') },
+    log: async () => ({ events: [], battle: { round: 3, escalation: 2 } }),
+    start: async () => ({ session: { id: 's1' }, events: [], battle: null }) },
   writeSheet: (_c: string, _p: string, fields: Record<string, unknown>) =>
     new Promise<void>((resolve, reject) => {
       h.writes.push({
@@ -151,4 +154,14 @@ describe('quick sheet edits', () => {
     await waitFor(() => expect(usage(1).value).toBe('at will'))
     expect(nameBox(1).value).toBe('Flame')
   })
+})
+
+it('refreshes the battle and sheet after a failed turn and keeps the error visible', async () => {
+  h.server = { powers: [{ name: 'Updated', usage: 'at will' }] }
+  fireEvent.change(screen.getByLabelText('Your move'), { target: { value: 'Advance' } })
+  fireEvent.click(screen.getByText('Send'))
+  await screen.findByText('Turn failed')
+  await screen.findByText(/Round 3 · Escalation die: 2/)
+  await waitFor(() => expect(nameBox(1).value).toBe('Updated'))
+  expect(screen.getByRole('alert').textContent).toContain('Turn failed')
 })

@@ -79,10 +79,41 @@ def briefing(play: Play) -> str:
             lines += foe_tool.describe(roster, play.system)
     elif play.system.ESCALATION is not None:
         lines.append("No battle is on.")
+    if play.recovery:
+        lines.append("Interrupted turns. Use these existing rolls. Do not reroll or repeat "
+                     "changes already reflected in the sheet or battle:")
+        lines.extend(play.recovery)
     for wait in _read(solo_changes.pending, session_id=play.session):
         moves = ", ".join(f"{n} {d['from']} -> {d['to']}" for n, d in wait["fields"].items())
         lines.append(f"Waiting for the player's OK: {wait['id']}: {moves} ({wait['reason']}).")
     return "\n".join(lines)
+
+
+def interrupted_actions(log: list[dict]) -> list[str]:
+    """Replay committed GM work since the last answer. A tray command never saw it."""
+    lines: list[str] = []
+    interrupted = False
+    for event in log:
+        kind = event["kind"]
+        if kind == "turn":
+            interrupted = not event.get("reply")
+            if not interrupted and not event.get("local_command"):
+                lines.clear()
+        elif interrupted:
+            if kind == "roll" and event.get("who") == "gm":
+                lines.append(f"- {event['id']} {event['expression']} = {event['total']} "
+                             f"(dice {json.dumps(event['dice'])}, "
+                             f"reason {json.dumps(event['reason'])})")
+            elif kind == "foe_attack":
+                keys = ("id", "foe", "attack", "natural", "total", "hit", "damage")
+                lines.append("Foe attack: " + json.dumps({k: event.get(k) for k in keys}))
+            elif kind == "sheet_change":
+                lines.append(f"Sheet {event['status']} from {event['source']}: "
+                             f"{json.dumps(event['fields'])}")
+            elif kind == "foe" and event.get("action") == "hurt":
+                lines.append(f"{event['roll']} already dealt {event['amount']} to "
+                             f"{json.dumps(event['who'])}")
+    return lines
 
 
 def _agent(found: dict) -> tuple[DMAgent, Play]:
@@ -96,6 +127,7 @@ def _agent(found: dict) -> tuple[DMAgent, Play]:
     )
     log = _read(solo_log.events, session_id=play.session)
     play.rolls = {e["id"] for e in log if e["kind"] == "roll"}
+    play.recovery = interrupted_actions(log)
     said = [e for e in log if e["kind"] == "turn" and e.get("reply")]
     for turn in said[-MEMORY_TURNS:]:
         agent.conversation.add_user_message(turn["player"])
@@ -121,6 +153,8 @@ async def turn(slug: str, session_id: str, message: str) -> dict:
         try:
             response = await agent.process_message(message, use_canon=False)
         except Exception:
+            # Rebuild from committed events, dropping the unanswered conversation entry.
+            _AGENTS.pop(session_id, None)
             _write(solo_log.finish_turn, event_id=started["id"], reply="",
                    checks=[{"check": "error", "detail": "the GM could not answer"}])
             raise
@@ -131,7 +165,10 @@ async def turn(slug: str, session_id: str, message: str) -> dict:
                     record_roll(play, result["result"], reason=message, who="tray")
         finished = _write(solo_log.finish_turn, event_id=started["id"],
                           reply=response.message, checks=response.checks,
-                          quotes=response.quotes, rulings=response.rulings)
+                          quotes=response.quotes, rulings=response.rulings,
+                          local_command=response.usage is None)
+        if response.usage is not None:
+            play.recovery.clear()
     events = _read(solo_log.events, session_id=session_id, after=started["seq"])
     return {"turn": finished, "events": [finished, *events], "reply": response.message,
             "checks": response.checks, "usage": response.usage, "cost": response.cost,

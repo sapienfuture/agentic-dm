@@ -69,7 +69,17 @@ export default function SoloPage() {
       setEvents((old) => mergeEvents(old, fresh))
       await loadSheet()
     } catch (e) {
-      setFailed(describeFailure(e))
+      const message = describeFailure(e)
+      setFailed(message)
+      // A turn can commit tool writes before the GM fails. Never resend it.
+      const [log, sheet] = await Promise.allSettled([soloAPI.log(campaign, session), loadSheet()])
+      if (log.status === 'fulfilled') {
+        setEvents((old) => mergeEvents(old, log.value.events))
+        setBattle(log.value.battle)
+      }
+      if (log.status === 'rejected' || sheet.status === 'rejected') {
+        setFailed(`${message} Could not refresh all game state. Reload before continuing.`)
+      }
     } finally {
       setBusy(false)
     }
