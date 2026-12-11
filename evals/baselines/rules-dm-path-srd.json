@@ -1,35 +1,35 @@
 {
- "anchored": 42,
+ "anchored": 41,
  "answerable": 42,
  "by_book": {
   "srd52": {
-   "anchored": 42,
+   "anchored": 41,
    "anchored_but_missed": [],
    "answerable": 42,
    "by_answer": {
-    "fused": 2,
-    "graph": 39,
-    "text": 1
+    "fused": 1,
+    "graph": 35,
+    "text": 5
    },
    "by_needs": {
     "graph": {
      "anchored": 30,
-     "answered_by_graph": 30,
-     "answered_by_text": 0,
+     "answered_by_graph": 28,
+     "answered_by_text": 2,
      "hits": 30,
      "n": 30
     },
     "text": {
-     "anchored": 12,
-     "answered_by_graph": 9,
-     "answered_by_text": 3,
-     "hits": 12,
+     "anchored": 11,
+     "answered_by_graph": 7,
+     "answered_by_text": 4,
+     "hits": 11,
      "n": 12
     }
    },
    "by_path": {
     "fused": {
-     "hits": 1,
+     "hits": 0,
      "n": 1
     },
     "graph": {
@@ -37,11 +37,13 @@
      "n": 41
     }
    },
-   "first_hit": 0.9285714285714286,
-   "hits": 42,
-   "median_seconds": 0.18714660400291905,
-   "mrr": 0.9494047619047619,
-   "no_anchor": [],
+   "first_hit": 0.9047619047619048,
+   "hits": 41,
+   "median_seconds": 0.09608870800002478,
+   "mrr": 0.9404761904761905,
+   "no_anchor": [
+    "r35"
+   ],
    "no_answer": {
     "empty": 0,
     "empty_ids": [],
@@ -52,13 +54,13 @@
     ]
    },
    "recall_anchored": 1.0,
-   "recall_overall": 1.0,
-   "slowest_seconds": 1.3068697920025443,
-   "top3": 0.9523809523809523,
+   "recall_overall": 0.9761904761904762,
+   "slowest_seconds": 1.2020519579964457,
+   "top3": 0.9761904761904762,
    "total": 44
   }
  },
- "first_hit": 0.9285714285714286,
+ "first_hit": 0.9047619047619048,
  "first_hit_by_question": {
   "r01": true,
   "r02": true,
@@ -89,13 +91,13 @@
   "r27": true,
   "r28": true,
   "r29": true,
-  "r30": true,
+  "r30": false,
   "r31": true,
   "r32": true,
   "r33": true,
   "r34": true,
-  "r35": true,
-  "r36": false,
+  "r35": false,
+  "r36": true,
   "r37": false,
   "r38": true,
   "r39": false,
@@ -105,10 +107,10 @@
   "r43": false,
   "r44": false
  },
- "label": "dm searches pass B",
+ "label": "dm searches pass A",
  "limit": 8,
- "median_seconds": 0.18714660400291905,
- "mrr": 0.9494047619047619,
+ "median_seconds": 0.09608870800002478,
+ "mrr": 0.9404761904761905,
  "no_answer": {
   "empty": 0,
   "empty_ids": [],
@@ -153,7 +155,7 @@
   "r32": "hit",
   "r33": "hit",
   "r34": "hit",
-  "r35": "hit",
+  "r35": "no-anchor",
   "r36": "hit",
   "r37": "hit",
   "r38": "hit",
@@ -161,12 +163,12 @@
   "r40": "hit",
   "r41": "hit",
   "r42": "hit",
-  "r43": "no-anchor",
+  "r43": "missed",
   "r44": "missed"
  },
  "questions": 44,
  "recall_anchored": 1.0,
- "recall_overall": 1.0,
- "slowest_seconds": 1.3068697920025443,
- "top3": 0.9523809523809523
+ "recall_overall": 0.9761904761904762,
+ "slowest_seconds": 1.2020519579964457,
+ "top3": 0.9761904761904762
 }

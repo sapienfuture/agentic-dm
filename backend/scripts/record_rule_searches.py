@@ -2,7 +2,7 @@
 
     uv run python -m backend.scripts.record_rule_searches --set srd --label B --estimate
     uv run python -m backend.scripts.record_rule_searches --set srd --label B
-    uv run python -m backend.scripts.record_rule_searches --set 13th-age --label A --wording legacy
+    uv run python -m backend.scripts.record_rule_searches --set 13th-age --label E
 
 For each question it asks the DM model once, with the real DM system prompt and
 the real `lookup_rule` tool definition, to make its first lookup call. The call is
@@ -48,42 +48,20 @@ MAX_WORDS = 12
 OUTPUT_TOKENS_PER_CALL = 80
 CONCURRENCY = 4
 
-#: The lookup tool as it was before `searches` (one `question`, no wording guidance),
-#: frozen so pass A, "today's wording", can still be recorded after this change.
-LEGACY_DESCRIPTION = (
-    "Look up a rule in this campaign's {name} books. Use for EVERY rules "
-    "question or ruling, before answering. Returns passages with a section id, "
-    "book, edition and the book's exact words; cite the id in square brackets. "
-    "If it finds nothing, the rule isn't in the player's books."
-)
-LEGACY_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "question": {"type": "string", "description": "The rule asked about, in plain words."}
-    },
-    "required": ["question"],
-}
-
-
 class NoLookup(RuntimeError):
     """The model answered a question without calling `lookup_rule`."""
 
 
-def tool_for(system: str, wording: str) -> Tool:
-    tool = rules_tool.lookup_rule(system)
-    if wording == "legacy":
-        name = get_system(system).NAME
-        return replace(tool, description=LEGACY_DESCRIPTION.format(name=name),
-                       schema=LEGACY_SCHEMA)
-    return tool
+def tool_for(system: str) -> Tool:
+    return rules_tool.lookup_rule(system)
 
 
 def prompt_for(system: str) -> str:
     return f"{SYSTEM_PROMPT}\n\n{get_system(system).DM_PROMPT}"
 
 
-def wording_hash(system: str, wording: str) -> str:
-    tool = tool_for(system, wording)
+def wording_hash(system: str) -> str:
+    tool = tool_for(system)
     blob = json.dumps([prompt_for(system), tool.description, tool.schema], sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
@@ -92,9 +70,9 @@ def _cut(search: str) -> str:
     return " ".join(str(search).split()[:MAX_WORDS])
 
 
-async def _one(question: dict, system: str, wording: str) -> list[str]:
+async def _one(question: dict, system: str) -> list[str]:
     calls: list[dict] = []
-    real = tool_for(system, wording)
+    real = tool_for(system)
 
     def handler(arguments: dict) -> str:
         calls.append(dict(arguments))
@@ -116,27 +94,24 @@ async def _one(question: dict, system: str, wording: str) -> list[str]:
     return [_cut(s) for s in searches]
 
 
-async def record(
-    questions: list[dict], *, system: str, wording: str = "new"
-) -> dict[str, list[str]]:
+async def record(questions: list[dict], *, system: str) -> dict[str, list[str]]:
     gate = asyncio.Semaphore(CONCURRENCY)
 
     async def run(q: dict) -> tuple[str, list[str]]:
         async with gate:
-            return q["id"], await _one(q, system, wording)
+            return q["id"], await _one(q, system)
 
     return dict(await asyncio.gather(*(run(q) for q in questions)))
 
 
-def write(path: Path, *, set_name: str, label: str, wording: str,
+def write(path: Path, *, set_name: str, label: str,
           searches: dict[str, list[str]], system: str) -> None:
     payload = {
         "set": set_name,
         "label": label,
         "model": settings.model_dm,
         "auth": settings.model_auth,
-        "wording": wording,
-        "wording_hash": wording_hash(system, wording),
+        "wording_hash": wording_hash(system),
         "searches": searches,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -151,9 +126,8 @@ def require_plan_auth(*, allow_api: bool) -> None:
             "(model_auth=subscription) or pass --allow-api.")
 
 
-def estimate_cost(questions: list[dict], *, system: str, passes: int = 1,
-                  wording: str = "new") -> dict:
-    tool = tool_for(system, wording)
+def estimate_cost(questions: list[dict], *, system: str, passes: int = 1) -> dict:
+    tool = tool_for(system)
     fixed = len(prompt_for(system)) + len(tool.description) + len(json.dumps(tool.schema))
     per_call = (fixed + 0) // 4
     input_tokens = passes * sum(per_call + len(q["question"]) // 4 for q in questions)
@@ -168,8 +142,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--set", dest="set_name", choices=sorted(SETS), required=True)
     parser.add_argument("--label", required=True, help="the pass: A, B or C")
-    parser.add_argument("--wording", choices=("new", "legacy"), default="new",
-                        help="legacy = the lookup tool before `searches` (pass A)")
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--estimate", action="store_true",
                         help="print the cost and spend nothing")
@@ -180,8 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     path, system = SETS[args.set_name]
     questions = yaml.safe_load(path.read_text())["questions"]
     if args.estimate:
-        est = estimate_cost(questions, system=system, passes=args.passes,
-                            wording=args.wording)
+        est = estimate_cost(questions, system=system, passes=args.passes)
         usd = "unpriced" if est["usd"] is None else f"${est['usd']:.2f} by API"
         print(f"{args.set_name}: {est['calls']} calls on {est['model']}, "
               f"about {est['input_tokens']:,} input and {est['output_tokens']:,} "
@@ -190,13 +161,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     require_plan_auth(allow_api=args.allow_api)
     try:
-        searches = asyncio.run(record(questions, system=system, wording=args.wording))
+        searches = asyncio.run(record(questions, system=system))
     except NoLookup as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         return 1
     out = args.out or Path("evals/rule-searches") / f"{args.set_name}-{args.label}.yaml"
-    write(out, set_name=args.set_name, label=args.label, wording=args.wording,
-          searches=searches, system=system)
+    write(out, set_name=args.set_name, label=args.label, searches=searches, system=system)
     print(f"recorded {len(searches)} questions to {out}")
     return 0
 

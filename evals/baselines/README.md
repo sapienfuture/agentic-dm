@@ -172,3 +172,22 @@ them, which the rescoring asserted): SRD names and words 71.4% / 81.0% of 42, SR
 88.1% / 88.1% of 42, practice 41.7% / 58.3% of 12, 13th Age names and words 47.2% / 55.6% of 36,
 13th Age blended (with the reranker) 66.7% / 75.0% of 36. Not in the books: 0 came back empty
 in every set.
+
+## rules-dm-path-srd.json and rules-dm-path-practice.json (2026-12-10)
+
+The DM path: the searches Claude wrote for each question (`record_rule_searches`, recorded
+passes in `evals/rule-searches/`, ids and Claude's own words only), scored through the lookup's
+own merge with `eval_retrieval --searches`. CI scores the SRD and practice A files against these
+and fails on a drop. Shipped wording is pass A: one full-question search. Four passes on
+Seth's plan: raw wording, A (one search), B and C (up to three keyword searches), D (a full
+sentence plus up to two more). First hit, over answerable questions, blended retriever:
+
+| set | raw | A (shipped) | B | C | D |
+| --- | --- | --- | --- | --- | --- |
+| SRD main (42) | 88.1% | 90.5% | 92.9% | 90.5% | 88.1% |
+| SRD practice (12) | 41.7% | 83.3% | 100% | 91.7% | 83.3% |
+| 13th Age (36, local only) | 66.7% | 77.8% | 52.8% | 52.8% | 72.2% |
+
+Extra searches never beat one good search on 13th Age and made lookups slower (median 0.35s
+for A, 0.90s for B, 0.65s for D; the local budget is 0.45s). The 13th Age DM-path scores are
+not in CI (the books are private) and are in the PR body.

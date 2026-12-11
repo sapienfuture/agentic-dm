@@ -330,6 +330,17 @@ jobs:
             ${BASELINE:+--check "$BASELINE"} | tee rules-practice.txt
         env:
           BASELINE: ${{ hashFiles('evals/baselines/rules-practice-first-hit.json') != '' && 'evals/baselines/rules-practice-first-hit.json' || '' }}
+      - name: Score the searches Claude wrote for the SRD and practice questions, and fail on any drop (the DM path, not the raw wording)
+        # evals/rule-searches/*-A.yaml are recorded passes (ids and Claude's own words, no
+        # book text). Scored through the same merge the lookup uses, free and deterministic.
+        shell: bash
+        run: |
+          uv run python -m backend.scripts.eval_retrieval --embeddings on \
+            --questions evals/rules-questions.yaml --searches evals/rule-searches/srd-A.yaml \
+            --check evals/baselines/rules-dm-path-srd.json | tee rules-dm-path-srd.txt
+          uv run python -m backend.scripts.eval_retrieval --embeddings on \
+            --questions evals/rules-practice.yaml --searches evals/rule-searches/practice-A.yaml \
+            --check evals/baselines/rules-dm-path-practice.json | tee rules-dm-path-practice.txt
       - name: Print the saved runs (ids and outcomes only), so a baseline can be copied from the log
         # Also when the gate fails: a RISE fails it, and that is when a baseline is copied.
         if: always()

@@ -168,25 +168,12 @@ class TestLookupRule:
         out = ask(rules_tool.lookup_rule("dnd5e", retriever_for=retriever_for))
         assert "could not be read" in out["message"]
 
-    def test_a_tool_with_a_name_a_description_and_searches(self):
+    def test_a_tool_with_a_name_a_description_and_one_question(self):
         tool = rules_tool.lookup_rule("dnd5e", retriever_for=Books({}))
         assert tool.name == "lookup_rule"
-        assert tool.schema["required"] == ["searches"]
-        assert tool.schema["properties"]["searches"]["maxItems"] == 3
+        assert tool.schema["required"] == ["question"]
+        assert list(tool.schema["properties"]) == ["question"]
         assert "Use " in tool.description
-
-    def test_the_guidance_names_the_rule_not_the_situation_and_the_system(self):
-        tool = rules_tool.lookup_rule("13th-age-2e", retriever_for=Books({}))
-        text = tool.description + tool.schema["properties"]["searches"]["description"]
-        assert "13th Age" in text
-        assert "not the situation" in text
-
-    def test_the_first_search_is_asked_to_be_one_full_sentence_in_the_systems_terms(self):
-        tool = rules_tool.lookup_rule("13th-age-2e", retriever_for=Books({}))
-        text = tool.description + tool.schema["properties"]["searches"]["description"]
-        assert "ONE full sentence" in tool.description
-        assert "full sentence" in text
-        assert "another game's rule names" in tool.description
 
     def test_three_searches_come_back_merged_without_repeats(self):
         books = ByQuery({

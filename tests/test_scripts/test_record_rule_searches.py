@@ -1,7 +1,6 @@
 """The recorder: Claude's own searches per question id, and nothing else."""
 
 import asyncio
-import hashlib
 
 import pytest
 import yaml
@@ -34,7 +33,7 @@ def record(questions=QUESTIONS, **kw):
 class TestRecord:
     def test_it_keeps_the_searches_of_the_first_lookup_call(self):
         fake.script(
-            fake.Reply("", calls=(("lookup_rule", {"searches": ["opportunity attack"]}),)),
+            fake.Reply("", calls=(("lookup_rule", {"question": "opportunity attack"}),)),
             fake.Reply("", calls=(("lookup_rule", {"searches": ["falling", "damage"]}),)),
         )
         got = record()
@@ -71,36 +70,25 @@ class TestRecord:
         assert len(got) == 3
         assert len(got[0].split()) == 12
 
-    def test_the_legacy_wording_records_the_single_question_argument(self):
-        fake.answer_by_default(fake.Reply("", calls=(("lookup_rule", {"question": "grapple"}),)))
-        got = record(QUESTIONS[:1], wording="legacy")
-        assert got == {"q1": ["grapple"]}
-        [tool] = fake.requests[0].tools
-        assert tool.schema["required"] == ["question"]
-
 
 class TestFile:
     def test_the_file_holds_ids_searches_model_and_a_wording_hash_only(self, tmp_path):
         fake.answer_by_default(fake.Reply("", calls=(("lookup_rule", {"searches": ["a"]}),)))
         out = tmp_path / "srd-B.yaml"
-        rec.write(out, set_name="srd", label="B", wording="new",
-                  searches=record(), system="dnd5e")
+        rec.write(out, set_name="srd", label="B", searches=record(), system="dnd5e")
         saved = yaml.safe_load(out.read_text())
-        assert set(saved) == {"set", "label", "model", "auth", "wording", "wording_hash",
-                              "searches"}
+        assert set(saved) == {"set", "label", "model", "auth", "wording_hash", "searches"}
         assert saved["searches"] == {"q1": ["a"], "q2": ["a"]}
         assert saved["model"] == settings.model_dm
         for question in QUESTIONS:
             assert question["question"] not in out.read_text()
 
-    def test_the_wording_hash_changes_when_the_tool_wording_does(self):
-        new = rec.wording_hash("dnd5e", "new")
-        legacy = rec.wording_hash("dnd5e", "legacy")
-        assert new != legacy
-        assert len(new) == 12
-        assert new == rec.wording_hash("dnd5e", "new")
-        assert all(c in "0123456789abcdef" for c in new)
-        assert hashlib  # hex digest, not the wording itself
+    def test_the_wording_hash_is_stable_and_not_the_wording_itself(self):
+        digest = rec.wording_hash("dnd5e")
+        assert digest == rec.wording_hash("dnd5e")
+        assert digest != rec.wording_hash("13th-age-2e")
+        assert len(digest) == 12
+        assert all(c in "0123456789abcdef" for c in digest)
 
 
 class TestAuthAndEstimate:

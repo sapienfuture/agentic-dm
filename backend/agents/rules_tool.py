@@ -137,32 +137,19 @@ def lookup_rule(
         name=NAME,
         description=(
             f"Look up a rule in this campaign's {rules.NAME} books. Use for EVERY rules "
-            "question or ruling, before answering. Search for the rule, not the "
-            "situation. Make the first search ONE full sentence (under 12 words) that "
-            f"asks for the rule in {rules.NAME}'s own terms, as its rulebook would "
-            "state it. Use a second or third search only for another name the rule "
-            "might go by. Never borrow another game's rule names. Returns passages "
-            "with a section id, book, edition and the book's exact words; cite the id "
-            "in square brackets. If it finds nothing, the rule isn't in the player's books."
+            "question or ruling, before answering. Returns passages with a section id, "
+            "book, edition and the book's exact words; cite the id in square brackets. "
+            "If it finds nothing, the rule isn't in the player's books."
         ),
         schema={
             "type": "object",
             "properties": {
-                "searches": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "minItems": 1,
-                    "maxItems": MAX_SEARCHES,
-                    "description": (
-                        f"1 to {MAX_SEARCHES} searches. The first is one full sentence "
-                        f"(under 12 words) asking for the rule in {rules.NAME} terms, "
-                        "not the situation: the rulebook's words for the rule, not how "
-                        "the player described what happened. Any others are short "
-                        "alternate names for the same rule."
-                    ),
+                "question": {
+                    "type": "string",
+                    "description": "The rule asked about, in plain words.",
                 }
             },
-            "required": ["searches"],
+            "required": ["question"],
         },
         handler=handler,
     )
