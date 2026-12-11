@@ -23,7 +23,7 @@ Locally run ruff, tsc, lint and your tests; CI's full suite gates. [stop, CI]
 Game-system specifics (rule books, sheet fields, conditions, dice) live in one module per system; a campaign names its system. 13th Age 2e comes first, D&D 5e second; add no others. Don't hard-code systems elsewhere. [rule]
 
 ## AI providers
-The DM agent moves to Claude (roadmap milestone 2). Model names come from settings in backend/core/config.py, never inline in code. Look up current model ids before choosing one; never answer from memory. [rule]
+The DM agent moves to Claude (roadmap milestone 2). Model names come from settings in backend/core/config.py, never inline in code. Look up current model ids; never answer from memory. [rule]
 
 ## Protected actions
 An explicit instruction covers only what it names. If Seth is away, finish what isn't blocked, note what waits on a go, and stop.
@@ -37,7 +37,7 @@ An explicit instruction covers only what it names. If Seth is away, finish what 
 - Dependencies: package changes go through a PR. `mcp` stays below 2.0 until its migration is planned. [rule]
 
 ## How work flows
-Planning: /dm-deeper-prompt, /dm-office-hours, /dm-interview-me. Building: /work-issue with test-driven-development. Review: doubt-driven-development (the skeptic agent) for rules quoting, the DM agent, player visibility (backend/player/), access, and protected actions. Proof: rules-eval-check. Screens: dm-design-review. Opus plans and takes judgment-heavy builds; Sonnet the rest. Plans need a `## Design map`; docs/design-map.md owns area links. [rule; links: tests/test_design]
+Planning: /dm-deeper-prompt, /dm-office-hours, /dm-interview-me. Building: /work-issue with test-driven-development. Review: doubt-driven-development (the skeptic agent) for rules quoting, the DM agent, player visibility (backend/player/), access, and protected actions. Proof: rules-eval-check. Screens: dm-design-review. Opus plans and takes judgment-heavy builds; Sonnet the rest. Plans need a `## Design map`; docs/design-map.md owns area links. Codex: `.agents/codex.md`. [rule; links: tests/test_design]
 
 ## Talking to Seth
 Plain English, no code, lead with the result. Every question is a decision card with your pick. Start each reply with the skill in use or "No skill". [rule]
