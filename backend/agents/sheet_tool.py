@@ -42,6 +42,7 @@ class Play:
     rng: random.Random | None = None
     #: Roll event ids made this session, so a change may name one as its reason.
     rolls: set[str] = field(default_factory=set)
+    recovery: list[str] = field(default_factory=list)
 
 
 def _write(fn: Callable, **kw) -> dict:

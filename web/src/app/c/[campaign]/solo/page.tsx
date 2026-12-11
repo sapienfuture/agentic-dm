@@ -69,7 +69,17 @@ export default function SoloPage() {
       setEvents((old) => mergeEvents(old, fresh))
       await loadSheet()
     } catch (e) {
-      setFailed(describeFailure(e))
+      const message = describeFailure(e)
+      setFailed(message)
+      // A turn can commit tool writes before the GM fails. Never resend it.
+      const [log, sheet] = await Promise.allSettled([soloAPI.log(campaign, session), loadSheet()])
+      if (log.status === 'fulfilled') {
+        setEvents((old) => mergeEvents(old, log.value.events))
+        setBattle(log.value.battle)
+      }
+      if (log.status === 'rejected' || sheet.status === 'rejected') {
+        setFailed(`${message} Could not refresh all game state. Reload before continuing.`)
+      }
     } finally {
       setBusy(false)
     }
@@ -94,7 +104,8 @@ export default function SoloPage() {
         {failed && <p role="alert" className="border-b border-line px-3 py-2 text-ui">{failed}</p>}
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1fr_22rem]">
           <section aria-label="Chat" className="min-h-0 border-r border-line">
-            <SoloChat events={events} busy={busy} campaign={campaign}
+            {!session && !failed && <p aria-live="polite" className="p-3 text-ui text-ink-dim">Opening Solo…</p>}
+            {session && <SoloChat events={events} busy={busy} campaign={campaign}
               labels={labels}
               onSend={(text) => act(async () => {
                 const result = await soloAPI.turn(campaign, session, text)
@@ -102,7 +113,7 @@ export default function SoloPage() {
                 return result.events
               })}
               onAccept={(id) => act(async () => [await soloAPI.accept(campaign, session, id)])}
-              onReject={(id) => act(async () => [await soloAPI.reject(campaign, session, id)])} />
+              onReject={(id) => act(async () => [await soloAPI.reject(campaign, session, id)])} />}
           </section>
           <section aria-label="Sheet" className="min-h-0 overflow-y-auto">
             {system && <SheetPanel system={system} values={values} labels={status} onEdit={edit} />}
