@@ -1,0 +1,153 @@
+set: 13th-age
+label: B
+model: claude-sonnet-5-5
+auth: subscription
+wording: new
+wording_hash: bc160e7224cc
+searches:
+  t01:
+  - escalation die
+  - escalation die attack bonus
+  t02:
+  - Disengage
+  - Opportunity attacks
+  - Moving away from engaged enemy
+  t03:
+  - opportunity attack
+  - engaged, moving away, disengage
+  t04:
+  - Rally
+  - Rallying recovery in battle
+  - Second Wind
+  t05:
+  - Fleeing combat
+  - Retreat
+  - Disengage
+  t06:
+  - natural 20 critical hit
+  - critical hit damage
+  - natural even roll
+  t07:
+  - recovery
+  - spend a recovery hit points regained
+  t08:
+  - dropping to 0 hit points
+  - unconscious
+  - death saves
+  t09:
+  - death saves
+  - dropping to 0 hit points
+  - dying
+  t10:
+  - Quick rest
+  - Full heal-up
+  - Recoveries and resting
+  t11:
+  - full heal-up
+  - quick rest
+  - full rest
+  t12:
+  - flanking
+  - engaged enemy attack bonus
+  - opportunity attack
+  t13:
+  - dazed condition
+  t14:
+  - ability scores
+  - generating ability scores
+  - starting ability score modifiers
+  t15:
+  - skill check
+  - background check
+  - difficulty class DC
+  t16:
+  - background points
+  - using backgrounds on checks
+  - multiple backgrounds on a check
+  t17:
+  - One Unique Thing
+  t18:
+  - Rolling icon dice at start of arc
+  - Icon relationship dice
+  - Relationship advantages 5 and 6
+  t19:
+  - incremental advances
+  - gaining a level
+  - level up advancement
+  t20:
+  - Barbarian rage
+  - Rage duration
+  - Frenzy
+  t21:
+  - Sneak Attack
+  - Rogue sneak attack damage
+  t22:
+  - Fighter Momentum
+  - Momentum
+  t23:
+  - cleric heal spell
+  - healing word
+  - cleric spells per battle
+  t24:
+  - Magic Missile
+  t25:
+  - sorcerer double strength spell
+  - Overcharge
+  - sorcerer Gather Power
+  t26:
+  - Mana storm
+  - escalation die
+  - wizard spell escalation die effect
+  t27:
+  - spell level higher level slots
+  - casting spell at higher level
+  - adventurer-tier spell level
+  t28:
+  - Initiative
+  - Human racial power
+  - Initiative bonus
+  t29:
+  - That's Your Best Shot?
+  - Dwarf racial power
+  t30:
+  - Building battles
+  - Battle difficulty monsters per hero
+  - Mooks and large or double-strength monsters
+  t31:
+  - surprise
+  - ambush initiative
+  - initiative
+  t32:
+  - skill check DC by tier
+  - Difficulty Class hard champion tier
+  - setting DCs
+  t33:
+  - troll regeneration
+  - regeneration
+  - troll
+  t34:
+  - owlbear
+  - owlbear bear hug
+  - grabbed
+  t35:
+  - magic items
+  - attuning to magic items
+  - wielding magic item quirks
+  t36:
+  - escalation die lost
+  - large or huge monster penalty to attack
+  - escalation die and big monsters
+  t37:
+  - beholder
+  - floating eye tyrant monster
+  t38:
+  - eldritch blast
+  - warlock
+  t39:
+  - mounted combat
+  - fighting on horseback
+  - mounts
+  t40:
+  - Druid wild shape
+  - Wild shape animal form
+  - Druid shapeshifting

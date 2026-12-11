@@ -1,0 +1,63 @@
+set: practice
+label: B
+model: claude-sonnet-5-5
+auth: subscription
+wording: new
+wording_hash: 4a98306ee1bc
+searches:
+  p01:
+  - Falling damage
+  - Falling
+  p02:
+  - Suffocating
+  - Holding breath underwater
+  - Breath
+  p03:
+  - Malnutrition
+  - Food and Water
+  - Exhaustion
+  p04:
+  - Vulnerability
+  - Damage Resistance and Vulnerability
+  p05:
+  - Opportunity Attacks
+  - Disengage action
+  p06:
+  - Temporary Hit Points
+  - Healing and temporary hit points
+  p07:
+  - Difficult Terrain
+  - Movement and Position
+  - Slippery ice or mud
+  p08:
+  - Heavily Obscured
+  - Fog Cloud
+  - Obscuration vision
+  p09:
+  - Short Rest
+  - Hit Point Dice
+  - Long Rest
+  p10:
+  - Unarmed Strike
+  - Unarmed Strike damage
+  p11:
+  - Long Jump
+  - High Jump
+  - Jumping
+  p12:
+  - Restrained condition
+  - Net weapon
+  - Escaping a net
+  p13:
+  - Booming Blade
+  p14:
+  - Silvery Barbs
+  p15:
+  - Toll the Dead
+  p16:
+  - Dread Ambusher
+  - Gloom Stalker
+  p17:
+  - Blood Hunter
+  - Blood Hunter class features
+  - Hemocraft

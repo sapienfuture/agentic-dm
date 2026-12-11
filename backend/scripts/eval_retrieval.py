@@ -5,6 +5,7 @@
     uv run python -m backend.scripts.eval_retrieval --save evals/baselines/x.json
     uv run python -m backend.scripts.eval_retrieval --compare before.json after.json
     uv run python -m backend.scripts.eval_retrieval --system 13th-age-2e
+    uv run python -m backend.scripts.eval_retrieval --searches evals/rule-searches/srd-B.yaml
 
 Free and deterministic (no model runs), so `--compare` lists the questions
 that changed rather than an interval. Gold is section ids. `no-anchor` (needs
@@ -282,6 +283,11 @@ def _parser() -> argparse.ArgumentParser:
         "--embeddings", choices=("on", "off"),
         help="override the settings switch, to score the lookup both ways",
     )
+    parser.add_argument(
+        "--searches", type=Path, metavar="FILE",
+        help="score the searches the DM wrote (record_rule_searches), through the "
+             "tool's own merge, instead of the player's raw wording",
+    )
     parser.add_argument("--label", default="", help="what this run is testing")
     parser.add_argument(
         "--check-gold", action="store_true",
@@ -351,8 +357,12 @@ def main() -> int:
             return 1
         print(f"every gold id exists ({len(questions)} questions)")
 
+    recorded = load_searches(args.searches) if args.searches else None
+    if recorded is not None:
+        require_searches(questions, recorded)
     rows = _run(questions, args.limit, args.embeddings,
-                system=system_books(args.system) if args.system else None)
+                system=system_books(args.system) if args.system else None,
+                recorded=recorded)
     books = sorted({book_of(q) for q in questions})
     print(f"canon retrieval @ limit={args.limit}, {len(questions)} questions")
     print()
@@ -368,13 +378,30 @@ def main() -> int:
     return status
 
 
+def load_searches(path: Path) -> dict[str, list[str]]:
+    """The recorded searches of a pass: question id to the DM's searches."""
+    from backend.agents.rules_tool import clean_searches
+
+    raw = yaml.safe_load(path.read_text())["searches"]
+    return {qid: clean_searches({"searches": value}) for qid, value in raw.items()}
+
+
+def require_searches(questions: list[dict], recorded: dict[str, list[str]]) -> None:
+    missing = [q["id"] for q in questions if not recorded.get(q["id"])]
+    if missing:
+        raise SystemExit(f"no recorded searches for: {', '.join(missing)}")
+
+
 def _run(questions: list[dict], limit: int, embeddings: str | None,
-         system: tuple[str, ...] | None = None) -> list[dict]:
+         system: tuple[str, ...] | None = None,
+         recorded: dict[str, list[str]] | None = None) -> list[dict]:
     """One retriever per book, chosen by the question's gold id, not a flag.
 
     With `system`, every question goes to ONE retriever over all of that system's books.
     """
     switch = None if embeddings is None else embeddings == "on"
+    from backend.agents.rules_tool import searched
+
     retrievers: dict[str, CanonRetriever] = {}
     rows = []
     for question in questions:
@@ -385,7 +412,10 @@ def _run(questions: list[dict], limit: int, embeddings: str | None,
             # Untimed: the model load and first query plans are paid once at startup.
             retrievers[book].retrieve(question["question"])
         started = time.perf_counter()
-        result = retrievers[book].retrieve(question["question"])
+        if recorded is None:
+            result = retrievers[book].retrieve(question["question"])
+        else:
+            result = searched(retrievers[book], recorded[question["id"]], limit=limit)
         seconds = time.perf_counter() - started
         rows.append({**score(question, result), "seconds": seconds})
     return rows

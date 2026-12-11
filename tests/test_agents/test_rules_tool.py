@@ -5,6 +5,8 @@ import asyncio
 import json
 import random
 
+import pytest
+
 from backend.agents import roll_tool, rules_tool
 from backend.canon.retrieval import PATH_TEXT, Passage, Retrieval
 from backend.model.text import call_handler
@@ -42,6 +44,32 @@ class Books:
 
 def ask(tool, question="How does grappling work?"):
     return json.loads(asyncio.run(call_handler(tool, {"question": question})))
+
+
+def search(tool, *searches):
+    return json.loads(asyncio.run(call_handler(tool, {"searches": list(searches)})))
+
+
+class ByQuery:
+    """A fake book whose answer depends on the search text."""
+
+    def __init__(self, answers: dict[str, list[str]]):
+        self.answers = answers
+        self.asked: list[tuple[str, str]] = []
+
+    def __call__(self, book):
+        outer = self
+
+        class One:
+            def retrieve(self, question, **_):
+                outer.asked.append((book, question))
+                ids = outer.answers.get(question, []) if book == "srd52" else []
+                return Retrieval(
+                    question=question, passages=tuple(passage(s) for s in ids),
+                    path=PATH_TEXT,
+                )
+
+        return One()
 
 
 class TestLookupRule:
@@ -142,11 +170,72 @@ class TestLookupRule:
         out = ask(rules_tool.lookup_rule("dnd5e", retriever_for=retriever_for))
         assert "could not be read" in out["message"]
 
-    def test_a_tool_with_a_name_a_description_and_a_question(self):
+    def test_a_tool_with_a_name_a_description_and_one_question(self):
         tool = rules_tool.lookup_rule("dnd5e", retriever_for=Books({}))
         assert tool.name == "lookup_rule"
         assert tool.schema["required"] == ["question"]
+        assert list(tool.schema["properties"]) == ["question"]
         assert "Use " in tool.description
+
+    def test_three_searches_come_back_merged_without_repeats(self):
+        books = ByQuery({
+            "opportunity attack": ["srd52:a", "srd52:b"],
+            "disengage": ["srd52:b", "srd52:c"],
+            "reaction": ["srd52:a", "srd52:d"],
+        })
+        out = search(rules_tool.lookup_rule("dnd5e", retriever_for=books, per_book=4),
+                     "opportunity attack", "disengage", "reaction")
+        ids = [p["section_id"] for p in out["passages"]]
+        assert ids == ["srd52:a", "srd52:b", "srd52:c", "srd52:d"]
+        assert {q for _, q in books.asked} == {"opportunity attack", "disengage", "reaction"}
+
+    def test_the_old_question_argument_still_works(self):
+        books = ByQuery({"how does grappling work": ["srd52:g"]})
+        out = ask(rules_tool.lookup_rule("dnd5e", retriever_for=books),
+                  "how does grappling work")
+        assert [p["section_id"] for p in out["passages"]] == ["srd52:g"]
+
+    def test_more_than_three_searches_are_cut_and_blanks_dropped(self):
+        books = ByQuery({})
+        search(rules_tool.lookup_rule("dnd5e", retriever_for=books),
+               "a", "  ", "b", "c", "d")
+        assert {q for _, q in books.asked} == {"a", "b", "c"}
+
+    def test_a_bare_string_for_searches_is_one_search(self):
+        books = ByQuery({"fall damage": ["srd52:f"]})
+        tool = rules_tool.lookup_rule("dnd5e", retriever_for=books)
+        out = json.loads(asyncio.run(call_handler(tool, {"searches": "fall damage"})))
+        assert [p["section_id"] for p in out["passages"]] == ["srd52:f"]
+
+    def test_searches_that_are_not_a_list_fall_back_to_the_question(self):
+        books = ByQuery({"fall damage": ["srd52:f"]})
+        tool = rules_tool.lookup_rule("dnd5e", retriever_for=books)
+        for bad in (3, {"a": "b"}, []):
+            out = json.loads(asyncio.run(call_handler(
+                tool, {"searches": bad, "question": "fall damage"})))
+            assert [p["section_id"] for p in out["passages"]] == ["srd52:f"]
+        out = json.loads(asyncio.run(call_handler(tool, {"searches": 3})))
+        assert "error" in out
+
+    def test_each_search_is_cut_to_twelve_words(self):
+        books = ByQuery({})
+        long = " ".join(f"w{i}" for i in range(20))
+        search(rules_tool.lookup_rule("dnd5e", retriever_for=books), long)
+        assert {q for _, q in books.asked} == {" ".join(f"w{i}" for i in range(12))}
+
+    def test_searched_needs_a_search(self):
+        with pytest.raises(ValueError):
+            rules_tool.searched(Books({})("srd52"), [])
+
+    def test_a_lookup_with_no_search_is_an_error(self):
+        out = search(rules_tool.lookup_rule("dnd5e", retriever_for=Books({})), " ")
+        assert "error" in out
+
+    def test_the_eval_scores_the_same_merge_the_tool_returns(self):
+        books = ByQuery({"x": ["srd52:a", "srd52:b"], "y": ["srd52:b", "srd52:c"]})
+        out = search(rules_tool.lookup_rule("dnd5e", retriever_for=books), "x", "y")
+        merged = rules_tool.searched(books("srd52"), ["x", "y"], limit=3)
+        assert list(merged.section_ids) == [p["section_id"] for p in out["passages"]]
 
 
 class TestRoll:

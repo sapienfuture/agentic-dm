@@ -1,0 +1,145 @@
+set: srd
+label: D
+model: claude-sonnet-5-5
+auth: subscription
+wording: new
+wording_hash: c3f6fac34f8e
+searches:
+  r01:
+  - Fireball spell area of effect and saving throw
+  r02:
+  - 'Cure Wounds spell: a creature you touch regains hit points.'
+  r03:
+  - How many darts does the Magic Missile spell create and do they
+  r04:
+  - Counterspell spell interrupts a creature casting a spell.
+  r05:
+  - Misty Step spell teleport distance
+  r06:
+  - What happens to a humanoid that fails its saving throw against Hold
+  - Hold Person spell
+  - Paralyzed condition
+  r07:
+  - What damage does the Fire Bolt cantrip deal at higher levels?
+  - Fire Bolt
+  r08:
+  - What does the Eldritch Blast cantrip do?
+  - Eldritch Blast
+  r09:
+  - Revivify spell touches a creature that has died within the last minute.
+  - Revivify
+  r10:
+  - What does the Detect Magic spell let you sense, and range?
+  r11:
+  - What does the Blinded condition do to attack rolls?
+  - Blinded condition
+  r12:
+  - What does the Grappled condition do to a creature?
+  - Grappled condition
+  - Grappling
+  r13:
+  - What does the Prone condition do to a creature?
+  - Standing up from Prone costs movement
+  r14:
+  - What does the Paralyzed condition do to a creature?
+  - Incapacitated condition
+  r15:
+  - What does the Frightened condition do to a creature?
+  - Frightened condition
+  r16:
+  - What are the effects of the Exhaustion condition?
+  - Exhaustion levels table
+  r17:
+  - What must a creature do to maintain Concentration on a spell?
+  - Concentration
+  r18:
+  - How much does cover add to Armor Class?
+  - Half cover and three-quarters cover
+  r19:
+  - A Critical Hit lets you roll the attack's damage dice twice.
+  - Critical Hits
+  r20:
+  - When you take the Dash action, you gain extra movement.
+  - Dash
+  r21:
+  - What does the Disengage action do?
+  - Disengage
+  r22:
+  - What does a creature gain when it takes the Dodge action?
+  - Dodge
+  r23:
+  - What does the Help action let a creature do?
+  - Help action
+  r24:
+  - What are the requirements to take the Hide action?
+  - Hide action
+  - Hiding
+  r25:
+  - What does the Ready action let you do?
+  - Ready action reaction trigger
+  - readying a spell concentration
+  r26:
+  - A Bag of Holding can hold up to a weight and volume
+  - Bag of Holding
+  r27:
+  - How many hit points does a Potion of Healing restore?
+  - Potions of Healing
+  r28:
+  - What does the Cloak of Protection magic item grant its wearer?
+  - Cloak of Protection
+  r29:
+  - What does the Ring of Protection magic item do?
+  - Ring of Protection
+  r30:
+  - A Wand of Magic Missiles has how many charges?
+  - Wand of Magic Missiles
+  r31:
+  - Can a creature make more than one attack on its turn?
+  - Extra Attack
+  - Light weapon extra attack bonus action
+  r32:
+  - What happens when you start your turn with 0 hit points?
+  - Death Saving Throws
+  r33:
+  - How does surprise affect a creature's Initiative roll?
+  - Surprise
+  - Initiative
+  r34:
+  - What does finishing a Long Rest restore in D&D 5th Edition?
+  - Long Rest
+  - Short Rest
+  r35:
+  - A creature that lacks water suffers dehydration and gains exhaustion levels.
+  - Dehydration water needs per day
+  - Extreme heat hazard
+  r36:
+  - What happens when you knock a creature out instead of killing it?
+  - Knocking Out a Creature
+  r37:
+  - How can a creature be stabilized when it has 0 Hit Points?
+  - Stabilizing a Character
+  - Healer's Kit
+  r38:
+  - What does it mean when a creature is Bloodied?
+  - Bloodied
+  - half its hit points
+  r39:
+  - Resistance to a damage type halves damage of that type.
+  - Damage Resistance and Vulnerability
+  r40:
+  - What is a creature's carrying capacity based on Strength score?
+  - Encumbrance
+  r41:
+  - How does the Influence action change a hostile creature's attitude?
+  - Social interaction Charisma check Persuasion Deception Intimidation
+  - Hostile attitude
+  r42:
+  - A magic item requires attunement before you can use its properties.
+  - Attunement
+  r43:
+  - What does the Absorb Elements spell do?
+  - Absorb Elements
+  r44:
+  - How do an Artificer's infusions work?
+  - Infuse Item
+  - Replicate Magic Item
