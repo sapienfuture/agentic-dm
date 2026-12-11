@@ -393,3 +393,32 @@ def test_a_junk_field_is_refused_and_not_silently_dropped(table):
     got = client.get(
         f"/api/table/character?campaign={SLUG}&pc=hb:{SLUG}:vex", **_as("k"))
     assert got.json()["vitals"]["hp_current"] == 27  # untouched by either
+
+
+@pytest.mark.neo4j
+def test_open_table_can_make_its_own_active_character(open_table):
+    client = TestClient(app)
+    response = client.post("/api/table/character", json={
+        "campaign": open_table, "name": "Ari", "hp_max": 12})
+    assert response.status_code == 200, response.text
+    roster = client.get("/api/table/characters", params={"campaign": open_table}).json()
+    hero, = roster["characters"]
+    assert hero["mine"] and hero["active"] and hero["id"] == response.json()["id"]
+    saved = client.post("/api/table/character/state", json={
+        "campaign": open_table, "pc": hero["id"], "hp_current": 7})
+    assert saved.status_code == 200, saved.text
+    loaded = client.get("/api/table/character", params={"campaign": open_table, "pc": hero["id"]})
+    assert loaded.json()["vitals"]["hp_current"] == 7
+    seats = client.get("/api/table/seats", params={"campaign": open_table}).json()["seats"]
+    assert all(s["reader"] for s in seats)
+
+
+def test_unidentified_reader_cannot_mint_on_a_gated_table(monkeypatch):
+    from fastapi import HTTPException, Request
+
+    from backend.api.routes import table as routes
+
+    monkeypatch.setattr(routes.auth, "gated", lambda: True)
+    with pytest.raises(HTTPException) as denied:
+        routes._may_mint(Request({"type": "http"}), SLUG, "")
+    assert denied.value.status_code == 401
